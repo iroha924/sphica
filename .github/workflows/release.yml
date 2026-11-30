@@ -359,7 +359,7 @@ jobs:
             exit 1
           fi
           if curl -sS --max-time 10 -o /dev/null https://example.com; then
-            echo "reached a name outside the allowlist" >&2
+            echo "reached example.com, which is outside the allowlist" >&2
             exit 1
           fi
           # TCP only, as a certificate error would look like a block. Not 8.8.8.8, 8.8.4.4, or 1.1.1.1, which harden-runner's agent may reach
