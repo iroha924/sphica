@@ -1,0 +1,26 @@
+---
+kind: tasks
+plan: 30-publish-egress.plan.md
+branch: ci/publish-egress-raw-ip
+base: main
+---
+
+# publish の事前チェックで、生の IP への通信も止まっているかを確かめる のタスク
+
+## P1: 事前チェック
+
+AWS の runner で harden-runner の block が効いていないとき、`publish` が npm に出す前に止まる。
+
+- [x] T01: 事前チェックを 3 段にし、止まったときの手順を `plugin-release` に足す
+  - 種別: 修正
+  - 計画: S1
+  - 依存: なし
+  - 変更: `.github/workflows/release.yml`, `.agents/skills/plugin-release/SKILL.md`
+  - red: 使い捨てブランチの run 46431104010 → AWS の 3 job（`enp39s0`）で、直す前のチェックが成功し、9.9.9.9 と 208.67.222.222 に TCP でつながった
+  - 完了条件: 同じ run で、AWS の job は新しいチェックが失敗し、Azure の job は成功する
+  - コミット: `ci(release): stop publish when raw IP traffic is not blocked (T01)`
+  - 結果: 上の run で、AWS の 3 job は `old=success new=failure`、Azure の 5 job（`eth0`）は `old=success new=success`。`actionlint` → 0
+
+## 記録
+
+- 2026-11-30 / T01 / AWS の割合は 8 job 中 3（このときの 1 回だけの数）

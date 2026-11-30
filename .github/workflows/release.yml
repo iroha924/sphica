@@ -349,13 +349,26 @@ jobs:
             fulcio.sigstore.dev:443
             rekor.sigstore.dev:443
             nodejs.org:443
-      # Stop before publishing if the block is not working
+      # Stop before publishing if the block is not working. Names stop at a DNS filter and raw addresses at the firewall, and either can fail alone
       - name: Is traffic outside the allowed endpoints blocked
         run: |
-          if curl -sS --max-time 10 -o /dev/null https://example.com; then
-            echo "reached an endpoint outside the allowlist" >&2
+          connects() { timeout 10 bash -c "</dev/tcp/$1/443" 2>/dev/null; }
+          # Both tools must reach an allowed endpoint, or the failures below would show an outage instead of a block
+          if ! curl -fsS --max-time 10 -o /dev/null https://registry.npmjs.org/-/ping || ! connects registry.npmjs.org; then
+            echo "cannot reach an allowed endpoint, so a block cannot be told from an outage" >&2
             exit 1
           fi
+          if curl -sS --max-time 10 -o /dev/null https://example.com; then
+            echo "reached a name outside the allowlist" >&2
+            exit 1
+          fi
+          # TCP only, as a certificate error would look like a block. Not 8.8.8.8, 8.8.4.4, or 1.1.1.1, which harden-runner's agent may reach
+          for address in 9.9.9.9 208.67.222.222; do
+            if connects "$address"; then
+              echo "reached $address, which is outside the allowlist" >&2
+              exit 1
+            fi
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
