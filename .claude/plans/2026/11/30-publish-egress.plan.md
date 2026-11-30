@@ -8,7 +8,7 @@ approved_at: 2026-11-30
 
 ## 要点
 
-- `release.yml` の `publish` は、harden-runner の block が効いているかを `https://example.com` に届くかだけで見ている。これは DNS の段階で止まるので、パケットの段階の block が効かなくても通る
+- `release.yml` の `publish` は、harden-runner の block が効いているかを `https://example.com` に届くかだけで見ている。許可していない名前は sinkhole のアドレスに向けられるので、firewall が効かなくても届かず、チェックは通る
 - 事前チェックに「名前を使わない TCP 接続も止まること」と「許可した宛先には届くこと」を足す。どちらかが崩れたら npm に出す前に止める
 - 出荷物は変わらない（release kind は `none`）
 
@@ -23,7 +23,6 @@ approved_at: 2026-11-30
 - harden-runner v2.23.0 が入れる agent v0.18.1 は、OUTPUT の規則を `eth0` に固定している（`step-security/agent` の `firewall.go`）。v0.18.2（2026-11-25）は既定の経路から interface を検出し、「AWS では `enp39s0` など」とコメントにある。harden-runner の main は v2.23.0 と同じコミットで、v0.18.2 を入れる版はまだ無い
 - v0.6.73 の `publish`（run 45395550117）は AWS の runner（us-west-2）で、agent v0.18.1 で走り、事前チェックは通った（`curl: (28) Connection timed out`）。v0.6.71 と v0.6.72 は Azure（security レーンの報告。v0.6.73 だけ自分で確かめた）
 - upstream の step-security/harden-runner#721（open）の本文は `curl https://example.com` が通るという報告で、メンテナーの「再現した」（2026-11-17）はこれへの返答。AWS の runner で生の IP が通るという分析は別の利用者の 2026-11-20 のコメントで、メンテナーは「調査中」と返しただけ
-- 実測（run 46431104010、2026-11-30）: AWS の 3 job（`enp39s0`）は直す前のチェックが通り、9.9.9.9 と 208.67.222.222 の 443 に TCP でつながった。Azure の 5 job（`eth0`）は届かない
 - 未検証: `publish` ジョブそのもの（リリースでしか走らない）。probe は同じ runner の種類・同じ設定の別 job
 - agent は DNS over HTTPS のため `8.8.8.8`・`8.8.4.4`・`1.1.1.1` の 443 を、agent 自身の UID だけに許可する。混乱しないよう、チェックの宛先にはこの 3 つを使わない
 - 事前チェックは checkout より前に走るので、`scripts/` のファイルは使えない（inline で書く）
@@ -32,7 +31,7 @@ approved_at: 2026-11-30
 
 `Is traffic outside the allowed endpoints blocked` の中身を次の 3 段にする。
 
-1. **対照**: `https://registry.npmjs.org/-/ping` に届くこと。届かなければ「block か障害か区別できない」として止める。curl が無い・ネットワークが落ちている場合に、下の 2 つが空振りで通るのを防ぐ
+1. **対照**: `https://registry.npmjs.org/-/ping` に curl で届き、同じ宛先に TCP でもつながること（下の 2 つで使う両方の道具を確かめる）。届かなければ「block か障害か区別できない」として止める。curl が無い・ネットワークが落ちている場合に、下の 2 つが空振りで通るのを防ぐ
 2. **名前**: `https://example.com` に届かないこと（今と同じ）
 3. **生の IP**: `9.9.9.9:443` と `208.67.222.222:443` に TCP でつながらないこと。`timeout 10 bash -c '</dev/tcp/<ip>/443'` を使う。TLS は見ない（証明書の失敗を「止まった」と読み違えない）。運営の違う 2 つにして、片方が落ちていても空振りしない
 

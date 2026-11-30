@@ -136,12 +136,14 @@ Once, before the first release, the owner sets these up in the web UI (without t
 When a job fails, `report-failure` comments on the PR with the failed jobs and whether npm has the version (`yes`, `no`, or `unknown`; for `unknown`, check `npm view sphica@<version> version` by hand).
 
 - `prepare` stopped only because review threads are open: nothing shipped and the tag still points at the head. Resolve each (decline it in the PR body's "Declined findings"), then run `gh run rerun <run-id> --failed`, without bumping the version. If a finding needs a fix, the fix is a new head the tag does not point to: bump the version and tag again
-- `publish` stopped at "Is traffic outside the allowed endpoints blocked": nothing shipped and the tag still points at the head. Run `gh run rerun <run-id> --failed` without bumping the version;
-  the owner approves once more. The rerun needs the run's artifacts, which are kept for 7 days. The message tells which part stopped it
-  - `cannot reach an allowed endpoint`: an outage, which says nothing about the block
-  - `reached a name outside the allowlist`: the name filter let a name through. Find out why before rerunning
-  - `reached <address>`: harden-runner's agent did not block raw addresses on that runner. Agent v0.18.1 does not on runners whose interface is not `eth0` (AWS: 3 of 8 probe jobs on 2026-11-30),
-    so a rerun may land on one that does. A rerun uses the tagged commit, so taking a harden-runner release with agent v0.18.2 or later means a new head, a version bump, and a new tag
+- `publish` stopped at "Is traffic outside the allowed endpoints blocked": nothing shipped and the tag still points at the head. Read the message first
+  - `cannot reach an allowed endpoint`: an outage, or harden-runner rejecting an allowed endpoint. Rerun; if it stops the same way, treat it as the latter and find the cause
+  - `reached a name outside the allowlist`: neither the name filter nor the firewall stopped it, so the agent may have reverted (its log is in the harden-runner post step). Find the cause before rerunning
+  - `reached <address>`: the firewall did not apply on that runner. harden-runner's agent v0.18.1 sets its rules on `eth0` alone, and AWS runners have another interface
+    (on 2026-11-30, 3 of 8 probe jobs ran on AWS and none of the 3 was blocked; the 5 on Azure all were), so rerun to get another runner. Taking a harden-runner release with agent v0.18.2 or later
+    changes the tagged commit, so that means a new head, a version bump, and a new tag
+  - To rerun, run `gh run rerun <run-id> --failed` without bumping the version; the owner approves once more. Until the rerun ends, change neither main, the PR head, nor the Release notes,
+    and leave no review thread unresolved (the same checks run again), and the rerun needs the run's artifacts, which are kept for 7 days
 - npm does not have it (failed in `prepare` or `publish` for any other reason): nothing shipped. Fix it, bump the version, and ship again with a new tag
 - npm has it but `merge` failed: the version is already `latest` while main lacks it. The owner decides whether to put `latest` back by running
   `npm dist-tag add sphica@<previous good version> latest` in their own terminal (the `!` prefix is only for this session's input box; in a shell, `!` inverts the exit code).

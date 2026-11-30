@@ -349,13 +349,13 @@ jobs:
             fulcio.sigstore.dev:443
             rekor.sigstore.dev:443
             nodejs.org:443
-      # Stop before publishing if the block is not working. Names stop at a DNS filter and raw addresses at the firewall, and either can fail alone
+      # Stop before publishing if the block is not working. harden-runner answers other names with a sinkhole address, so a name alone does not show that raw IPv4 addresses are blocked
       - name: Is traffic outside the allowed endpoints blocked
         run: |
-          connects() { timeout 10 bash -c "</dev/tcp/$1/443" 2>/dev/null; }
-          # Both tools must reach an allowed endpoint, or the failures below would show an outage instead of a block
+          connects() { timeout 10 bash -c "</dev/tcp/$1/443"; }
+          # Both tools must reach an allowed endpoint, or the failures below would not show a block
           if ! curl -fsS --max-time 10 -o /dev/null https://registry.npmjs.org/-/ping || ! connects registry.npmjs.org; then
-            echo "cannot reach an allowed endpoint, so a block cannot be told from an outage" >&2
+            echo "cannot reach an allowed endpoint, so whether the block works cannot be checked" >&2
             exit 1
           fi
           if curl -sS --max-time 10 -o /dev/null https://example.com; then
