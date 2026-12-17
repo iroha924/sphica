@@ -136,10 +136,10 @@ Once, before the first release, the owner sets these up in the web UI (without t
 When a job fails, `report-failure` comments on the PR with the failed jobs and whether npm has the version (`yes`, `no`, or `unknown`; for `unknown`, check `npm view sphica@<version> version` by hand).
 
 - `prepare` stopped only because review threads are open: nothing shipped and the tag still points at the head. Resolve each (decline it in the PR body's "Declined findings"), then run `gh run rerun <run-id> --failed`, without bumping the version. If a finding needs a fix, the fix is a new head the tag does not point to: bump the version and tag again
-- `publish` stopped at "Is traffic outside the allowed endpoints blocked": nothing shipped and the tag still points at the head. Only `reached <IP address>` on a runner whose "Set up job" log says `Cloud: AWS`, with agent v0.18.1 in the post step's log, has a known cause:
-  harden-runner's agent v0.18.1 sets its rules on `eth0` alone, and those runners have another interface (on 2026-11-30, 3 of 8 probe jobs ran on AWS and none of the 3 was blocked; the 5 on Azure all were).
-  Then run `gh run rerun <run-id> --failed` without bumping the version; the owner approves once more. For anything else, read the log of the step and of harden-runner's pre and post steps, and find the cause before rerunning.
-  `scripts/release-gate.mjs` and the Release notes check run again in the rerun, and it needs the run's artifacts, which are kept for 7 days. A fix in the repository, or a harden-runner release with agent v0.18.2 or later,
+- `publish` stopped at "Is traffic outside the allowed endpoints blocked": nothing shipped and the tag still points at the head. No cause is known. The pinned harden-runner's agent (v0.18.2) sets its rules on the default-route interface;
+  on 2026-12-17 it blocked all 8 probe jobs, 2 of them on AWS runners (`enp39s0`), where agent v0.18.1 had set them on `eth0` alone and blocked none. In block mode its pre step also logs 3 timeouts reaching `agent.api.stepsecurity.io` and goes on (every probe job did), so that line alone is not the cause.
+  Read the log of the step and of harden-runner's pre and post steps, and find the cause before rerunning. When it needs no change in the repository, run `gh run rerun <run-id> --failed` without bumping the version; the owner approves once more.
+  `scripts/release-gate.mjs` and the Release notes check run again in the rerun, and it needs the run's artifacts, which are kept for 7 days. A fix in the repository, or a new harden-runner pin,
   changes the tagged commit: a new head, a version bump, and a new tag
 - npm does not have it (failed in `prepare` or `publish` for any other reason): nothing shipped. Fix it, bump the version, and ship again with a new tag
 - npm has it but `merge` failed: the version is already `latest` while main lacks it. The owner decides whether to put `latest` back by running
