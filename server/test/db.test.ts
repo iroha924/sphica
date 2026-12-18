@@ -10,7 +10,7 @@ import { constants, DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
 import { type Kysely, sql } from "kysely";
 import type { DB } from "../src/db-types.ts";
-import { connectWriter, INGEST_TRIGGER_WRITES } from "../src/db-write.ts";
+import { clearDeletedText, connectWriter, INGEST_TRIGGER_WRITES } from "../src/db-write.ts";
 import { inRolledBack, inTransaction, openReader, SCHEMA_REVISION } from "../src/db.ts";
 import { beginTrace, saveText } from "../src/extract.ts";
 import { packageVersionAt, ROOT } from "../src/plugin.ts";
@@ -755,7 +755,6 @@ test("the forget connection removes a source with what cites it, and cannot writ
     .run(u, now, src, r);
   const raw = forget();
   try {
-    raw.exec("pragma secure_delete = on");
     raw.prepare("begin immediate").run();
     const batch = Number(
       raw.prepare("insert into forget_batch (project_id, at) values (?, ?) returning id").get(p, now)?.id,
@@ -775,7 +774,6 @@ test("the forget connection removes a source with what cites it, and cannot writ
     raw.prepare("begin immediate").run();
     raw.exec("insert into source_fts (source_fts) values ('optimize')");
     raw.prepare("commit").run();
-    raw.prepare("pragma wal_checkpoint(TRUNCATE)").get();
   } finally {
     raw.close();
   }
@@ -796,6 +794,37 @@ test("the forget connection removes a source with what cites it, and cannot writ
     "pragma user_version = 9",
   ])
     assert.match(attempt(forget, write) ?? "", /not authorized/, write);
+});
+
+test("every write connection has secure_delete on", () => {
+  for (const open of [ingest, capture, forget, () => connectWriter("owner", db.file)]) {
+    const raw = open();
+    try {
+      raw.setAuthorizer(null);
+      assert.deepEqual({ ...raw.prepare("pragma secure_delete").get() }, { secure_delete: 1 });
+    } finally {
+      raw.close();
+    }
+  }
+});
+
+test("only the cleanup rewrites the file: no connection with an authorizer may run vacuum or a checkpoint, and a database of another revision is left alone", () => {
+  for (const open of [ingest, capture, forget]) {
+    const raw = open();
+    try {
+      for (const statement of ["vacuum", "vacuum into '/nonexistent/copy.db'", "pragma wal_checkpoint"])
+        assert.throws(() => raw.prepare(statement).run(), /not authorized|authorization denied/, statement);
+    } finally {
+      raw.close();
+    }
+  }
+  assert.equal(clearDeletedText("forget", db.file), null);
+  db.owner.exec(`pragma user_version = ${SCHEMA_REVISION + 1}`);
+  try {
+    assert.match(clearDeletedText("forget", db.file) ?? "", /revision/);
+  } finally {
+    db.owner.exec(`pragma user_version = ${SCHEMA_REVISION}`);
+  }
 });
 
 test("the forget connection refuses a database of an older revision", () => {
@@ -833,11 +862,7 @@ test("the forget connection keeps secure_delete on and changes only the unit and
     "update unit_state set reason = 'changed' where id = -1",
   ])
     assert.match(attempt(forget, write) ?? "", /not authorized/, write);
-  for (const allowed of [
-    "pragma secure_delete = on",
-    "update unit set revision = revision + 1 where id = -1",
-  ])
-    assert.equal(attempt(forget, allowed), null, allowed);
+  assert.equal(attempt(forget, "update unit set revision = revision + 1 where id = -1"), null);
 });
 
 test("the record server logs record tool calls, and only the hook's capture view writes an observation", () => {

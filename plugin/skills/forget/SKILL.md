@@ -45,8 +45,9 @@ Pass the repository root as `cwd` to every tool.
 When nobody is at the session to answer (a headless run such as `codex exec` or `claude -p`), nothing is forgotten: the host refuses the
 call, or answers the confirmation as cancelled by itself. The same holds when `forget_apply` says the host cannot ask directly. Tell the
 owner to run forget in an interactive session. When the owner is at the session and declined or cancelled, in the host's approval or in the
-dialog, nothing was forgotten: say so, and do not call it again unless the owner asks. When it says clearing did not finish (usually
-another session reading the database): run `forget_apply` with the same refs again later, and it only finishes the cleanup.
+dialog, nothing was forgotten: say so, and do not call it again unless the owner asks. When it says clearing did not finish, tell
+the owner the reason it gives (another session using the database, or too little free space): once that is gone, run `forget_apply` with
+the same refs again, and it only finishes the cleanup.
 
 ## What stays
 

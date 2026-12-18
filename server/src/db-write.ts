@@ -7,7 +7,7 @@
 import { constants as C, DatabaseSync, type StatementSync } from "node:sqlite";
 import type { Kysely } from "kysely";
 import type { DB } from "./db-types.ts";
-import { kyselyOn } from "./db.ts";
+import { kyselyOn, sqliteCode } from "./db.ts";
 import {
   dbFile,
   prepare,
@@ -337,13 +337,7 @@ function forgetAuthorizer(action: number, p1: string | null, p2: string | null):
     return FORGET_UPDATES[p1 ?? ""]?.has(p2 ?? "") ? C.SQLITE_OK : C.SQLITE_DENY;
   if (action === C.SQLITE_INSERT || action === C.SQLITE_DELETE)
     return FORGET_WRITES[action]?.has(p1 ?? "") ? C.SQLITE_OK : C.SQLITE_DENY;
-  // secure_delete may only be turned on: the deleted text must not stay in freed pages
-  if (action === C.SQLITE_PRAGMA)
-    return readsDataVersion(p1, p2) ||
-      (p1 === "secure_delete" && ["on", "1", "true"].includes((p2 ?? "").toLowerCase())) ||
-      p1 === "wal_checkpoint"
-      ? C.SQLITE_OK
-      : C.SQLITE_DENY;
+  if (action === C.SQLITE_PRAGMA) return readsDataVersion(p1, p2) ? C.SQLITE_OK : C.SQLITE_DENY;
   if (
     action === C.SQLITE_READ ||
     action === C.SQLITE_SELECT ||
@@ -373,6 +367,9 @@ function checkedWrites(
       st.run();
       try {
         requireRevision(raw);
+        // Loads the schema again if another connection's vacuum changed its version: FTS5 doing that in the middle of a write that
+        // starts with an index trigger makes the write fail with no such table
+        raw.prepare("select 1 from project limit 1").get();
       } catch (e) {
         try {
           raw.prepare("rollback").run();
@@ -415,7 +412,7 @@ function checkedWrites(
 
 /**
  * Opens a writing connection. Only owner's `sphica init` passes `create` (a missing database is never created silently).
- * **The tokenizer function is always registered.** A connection without it writing to knowledge / message would fail the FTS trigger
+ * **The tokenizer function is always registered.** A connection without it writing to unit or source would fail the FTS trigger
  * with no such function (the index is never silently incomplete; fail-closed).
  */
 export function connectWriter(
@@ -435,6 +432,8 @@ export function connectWriter(
       create ? "none" : role === "ingest" || role === "forget" ? "revision" : "generation",
       busyMs,
     );
+    // Leaves fewer copies of deleted or moved rows in the file. It does not clear every one: clearDeletedText does
+    raw.exec("pragma secure_delete = on");
     raw.function("sphica_terms", { deterministic: true }, (text) => terms(String(text ?? "")).join(" "));
   } catch (e) {
     raw.close();
@@ -470,6 +469,38 @@ export function connectWriter(
   }
   return raw;
 }
+
+/**
+ * Clears what deleted rows left in the file: vacuum rewrites it without the unused space of its pages, and the checkpoint empties the WAL.
+ * Returns why it did not finish, or null. Vacuum attaches a temporary database and rebuilds every table, which the forget authorizer
+ * denies, so this connection, which runs only these two statements, drops it. Opening it checked the revision.
+ */
+export function clearDeletedText(role: "forget" | "owner", file: string): string | null {
+  let failed: unknown = null;
+  try {
+    const raw = connectWriter(role, file);
+    try {
+      raw.setAuthorizer(null);
+      try {
+        raw.prepare("vacuum").run();
+      } catch (e) {
+        failed = e;
+      }
+      // Also after a failed vacuum: the WAL and the pages it replaces still hold the rows just deleted
+      const { busy } = raw.prepare("pragma wal_checkpoint(TRUNCATE)").get() as { busy: number };
+      if (!failed) return busy === 0 ? null : BUSY;
+    } finally {
+      raw.close();
+    }
+  } catch (e) {
+    failed ??= e;
+  }
+  const code = sqliteCode(failed);
+  if (code === 5) return BUSY;
+  const why = failed instanceof Error ? failed.message : String(failed);
+  return code === null ? why : `${why}; it needs about as much free space as the database's size`;
+}
+const BUSY = "another session is using the database";
 
 /** kysely around a writing connection. The connection opens on the first query (kyselyOn in db.ts). busyMs shortens the lock wait. */
 export function openWriter(role: WriteRole, file: string = dbFile(), busyMs?: number): Kysely<DB> {
