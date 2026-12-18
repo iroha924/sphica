@@ -60,3 +60,6 @@ forget の後も、`doctor --reindex` の後も、消した本文のバイトが
 2026-12-18 / T01 / 接続を開くときに `secure_delete` を有効にするので、forget の接続が自分で流す必要がなくなった / authorizer の許可から `secure_delete` を外した
 2026-12-19 / T01 / VACUUM が失敗すると checkpoint も飛ばし、0.6.75 なら消せた WAL の本文が残っていた（レビューで見つかった） / VACUUM と checkpoint を `clearDeletedText`（db-write.ts）1 つにまとめ、VACUUM が失敗しても checkpoint を流す。終わらなかった理由を返す
 2026-12-19 / T01 / forget の接続に VACUUM を通す必要がなくなった / `clearDeletedText` が専用の接続を開き（開くときに revision を確かめる）、決まった 2 文だけを流す。forget の接続は VACUUM も checkpoint も拒む
+2026-12-19 / T01 / レビューの 2 回目: 空き容量の案内が、壊れた DB や読み取り専用のファイルにも出ていた。必要な容量も約 2 倍なのに 1 倍と書いていた / 案内をやめ、SQLite のメッセージをそのまま返す。ASSURANCE.md と ARCHITECTURE.md に authorizer の例外を書いた。この直しはレビューの後
+2026-12-19 / T01 / `begin immediate` の直後に表を読む処理を削る指摘は見送った / 今の保存の経路は当たらないが、FTS のトリガーから始まる書き込みが足されたときに 1 回だけ失敗するのを、呼び出し側が忘れられない場所で防ぐ
+2026-12-19 / T02 / A3: 0.6.75 のコードで forget した一時 DB（done と返り、写しが 1 か所残る）に、今回のビルドの `sphica doctor --reindex` を流すと 0 か所になり、索引の検査も通った / なし

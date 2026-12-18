@@ -83,5 +83,5 @@ approved_at: 2026-12-18
 
 ## 変更履歴
 
-- 2026-12-19 / VACUUM を、forget の接続の authorizer を開けて流す形から、`clearDeletedText` が revision を確かめて開く専用の接続で流す形にした。後始末が終わらない理由（別のセッション、空き容量など）を返す / レビューで、VACUUM の失敗が checkpoint まで止めることと、authorizer を開ける間は revision を確かめないことが見つかった / VACUUM を「revision を確かめたトランザクションの中だけで書く」決定（2026-10-14）の例外とすることは持ち主の確認待ち
+- 2026-12-19 / VACUUM を、forget の接続の authorizer を開けて流す形から、`clearDeletedText` が revision を確かめて開く専用の接続で流す形にした。後始末が終わらない理由（別のセッション、空き容量など）を返す / レビューで、VACUUM の失敗が checkpoint まで止めることと、authorizer を開ける間は revision を確かめないことが見つかった / VACUUM を「revision を確かめたトランザクションの中だけで書く」決定（2026-10-14）の例外とする / Go あり（2026-12-19）
 - 2026-12-19 / 「公開するまで中身を出さない」は、push するまで出さない、に読み替える / release には PR と CI が先に要る。push から公開までを続けて進める / 不要
