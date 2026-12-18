@@ -47,13 +47,14 @@ base: main
   - 結果: `rg -l "@modelcontextprotocol/sdk" server --glob '!**/node_modules/**'` → 0 件
   - 結果: `caffeinate -i mise exec -- bun run verify` → exit 0、acceptance 151/151。mcp.js 1,813,635 バイト、mcp-record.js 1,883,536 バイト
 
-- [ ] T03: 両サーバーのツール一覧と、ホストの _meta がハンドラーに届くことのテストを足す
+- [x] T03: 両サーバーのツール一覧と、ホストの _meta がハンドラーに届くことのテストを足す
   - 種別: 追加
   - 計画: S2
   - 依存: T02（v2 のクライアントで呼ぶ）
   - 変更: `server/test/plugin.test.ts`
   - 完了条件: `cd server && node --test test/plugin.test.ts` → 足したツール一覧と `_meta` のテストを含めて全件 pass
   - コミット: `test(mcp): pin both servers' tool lists and host metadata under SDK v2`
+  - 結果: `cd server && node --test test/plugin.test.ts` → 52 件 pass。19 ツールの一覧は main（v1）の両サーバーから取った値と v2 で一致した
 
 ## P3: SDK が抱え込むパッケージを notices・SBOM・OSV に載せる
 
