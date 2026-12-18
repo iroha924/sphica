@@ -8,7 +8,7 @@
 import { type Kysely, sql } from "kysely";
 import { backupDir, backups } from "./backups.ts";
 import type { DB } from "./db-types.ts";
-import { clearDeletedText, openWriter } from "./db-write.ts";
+import { clearDeletedText, openWriter, unfinishedReason } from "./db-write.ts";
 import { inTransaction, iso } from "./db.ts";
 import { reconcile } from "./reconcile.ts";
 import { fitCount, keyShown, preview, READ_BUDGET } from "./reply-budget.ts";
@@ -272,7 +272,7 @@ export async function applyForget(
           await sql`insert into unit_fts (unit_fts) values ('optimize')`.execute(trx);
         });
       } catch (e) {
-        unmerged = e instanceof Error ? e.message : String(e);
+        unmerged = unfinishedReason(e);
       }
       return { outcome, unfinished: clearDeletedText("forget", file) ?? unmerged };
     });

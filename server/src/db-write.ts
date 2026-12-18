@@ -350,7 +350,7 @@ function forgetAuthorizer(action: number, p1: string | null, p2: string | null):
 }
 
 /**
- * Ingest and forget write only inside a transaction whose `begin immediate` found this Sphica's revision while holding the write lock: a
+ * Ingest and forget write (clearDeletedText aside) only inside a transaction whose `begin immediate` found this Sphica's revision: a
  * record server keeps its connection open while `sphica init` may migrate the database. Returns the authorizer's verdict for the
  * actions it decides, null for the rest. FTS5's own tables are left out: it writes them while committing, when no transaction shows.
  */
@@ -470,37 +470,38 @@ export function connectWriter(
   return raw;
 }
 
+/** Why a cleanup did not finish, in words for the owner. SQLite's own message is kept for anything but a lock another connection holds. */
+export function unfinishedReason(e: unknown): string {
+  if (sqliteCode(e) === 5) return BUSY;
+  return e instanceof Error ? e.message : String(e);
+}
+const BUSY = "another session is using the database";
+
 /**
  * Clears what deleted rows left in the file: vacuum rewrites it without the unused space of its pages, and the checkpoint empties the WAL.
  * Returns why it did not finish, or null. Vacuum attaches a temporary database and rebuilds every table, which the forget authorizer
- * denies, so this connection, which runs only these two statements, drops it. Opening it checked the revision.
+ * denies, so this connection, which runs only these two statements, drops it. For forget, opening it checks the revision.
  */
 export function clearDeletedText(role: "forget" | "owner", file: string): string | null {
-  let failed: unknown = null;
   try {
     const raw = connectWriter(role, file);
     try {
       raw.setAuthorizer(null);
+      let busy = 1;
       try {
         raw.prepare("vacuum").run();
-      } catch (e) {
-        failed = e;
+      } finally {
+        // Also after a failed vacuum: the WAL and the pages it replaces still hold the rows just deleted
+        busy = (raw.prepare("pragma wal_checkpoint(TRUNCATE)").get() as { busy: number }).busy;
       }
-      // Also after a failed vacuum: the WAL and the pages it replaces still hold the rows just deleted
-      const { busy } = raw.prepare("pragma wal_checkpoint(TRUNCATE)").get() as { busy: number };
-      if (!failed) return busy === 0 ? null : BUSY;
+      return busy === 0 ? null : BUSY;
     } finally {
       raw.close();
     }
   } catch (e) {
-    failed ??= e;
+    return unfinishedReason(e);
   }
-  const code = sqliteCode(failed);
-  if (code === 5) return BUSY;
-  const why = failed instanceof Error ? failed.message : String(failed);
-  return code === null ? why : `${why}; it needs about as much free space as the database's size`;
 }
-const BUSY = "another session is using the database";
 
 /** kysely around a writing connection. The connection opens on the first query (kyselyOn in db.ts). busyMs shortens the lock wait. */
 export function openWriter(role: WriteRole, file: string = dbFile(), busyMs?: number): Kysely<DB> {
