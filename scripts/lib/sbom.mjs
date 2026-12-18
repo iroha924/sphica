@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Checks that the SBOM (CycloneDX) lists every bundled dependency. The source of truth is the table in THIRD_PARTY_NOTICES.md
-// (built from node_modules by scripts/third-party-notices.mjs). Missing or extra entries both misstate what ships.
+// (built by scripts/third-party-notices.mjs from node_modules and scripts/licenses/embedded). Missing or extra entries both misstate what ships.
 
 import { finding } from "./finding.mjs";
 
@@ -21,7 +21,7 @@ function noticed(text) {
 
 const NOTICES = "plugin/THIRD_PARTY_NOTICES.md";
 const REBUILD_NOTICES =
-  "rebuild the table with `node scripts/third-party-notices.mjs` (it reads the bundled node_modules)";
+  "rebuild the table with `node scripts/third-party-notices.mjs` (it reads the bundled node_modules and scripts/licenses/embedded)";
 const SAME_LIST =
   "the SBOM and the notices must list exactly what ships, or the release misstates its supply chain";
 
@@ -68,7 +68,7 @@ export function sbomProblems(noticesText, bom, file) {
           where: file,
           what: `the SBOM is missing ${p}, which ${NOTICES} lists as bundled`,
           why: SAME_LIST,
-          fix: `check that server/bun.lock pins ${p} as the bundle uses it, then ${REBUILD_NOTICES}`,
+          fix: `if scripts/licenses/embedded/index.json lists ${p}, add it to the SBOM with \`node scripts/sbom-embedded.mjs <in> <out>\`; otherwise check that server/bun.lock pins it as the bundle uses it, then ${REBUILD_NOTICES}`,
         }),
       ),
     ...[...have]

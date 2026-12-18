@@ -79,7 +79,7 @@ fs.copyFileSync(path.join(root, "README.md"), path.join(root, "plugin", "README.
 // On Windows, npm reads the shebang to create a .cmd, so the file must be executable.
 for (const entry of ["cli"]) fs.chmodSync(path.join(dist, `${entry}.js`), 0o755);
 
-// **Bundling does not remove the obligation to include notices.** They are rebuilt from the current node_modules for every package.
+// **Bundling does not remove the obligation to include notices.** They are rebuilt for every package from the current node_modules and scripts/licenses/embedded.
 run("node", ["scripts/third-party-notices.mjs"]);
 
 const count = (dir) =>

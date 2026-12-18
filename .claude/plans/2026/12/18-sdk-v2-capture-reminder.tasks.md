@@ -163,6 +163,15 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
   - 結果: 直す前に `node --test --test-name-pattern="system-reminder|closing tag behind" test/capture.test.ts test/history.test.ts` → 3 件中 2 件が上の理由で失敗（red）
   - 結果: `node --test test/capture.test.ts test/history.test.ts test/stdio-limit.test.ts test/sbom.test.ts` → 101 件 pass
 
+- [x] T13: SDK v2 と抱え込むパッケージに、注記・案内文・ROADMAP・CI の行を合わせる
+  - 種別: 変更
+  - 計画: S2, S3, S4
+  - 依存: なし
+  - 変更: `ROADMAP.md`, `server/test/stdio-limit.test.ts`, `scripts/lib/sbom.mjs`, `scripts/check-sbom.mjs`, `scripts/bundle.mjs`, `.agents/skills/plugin-release/SKILL.md`, `.github/workflows/check.yml`
+  - 完了条件: `caffeinate -i mise exec -- bun run verify` → exit 0
+  - コミット: `docs(release): describe the embedded packages and the SDK v2 closes as they are`
+  - 結果: `caffeinate -i mise exec -- bun run verify` → exit 0、acceptance 151/151。capture.js 393,022 バイト
+
 ## 記録
 2026-12-18 / T02 / SDK v2 は存在しないツールの呼び出しを isError の返答ではなく JSON-RPC のエラー（-32602）で返し、`withinBudget` が切らなくなる / `server/src/reply-budget.ts` が JSON-RPC のエラーの message も切るようにし、record-replies.test.ts を変更欄に足した（前: なし、後: `server/test/record-replies.test.ts`）
 2026-12-18 / T02 / v2 で mcp.js は 1,716,404 → 1,813,635 バイト、mcp-record.js は 1,785,931 → 1,883,536 バイトになり、予算を超えた（zod −114 KB、SDK まわり約 414 KB → 約 630 KB、@opentelemetry/api 50 KB が新しく入る）/ 予算の見直しを T06 から T02 へ前倒しし、変更欄に `scripts/lib/bundle-budget.mjs` を足した（前: なし）

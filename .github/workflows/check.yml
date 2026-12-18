@@ -391,7 +391,8 @@ jobs:
             cat "$entry.out"
             # Under pipefail, grep -q closing early makes the previous stage die of SIGPIPE, so write the output first and then check it.
             grep -q "\"$tool\"" "$entry.out"
-            grep -E '"id":3[,}]' "$entry.out" | grep -qF "$reply"
+            grep -E '"id":3[,}]' "$entry.out" > "$entry.reply"
+            grep -qF "$reply" "$entry.reply"
           done
           # The packed hooks, launched as hooks/hooks.json defines them, and every codex.json entry through each shell Codex can use
           node ../scripts/check-hooks-live.mjs "$out/package"
