@@ -45,13 +45,15 @@ forget の後も、`doctor --reindex` の後も、消した本文のバイトが
   - 結果: 直す前に `node --test --test-name-pattern="reindex clears" test/admin.test.ts` → 「may still be in the database file」が出ずに失敗（red）
   - 結果: `cd server && node --test test/admin.test.ts test/cli.test.ts` → 52 件 pass
 
-- [ ] T03: README、ASSURANCE、knowledge-schema の Skill を実装に合わせ、送信時間と bundle を前後で測る
+- [x] T03: README、ASSURANCE、knowledge-schema の Skill を実装に合わせ、送信時間と bundle を前後で測る
   - 種別: 変更
   - 計画: S4, S5
   - 依存: T01（書く内容が決まる）, T02（reindex の説明を書く）
   - 変更: `README.md`, `README.ja.md`, `ASSURANCE.md`, `.agents/skills/knowledge-schema/SKILL.md`
   - 完了条件: `caffeinate -i mise exec -- bun run verify` → exit 0
   - コミット: `docs(forget): say how deleted text is cleared from the database file`
+  - 結果: `caffeinate -i mise exec -- bun run verify` → exit 0、acceptance 151/151。capture.js 393,515、cli.js 654,390、mcp-record.js 1,884,125 バイト（予算内）
+  - 結果: `node <scratchpad>/r2fix/perf.ts` → 発言 1 件の書き込み（16.5 MB の DB、50 件を 12 回の中央値）は `secure_delete` なし 0.158 ms、あり 0.160 ms。forget は VACUUM を含めて 78 ms
 
 ## 記録
 2026-12-18 / T01 / 別の接続が VACUUM した後、その接続で全文検索の表に初めて触れる文が `delete from source` だと、1 回だけ `no such table: source` になる。ingest の接続でも、`begin immediate` の直後の文が `unit_anchor` か `unit_command` への書き込みなら起きる（レビューで見つかった。はじめは ingest では起きないと書いていた）。今の保存の経路は先に表を読むので当たらないが、`begin immediate` の中で表を 1 回読むようにした / 開いたままの接続が読み書きを続けられるテストを足した

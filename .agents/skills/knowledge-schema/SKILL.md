@@ -142,12 +142,13 @@ Processes of the same OS user can rewrite the file directly, so this is not an O
 | owner | none | creating the DB, reindex, the database check in `doctor` |
 | reader | reads and allowed functions (`READER_FUNCTIONS`) only | the read MCP server (`mcp.ts`), delivery reads, `doctor`'s project list, `init --history`'s check for recorded sessions and count of what it wrote |
 | ingest | writes only what the record server's code writes: listed tables, listed update columns, deletes of `artifact_link`, and inside triggers only what `INGEST_TRIGGER_WRITES` lists (a test compares it with every trigger body). Sources go through the view `ingest_source`, which cannot take a session message | the record MCP server, project registration |
-| forget | inserts into `forget_batch`, `source_forgotten`, `unit_state`, `unit_replacement` (and ends rows); deletes sources and what cites them; `secure_delete` and `wal_checkpoint` pragmas. Ingest may do none of the forget-only writes | `forget_apply` in the record server |
+| forget | inserts into `forget_batch`, `source_forgotten`, `unit_state`, `unit_replacement` (and ends rows); deletes sources and what cites them. `clearDeletedText` opens its own connection without the authorizer, for `vacuum` and `wal_checkpoint` only. Ingest may do none of the forget-only writes | `forget_apply` in the record server |
 | capture | inserts into the capture views only; reads only `project`'s id, key, and name, `session`'s id, and `source`'s id, session, external id, and kind; functions only inside the views' triggers (`TRIGGER_FUNCTIONS`) | capture and delivery logging, the send of `init --history` |
 
 - Write connections live only in `server/src/db-write.ts`; `bun run architecture` checks the read MCP server cannot reach them
 - Enable `enableDefensive(true)` on every connection (it stops direct writes to FTS5 shadow tables)
 - Initialization order is fixed: open → defensive and pragmas → `sphica_terms` → authorizer
+- Every write connection sets `secure_delete = on`. It does not clear every copy of a deleted row, so whatever must leave no text in the file ends with `clearDeletedText` (`db-write.ts`)
 - Before adding a function to `READER_FUNCTIONS` because a read fails with `not authorized`, see whether the code can compute it instead (the read-delivery budget sums `chars` in JS rather than widening the reader)
 - **Do not count rows by affected rows through a view** (an insert into a view reports 0). Count by what exists before and after
 - Judge permissions by running them: `server/test/db.test.ts` tries each role's allowed and forbidden operations on real connections.

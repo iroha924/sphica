@@ -32,7 +32,7 @@ Out of scope: another process running as the same user. It can read and write `~
 - Only the record server writes records, through tools bound to a run. A run fixes the project, and for a trace or a harvest the one session or pull request it may cite; a glean run may cite the project's sources and what it fetched. The record itself cannot name a project, a session, or SQL.
 - Every connection but the owner's has a role enforced by an SQLite authorizer: the read server can only read, the record server can write only the listed tables and columns, and only the forget role can delete sources. Tests try each role's allowed and forbidden operations on real connections. The owner connection, which creates, migrates, and checks the database, has no authorizer.
 - Write connections are opened in one module, `server/src/db-write.ts`, and a check in CI proves the read server's imports cannot reach it.
-- Sources are deleted only after the owner confirms the count in the host's own dialog, with `secure_delete` on so the bytes are overwritten in the database file. When another session is reading the database at that moment, the cleanup can be left unfinished, and forget says so and asks to be run again.
+- Sources are deleted only after the owner confirms the count in the host's own dialog, and then the database file is rewritten (`VACUUM`) and its write-ahead log emptied, so no copy of the deleted source stays in either (a record that repeated the text keeps its own words). Every write connection also has `secure_delete` on, which leaves fewer copies between forgets. When another session is using the database at that moment, or there is too little free space, the cleanup can be left unfinished, and forget says why and asks to be run again. A forget by 0.6.75 or earlier could leave a copy in the unused space of a page while saying it was cleared; the next forget, or `sphica doctor --reindex`, clears it.
 
 ### Sphica's programs do not run what the repository says
 
@@ -74,7 +74,7 @@ Out of scope: another process running as the same user. It can read and write `~
 | Code injection | No `eval` or `new Function` |
 | Prompt injection through stored text | Outside text marked as data; adoption only by someone entitled to decide; quotes checked against sources |
 | Path traversal | Paths resolved and checked against the repository before a file is read; links are not followed out of it |
-| Secrets in stored text | Masking of recognizable secrets; `forget` with `secure_delete` |
+| Secrets in stored text | Masking of recognizable secrets; `forget`, which also rewrites the database file |
 | Supply chain compromise | Actions pinned to commit SHAs and locked by the workflow lockfile, a dependency lockfile, a waiting period for new versions, bundled dependencies, trusted publishing, provenance |
 | Denial of service by input | Deadlines on git and on hooks; budgets on what delivery reads and returns |
 

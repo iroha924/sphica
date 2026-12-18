@@ -233,7 +233,7 @@ npm uninstall -g sphica
 | `sphica init` | DB を作り、`gh` にログインしている GitHub アカウントを登録し、今のリポジトリを登録する |
 | `sphica init --history` | リポジトリの過去の Claude Code と Codex のセッションも、ホストのログから取り込む |
 | `sphica doctor` | バージョン、DB、記録、登録したプロジェクトを確かめる |
-| `sphica doctor --reindex` | `doctor` が全文検索のインデックスが壊れていると表示したときに、作り直す |
+| `sphica doctor --reindex` | `doctor` が全文検索のインデックスが壊れていると表示したときに作り直す。DB のファイルに残った、消した本文も消す |
 | `sphica doctor --audit-quotes` | 保存済みの採用や理由のうち、引用された言葉を根拠にしているものを一覧にする。読むだけで、何も変えない |
 | `sphica uninstall` | `~/.sphica` を消し、plugin と CLI の外し方を表示する |
 
