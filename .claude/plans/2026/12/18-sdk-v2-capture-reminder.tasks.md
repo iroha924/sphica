@@ -84,13 +84,15 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
 
 梱包した両サーバーが Windows の CI で答え、structuredContent の注記が今のホストの実測に合う。
 
-- [ ] T06: Windows の job で梱包した両サーバーの tools/list と tools/call を流し、bundle の予算を実測に合わせる
+- [x] T06: Windows の job で梱包した両サーバーの tools/list と tools/call を流し、bundle の予算を実測に合わせる
   - 種別: 追加
   - 計画: S4
   - 依存: T02（v2 で梱包したサーバーが要る）
-  - 変更: `.github/workflows/check.yml`, `scripts/lib/bundle-budget.mjs`
+  - 変更: `.github/workflows/check.yml`
   - 完了条件: `actionlint .github/workflows/check.yml` → exit 0。`mise exec -- bun run bundle` → 予算の検査が通る
   - コミット: `ci(check): call both packed servers on Windows`
+  - 結果: `actionlint .github/workflows/check.yml` → exit 0。`mise exec -- bun run bundle` → 予算の検査が通る
+  - 結果: 手元で梱包した tarball に、workflow の同じ文面を bash で流す `bash -c 'source ./loop.sh'` → exit 0。期待する返答を変えると exit 1
 
 - [ ] T07: structuredContent を今の Claude Code で実測し、mcp.ts の注記を合わせる
   - 種別: 変更
@@ -104,3 +106,4 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
 2026-12-18 / T02 / SDK v2 は存在しないツールの呼び出しを isError の返答ではなく JSON-RPC のエラー（-32602）で返し、`withinBudget` が切らなくなる / `server/src/reply-budget.ts` が JSON-RPC のエラーの message も切るようにし、record-replies.test.ts を変更欄に足した（前: なし、後: `server/test/record-replies.test.ts`）
 2026-12-18 / T02 / v2 で mcp.js は 1,716,404 → 1,813,635 バイト、mcp-record.js は 1,785,931 → 1,883,536 バイトになり、予算を超えた（zod −114 KB、SDK まわり約 414 KB → 約 630 KB、@opentelemetry/api 50 KB が新しく入る）/ 予算の見直しを T06 から T02 へ前倒しし、変更欄に `scripts/lib/bundle-budget.mjs` を足した（前: なし）
 2026-12-18 / T05 / osv-scanner 2.6.0 の `-r` はコミットした `*.cdx.json` を自分で読み、code scanning の reusable workflow（v2.7.1）も既定の引数が `-r ./` / OSV の 2 つの workflow は変えず、SBOM への追加は新しい `scripts/sbom-embedded.mjs` で行い、notices を左右する `scripts/lib/embedded.mjs` をパッケージの入力と pre-commit の glob に足した。変更欄の前: `scripts/lib/sbom.mjs`, `scripts/lib/sbom.d.mts`, `server/test/sbom.test.ts`, `.github/workflows/osv-scanner.yml` を含む。後: 上の値。完了条件の前: sbom.test.ts、後: embedded.test.ts と release-scope.test.ts
+2026-12-18 / T06 / 予算の見直しは T02 で済んだ / 変更欄から `scripts/lib/bundle-budget.mjs` を外した（前: `.github/workflows/check.yml`, `scripts/lib/bundle-budget.mjs`、後: `.github/workflows/check.yml`）
