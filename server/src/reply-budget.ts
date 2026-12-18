@@ -65,10 +65,9 @@ export function preview(s: string, n: number, lines = false): string {
 }
 
 /**
- * An error reply whose text is over READ_BUDGET, made plain and then cut if it is still over, with a note saying which. The SDK builds
- * some errors itself, before any tool runs (a tool name it does not know, input its schema refuses), and they repeat what the caller
- * sent: a refused input comes back as an error result, an unknown tool as a JSON-RPC error. An error within the budget, and a reply that
- * is not an error, pass as they are: each tool completes its own within the budget.
+ * An error over READ_BUDGET, made plain and then cut if still over, with a note saying which; any other reply passes, since each tool keeps
+ * its own within the budget. The SDK builds some errors before any tool runs, and they repeat what the caller sent: a refused input comes
+ * back as an error result, an unknown tool as a JSON-RPC error.
  */
 export function withinBudget(message: JSONRPCMessage): JSONRPCMessage {
   if ("error" in message && typeof message.error.message === "string") {
