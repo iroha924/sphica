@@ -60,13 +60,15 @@ base: main
 
 THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に、SDK の dist の中の 6 パッケージが載る。
 
-- [ ] T04: 同梱パッケージの一覧・ライセンス文・bundle の metafile との照合を足し、THIRD_PARTY_NOTICES に載せる
+- [x] T04: 同梱パッケージの一覧・ライセンス文・bundle の metafile との照合を足し、THIRD_PARTY_NOTICES に載せる
   - 種別: 追加
   - 計画: S3
   - 依存: T02（v2 の配布物が node_modules と bundle に要る）
   - 変更: `scripts/licenses/embedded/index.json`, `scripts/licenses/embedded/ajv@8.18.0.txt`, `scripts/licenses/embedded/ajv-formats@3.0.1.txt`, `scripts/licenses/embedded/fast-uri@3.1.9.txt`, `scripts/licenses/embedded/fast-deep-equal@3.1.3.txt`, `scripts/licenses/embedded/json-schema-traverse@1.0.0.txt`, `scripts/licenses/embedded/content-type@1.0.5.txt`, `scripts/lib/embedded.mjs`, `scripts/lib/embedded.d.mts`, `scripts/bundle.mjs`, `scripts/third-party-notices.mjs`, `server/test/embedded.test.ts`
   - 完了条件: `mise exec -- bun run bundle` → exit 0。index.json から 1 つ消すと bundle の検査が落ちる。`cd server && node --test test/embedded.test.ts` → pass
   - コミット: `feat(notices): list the packages MCP SDK v2 embeds in its dist`
+  - 結果: `mise exec -- bun run bundle` → exit 0。index.json から fast-uri を消すと「the bundles carry fast-uri 3.1.9 inside the MCP SDK, but scripts/licenses/embedded lacks it」で落ち、戻すと通る
+  - 結果: `cd server && node --test test/embedded.test.ts` → 7 件 pass。THIRD_PARTY_NOTICES に 6 パッケージが表とライセンス文で載り、全体は 19 パッケージ
 
 - [ ] T05: 同梱パッケージの CycloneDX をコミットし、release の SBOM と、release と code scanning の OSV に載せる
   - 種別: 追加
