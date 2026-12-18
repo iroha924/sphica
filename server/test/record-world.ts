@@ -7,9 +7,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { Client, type ElicitResult, ProtocolError } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { READ_BUDGET } from "../src/reply-budget.ts";
 import { project, tempDb } from "./temp-db.ts";
 import { tempDir, tmpEnv } from "./temp-dir.ts";
@@ -22,7 +21,7 @@ const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src")
 export async function recordWorld(
   name: string,
   env: Record<string, string> = {},
-  answer?: (message: string) => { action: string; content?: Record<string, string> },
+  answer?: (message: string) => ElicitResult,
 ) {
   const db = tempDb();
   const repo = tempDir(`sphica-${name}-`);
@@ -35,8 +34,7 @@ export async function recordWorld(
       { name: "test", version: "0" },
       answer ? { capabilities: { elicitation: { form: {} } } } : undefined,
     );
-    if (answer)
-      client.setRequestHandler(ElicitRequestSchema, async (r) => answer(String(r.params.message)) as never);
+    if (answer) client.setRequestHandler("elicitation/create", async (r) => answer(String(r.params.message)));
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
@@ -57,26 +55,32 @@ export async function recordWorld(
     return client;
   };
   let client = await start();
-  /** A tool's reply text, which must stay within the reply budget whatever was asked. `meta` is what the host puts in the call */
+  /**
+   * A tool's reply text, which must stay within the reply budget whatever was asked. `meta` is what the host puts in the call.
+   * A JSON-RPC error counts as an error reply
+   */
   const reply = async (tool: string, args: Record<string, unknown> = {}, meta?: Record<string, unknown>) => {
-    const r = await client.callTool({
-      name: tool,
-      arguments: { cwd: repo, ...args },
-      ...(meta ? { _meta: meta } : {}),
-    });
+    const r = await client
+      .callTool({
+        name: tool,
+        arguments: { cwd: repo, ...args },
+        ...(meta ? { _meta: meta } : {}),
+      })
+      .catch((e: unknown) => {
+        if (!(e instanceof ProtocolError)) throw e;
+        return { content: [{ text: e.message }], isError: true, code: e.code };
+      });
     const text = (r.content as { text: string }[]).map((c) => c.text).join("");
     assert.ok(
       Buffer.byteLength(text) <= READ_BUDGET,
       `${tool.slice(0, 40)}: ${Buffer.byteLength(text)} bytes`,
     );
-    return { text, isError: r.isError === true };
+    return { text, isError: r.isError === true, code: "code" in r ? r.code : null };
   };
   /** Calls a tool and gives up on the call at once, as a host does when the user interrupts: the client hears no reply */
   const cancelled = async (tool: string, args: Record<string, unknown> = {}) => {
     const gone = new AbortController();
-    const call = client.callTool({ name: tool, arguments: { cwd: repo, ...args } }, undefined, {
-      signal: gone.signal,
-    });
+    const call = client.callTool({ name: tool, arguments: { cwd: repo, ...args } }, { signal: gone.signal });
     gone.abort();
     await assert.rejects(call);
   };

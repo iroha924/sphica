@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import type { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { stopOnOverflow } from "../src/stdio-limit.ts";
 import { tempDir, tmpEnv } from "./temp-dir.ts";
 

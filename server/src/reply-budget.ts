@@ -4,7 +4,7 @@
 // What a reply of either MCP server may carry, and the parts that keep one within it: fitting a count of parts, showing text from
 // outside cut and marked, naming what was left out, and cutting an error the SDK built.
 
-import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
+import type { JSONRPCMessage } from "@modelcontextprotocol/server";
 import { inline, plain } from "./panel.ts";
 import { bytes, head } from "./text.ts";
 
@@ -67,27 +67,35 @@ export function preview(s: string, n: number, lines = false): string {
 /**
  * An error reply whose text is over READ_BUDGET, made plain and then cut if it is still over, with a note saying which. The SDK builds
  * some errors itself, before any tool runs (a tool name it does not know, input its schema refuses), and they repeat what the caller
- * sent. An error within the budget, and a reply that is not an error, pass as they are: each tool completes its own within the budget.
+ * sent: a refused input comes back as an error result, an unknown tool as a JSON-RPC error. An error within the budget, and a reply that
+ * is not an error, pass as they are: each tool completes its own within the budget.
  */
 export function withinBudget(message: JSONRPCMessage): JSONRPCMessage {
+  if ("error" in message && typeof message.error.message === "string") {
+    const text = fitted(message.error.message);
+    return text === null ? message : { ...message, error: { ...message.error, message: text } };
+  }
   if (!("result" in message)) return message;
   const result = message.result as { isError?: unknown; content?: unknown };
   if (result.isError !== true || !Array.isArray(result.content)) return message;
-  const whole = (result.content as { type?: unknown; text?: unknown }[])
-    .flatMap((c) => (c.type === "text" && typeof c.text === "string" ? [c.text] : []))
-    .join("\n");
-  if (bytes(whole) <= READ_BUDGET) return message;
+  const text = fitted(
+    (result.content as { type?: unknown; text?: unknown }[])
+      .flatMap((c) => (c.type === "text" && typeof c.text === "string" ? [c.text] : []))
+      .join("\n"),
+  );
+  return text === null
+    ? message
+    : { ...message, result: { ...message.result, content: [{ type: "text", text }] } };
+}
+
+/** An error's text cut to READ_BUDGET with its note, or null when it already fits */
+function fitted(whole: string): string | null {
+  if (bytes(whole) <= READ_BUDGET) return null;
   // The notes are built here, not kept by the module: the hooks bundle this file for its budget alone
   const CUT = `\n(This error was cut to keep the reply within ${READ_BUDGET / 1024} KiB.)`;
   const TIDIED = `\n(Terminal control sequences were removed from this error, which was over ${READ_BUDGET / 1024} KiB.)`;
   // Plain first: a cut inside a terminal sequence would leave it open, and the terminal would read what follows as part of it
   const clean = plain(whole);
   const note = bytes(clean) + bytes(TIDIED) <= READ_BUDGET ? TIDIED : CUT;
-  return {
-    ...message,
-    result: {
-      ...message.result,
-      content: [{ type: "text", text: `${head(clean, READ_BUDGET - bytes(note))}${note}` }],
-    },
-  };
+  return `${head(clean, READ_BUDGET - bytes(note))}${note}`;
 }

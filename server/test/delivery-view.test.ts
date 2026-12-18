@@ -11,8 +11,8 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { iso } from "../src/db.ts";
 import { DELIVERY_LIMITS, DELIVERY_LIMITS_TEXT, deliveryOverview, namesKey } from "../src/delivery-view.ts";
 import { framed } from "../src/frame.ts";
@@ -390,7 +390,11 @@ test("mcp: overview refuses days outside 1 to 90 or with another view, and after
     for (const days of [0, 91, 1.5, "7"]) {
       const r = await s.call({ view: "delivery", days });
       assert.equal(r.error, true, String(days));
-      assert.match(r.text, /Input validation error: .* at days/, String(days));
+      assert.match(
+        r.text,
+        /^Input validation error: Invalid arguments for tool overview: days: /,
+        String(days),
+      );
     }
     // The same call within the bounds passes validation (it then finds no database), so the refusals above are the bounds'
     assert.doesNotMatch((await s.call({ view: "delivery", days: 7 })).text, /Input validation error/);

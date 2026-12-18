@@ -37,13 +37,15 @@ base: main
 
 依存が `@modelcontextprotocol/server` 2.5.0 になり、両サーバーとテストが v2 で通る。
 
-- [ ] T02: 依存を @modelcontextprotocol/server 2.5.0 に替え、両サーバー・型の import・テストのクライアントを v2 へ移す
+- [x] T02: 依存を @modelcontextprotocol/server 2.5.0 に替え、両サーバー・型の import・テストのクライアントを v2 へ移す
   - 種別: 変更
   - 計画: S2
   - 依存: T01（バージョンを 0.6.75 にしたコミットの後でないと、パッケージの入力を変えるコミットを pre-commit が拒む）
-  - 変更: `server/package.json`, `server/bun.lock`, `server/src/mcp.ts`, `server/src/mcp-record.ts`, `server/src/reply-budget.ts`, `server/src/stdio-limit.ts`, `server/test/record-world.ts`, `server/test/read.test.ts`, `server/test/overview.test.ts`, `server/test/stdio-limit.test.ts`, `server/test/plugin.test.ts`, `server/test/delivery-view.test.ts`, `server/evals/scale/run.ts`
+  - 変更: `server/package.json`, `server/bun.lock`, `server/src/mcp.ts`, `server/src/mcp-record.ts`, `server/src/reply-budget.ts`, `server/src/stdio-limit.ts`, `server/test/record-world.ts`, `server/test/read.test.ts`, `server/test/overview.test.ts`, `server/test/stdio-limit.test.ts`, `server/test/plugin.test.ts`, `server/test/delivery-view.test.ts`, `server/test/record-replies.test.ts`, `server/evals/scale/run.ts`, `scripts/lib/bundle-budget.mjs`
   - 完了条件: `rg -l "@modelcontextprotocol/sdk" server --glob '!**/node_modules/**'` → 0 件。`caffeinate -i mise exec -- bun run check` → exit 0
   - コミット: `feat(mcp): move the read and record servers to MCP SDK v2`
+  - 結果: `rg -l "@modelcontextprotocol/sdk" server --glob '!**/node_modules/**'` → 0 件
+  - 結果: `caffeinate -i mise exec -- bun run verify` → exit 0、acceptance 151/151。mcp.js 1,813,635 バイト、mcp-record.js 1,883,536 バイト
 
 - [ ] T03: 両サーバーのツール一覧と、ホストの _meta がハンドラーに届くことのテストを足す
   - 種別: 追加
@@ -94,3 +96,5 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
   - コミット: `docs(mcp): state what the hosts do with structuredContent under SDK v2`
 
 ## 記録
+2026-12-18 / T02 / SDK v2 は存在しないツールの呼び出しを isError の返答ではなく JSON-RPC のエラー（-32602）で返し、`withinBudget` が切らなくなる / `server/src/reply-budget.ts` が JSON-RPC のエラーの message も切るようにし、record-replies.test.ts を変更欄に足した（前: なし、後: `server/test/record-replies.test.ts`）
+2026-12-18 / T02 / v2 で mcp.js は 1,716,404 → 1,813,635 バイト、mcp-record.js は 1,785,931 → 1,883,536 バイトになり、予算を超えた（zod −114 KB、SDK まわり約 414 KB → 約 630 KB、@opentelemetry/api 50 KB が新しく入る）/ 予算の見直しを T06 から T02 へ前倒しし、変更欄に `scripts/lib/bundle-budget.mjs` を足した（前: なし）

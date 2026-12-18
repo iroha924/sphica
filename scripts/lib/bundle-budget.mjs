@@ -6,8 +6,8 @@
 
 /** Bytes per entry. Raise one only in a commit that says why the bundle grew. */
 const BUDGETS = {
-  mcp: 1_779_000,
-  "mcp-record": 1_857_000,
+  mcp: 1_876_000,
+  "mcp-record": 1_955_000,
   capture: 393_000,
   deliver: 460_000,
   cli: 660_000,

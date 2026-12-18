@@ -4,7 +4,7 @@
 // The SDK's stdio transport closes itself when its receive buffer passes its limit (10 MiB), and the process then ends as if its
 // work were done. A host sees a server that vanished; this says why, and ends with an error.
 
-import type { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import type { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 /**
  * Call once the server is connected. Only the close that follows the buffer's own error is turned into a failure: a line that is

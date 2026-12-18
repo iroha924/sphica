@@ -30,7 +30,8 @@ test("an error the SDK builds itself, repeating what the caller sent, stays with
     assert.ok(!title.text.includes("\u001b"));
     // Within the budget, an error is what the SDK built, byte for byte
     const small = "\u001b]0;t\u0007 tail";
-    assert.equal((await w.reply(small)).text, `MCP error -32602: Tool ${small} not found`);
+    const within = await w.reply(small);
+    assert.deepEqual([within.code, within.text], [-32602, `Tool ${small} not found`]);
   } finally {
     await w.done();
   }
