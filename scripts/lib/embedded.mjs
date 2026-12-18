@@ -12,7 +12,7 @@ const DIR = path.join(import.meta.dirname, "..", "licenses", "embedded");
 /**
  * The listed packages, each with its license text, or the problems found reading them. A listed package without its text is a problem.
  * @param {string} dir
- * @returns {{ packages: { name: string, version: string, license: string, source: string, in: string, text: string }[], problems: string[] }}
+ * @returns {{ packages: { name: string, version: string, license: string, source: string, text: string }[], problems: string[] }}
  */
 export function embeddedPackages(dir = DIR) {
   const problems = [];

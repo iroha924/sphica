@@ -78,8 +78,8 @@ test("a listed package without its license text is a problem, and the shipped li
   fs.writeFileSync(
     path.join(dir, "index.json"),
     JSON.stringify([
-      { name: "@scope/a", version: "1.0.0", license: "MIT", source: "s", in: "x" },
-      { name: "b", version: "2.0.0", license: "MIT", source: "s", in: "x" },
+      { name: "@scope/a", version: "1.0.0", license: "MIT", source: "s" },
+      { name: "b", version: "2.0.0", license: "MIT", source: "s" },
     ]),
   );
   fs.writeFileSync(path.join(dir, "@scope+a@1.0.0.txt"), "MIT License\n\nCopyright (c) A\n");

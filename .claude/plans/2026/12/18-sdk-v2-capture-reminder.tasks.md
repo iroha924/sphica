@@ -128,13 +128,15 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
   - コミット: `docs(capture): name the desktop app version and where the embedded package list is kept`
   - 結果: `caffeinate -i mise exec -- bun run verify:ai` → exit 0。`bun run english` も exit 0
 
-- [ ] T10: embedded の一覧から使われていない `in` の欄を外す
+- [x] T10: embedded の一覧から使われていない `in` の欄を外す
   - 種別: 削除
   - 計画: S3
   - 依存: なし
   - 変更: `scripts/licenses/embedded/index.json`, `scripts/lib/embedded.mjs`, `scripts/lib/embedded.d.mts`, `server/test/embedded.test.ts`
   - 完了条件: `cd server && node --test test/embedded.test.ts` → 全件 pass。`rg -n '"in"|\bin: ' scripts/licenses/embedded scripts/lib/embedded.mjs scripts/lib/embedded.d.mts server/test/embedded.test.ts` → 0 件
   - コミット: `refactor(notices): drop the unused in field from the embedded package list`
+  - 結果: `cd server && node --test test/embedded.test.ts` → 8 件 pass
+  - 結果: `rg -n '"in"|\bin: ' scripts/licenses/embedded scripts/lib/embedded.mjs scripts/lib/embedded.d.mts server/test/embedded.test.ts` → 0 件
 
 ## 記録
 2026-12-18 / T02 / SDK v2 は存在しないツールの呼び出しを isError の返答ではなく JSON-RPC のエラー（-32602）で返し、`withinBudget` が切らなくなる / `server/src/reply-budget.ts` が JSON-RPC のエラーの message も切るようにし、record-replies.test.ts を変更欄に足した（前: なし、後: `server/test/record-replies.test.ts`）

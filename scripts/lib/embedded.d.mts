@@ -6,7 +6,6 @@ export type EmbeddedPackage = {
   version: string;
   license: string;
   source: string;
-  in: string;
   text: string;
 };
 export function embeddedPackages(dir?: string): { packages: EmbeddedPackage[]; problems: string[] };
