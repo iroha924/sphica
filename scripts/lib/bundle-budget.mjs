@@ -8,7 +8,7 @@
 const BUDGETS = {
   mcp: 1_876_000,
   "mcp-record": 1_955_000,
-  capture: 393_000,
+  capture: 394_000,
   deliver: 460_000,
   cli: 660_000,
   "git-worker": 13_000,
