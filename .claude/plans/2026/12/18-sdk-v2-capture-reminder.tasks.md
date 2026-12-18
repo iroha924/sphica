@@ -119,13 +119,14 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
   - 結果: 直す前に `node --test --test-name-pattern="system-reminder" test/capture.test.ts` → 引用した閉じタグの後ろと、持ち主の文 + 後ろのブロックが owner の記録として spool に入って失敗（red）
   - 結果: `node --test test/capture.test.ts test/history.test.ts` → 90 件 pass
 
-- [ ] T09: Background の形の出どころとデスクトップアプリのバージョンを記録し、注記と手順書を実装に合わせる
+- [x] T09: Background の形の出どころとデスクトップアプリのバージョンを記録し、注記と手順書を実装に合わせる
   - 種別: 変更
   - 計画: S1, S3, S5
   - 依存: T08（capture.ts の注記に外し残しの扱いを書く）
   - 変更: `server/src/capture.ts`, `server/src/mcp.ts`, `.agents/skills/plugin-release/SKILL.md`, `ASSURANCE.md`
   - 完了条件: `caffeinate -i mise exec -- bun run verify:ai` → exit 0
   - コミット: `docs(capture): name the desktop app version and where the embedded package list is kept`
+  - 結果: `caffeinate -i mise exec -- bun run verify:ai` → exit 0。`bun run english` も exit 0
 
 - [ ] T10: embedded の一覧から使われていない `in` の欄を外す
   - 種別: 削除
@@ -140,3 +141,4 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
 2026-12-18 / T02 / v2 で mcp.js は 1,716,404 → 1,813,635 バイト、mcp-record.js は 1,785,931 → 1,883,536 バイトになり、予算を超えた（zod −114 KB、SDK まわり約 414 KB → 約 630 KB、@opentelemetry/api 50 KB が新しく入る）/ 予算の見直しを T06 から T02 へ前倒しし、変更欄に `scripts/lib/bundle-budget.mjs` を足した（前: なし）
 2026-12-18 / T05 / osv-scanner 2.6.0 の `-r` はコミットした `*.cdx.json` を自分で読み、code scanning の reusable workflow（v2.7.1）も既定の引数が `-r ./` / OSV の 2 つの workflow は変えず、SBOM への追加は新しい `scripts/sbom-embedded.mjs` で行い、notices を左右する `scripts/lib/embedded.mjs` をパッケージの入力と pre-commit の glob に足した。変更欄の前: `scripts/lib/sbom.mjs`, `scripts/lib/sbom.d.mts`, `server/test/sbom.test.ts`, `.github/workflows/osv-scanner.yml` を含む。後: 上の値。完了条件の前: sbom.test.ts、後: embedded.test.ts と release-scope.test.ts
 2026-12-18 / T06 / 予算の見直しは T02 で済んだ / 変更欄から `scripts/lib/bundle-budget.mjs` を外した（前: `.github/workflows/check.yml`, `scripts/lib/bundle-budget.mjs`、後: `.github/workflows/check.yml`）
+2026-12-18 / T09 / 計画の危険の節は、`Background (from the session that started this one):` がホストの文と確かめられなければ落とさないとしていた / Claude デスクトップアプリ 6.28899.6 の app.asar に、テンプレート `Background (from the session that started this one):\n${n}\n\nTask:\n${t}` があるのを確かめた（ホストの文）。落とす形はそのまま残し、capture.ts の注記にバージョンを書いた

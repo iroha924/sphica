@@ -21,7 +21,8 @@
 //     before the marker. Attended hosts set other values (cli, claude-desktop), so only sdk- values are excluded. An SDK agent started
 //     outside the Bash tool that inherits cli and no marker cannot be told apart
 //   - even within your session, background task completion and stop notices, and messages from channels, subagents, teammates,
-//     or other sessions arrive at UserPromptSubmit (notices measured in 2.1.269). They are dropped by fixed shapes (INJECTED)
+//     or other sessions arrive at UserPromptSubmit (notices measured in 2.1.269). They are dropped by fixed shapes (INJECTED), after the
+//     host's system-reminder blocks in front are removed (withoutHost)
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -263,7 +264,7 @@ export function isOwnerTurn(
  * Shapes of prompts that arrive without you typing them. Hook input has no origin marker (the transcript does; measured in 2.1.269), so they are dropped by shape:
  * background task completion notices, notices of stopping a background agent, and messages from channels, Slack, web fetch results, other sessions,
  * subagents, and teammates. Observed as arriving in Claude Code 2.1.270 (completion notices, stop notices, and messages exist in local transcripts).
- * The desktop app's side-session and CI monitor events arrive behind its own system-reminder blocks; those blocks are removed first (withoutHost),
+ * The desktop app's side-session and CI monitor events (app 6.28899.6) arrive behind its own system-reminder blocks; those blocks are removed first (withoutHost),
  * and a prompt with nothing after them is not yours.
  * **Shapes not listed are recorded as your messages** (a prompt fired by `/loop` arrives as bare text and cannot be dropped).
  * When the version goes up, check hook input and transcripts again.
@@ -275,7 +276,7 @@ const INJECTED = [
   /^<(?:task-notification|channel|cross-session-message|teammate-message|agent-message|slack-ping|slack-tag-message|fetched-web-content|remote-review|remote-review-progress|side-sessions-event|ci-monitor-event)[\s>]/,
   /^(?:\d+ background agents were stopped by the user:|Background agent ".*" was stopped by the user\.)/,
   /^(?:Another Claude|A peer) session sent a message(?: while you were working)?:/,
-  // The desktop app's opening of a session another session started: the task after it is that session's words
+  // The desktop app's own template (6.28899.6) opening a session another session started: the task after it is that session's words
   /^Background \(from the session that started this one\):\n/,
 ];
 

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 // MCP server that lets Claude Code and Codex look up past implementation and decisions. **The database is read only** (the reader connection, sqlite.ts).
-// **Responses are text content only.** Given both, Claude Code (2.1.351) passes the model only structuredContent and drops the text
+// Responses are text content only. Given both, Claude Code (2.1.351) passes the model only structuredContent and drops the text
 // (Codex 0.160 passed both), and declaring outputSchema makes the SDK throw when structuredContent is missing.
 
 import { McpServer } from "@modelcontextprotocol/server";
