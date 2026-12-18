@@ -8,7 +8,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { embeddedPackages, embeddedProblems, markedPackages } from "../../scripts/lib/embedded.mjs";
+import {
+  EMBEDDED_BOM,
+  embeddedBom,
+  embeddedBomText,
+  embeddedPackages,
+  embeddedProblems,
+  markedPackages,
+  withEmbedded,
+} from "../../scripts/lib/embedded.mjs";
+import { sbomProblems } from "../../scripts/lib/sbom.mjs";
 import { tempDir } from "./temp-dir.ts";
 
 const SDK = "server/node_modules/@modelcontextprotocol/server/dist/src-a.mjs";
@@ -106,4 +115,33 @@ test("a package region written with backslashes is caught too", () => {
   const got = embeddedProblems({ mcp: meta([SDK]) }, read, []);
   assert.equal(got.length, 1);
   assert.match(got[0] ?? "", /cannot read the package in .*punycode/);
+});
+
+test("the committed SBOM of embedded packages is the one the list writes, and adding it to syft's SBOM makes it match the notices", () => {
+  const shipped = embeddedPackages();
+  assert.equal(fs.readFileSync(EMBEDDED_BOM, "utf8"), embeddedBomText(shipped.packages));
+  assert.deepEqual(
+    embeddedBom(shipped.packages).components.map((c) => c.purl),
+    shipped.packages.map((p) => `pkg:npm/${p.name}@${p.version}`),
+  );
+  const a = { name: "a", version: "1.0.0", license: "MIT" };
+  const syft = {
+    bomFormat: "CycloneDX",
+    components: [{ type: "library", name: "zod", version: "4.0.0", purl: "pkg:npm/zod@4.0.0" }],
+  };
+  const merged = withEmbedded(syft, [a]);
+  assert.deepEqual(
+    merged.components.map((c) => (c as { purl: string }).purl),
+    ["pkg:npm/zod@4.0.0", "pkg:npm/a@1.0.0"],
+  );
+  // Each once, so a second pass over the same SBOM adds nothing
+  assert.deepEqual(withEmbedded(merged, [a]).components, merged.components);
+  const notices = [
+    "| package | version | license |",
+    "|---|---|---|",
+    "| zod | 4.0.0 | MIT |",
+    "| a | 1.0.0 | MIT |",
+  ].join("\n");
+  assert.deepEqual(sbomProblems(notices, merged, "sbom.cdx.json"), []);
+  assert.equal(sbomProblems(notices, syft, "sbom.cdx.json").length, 1);
 });

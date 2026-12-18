@@ -85,3 +85,42 @@ export function embeddedProblems(metas, read, listed) {
     if (!found.has(p)) problems.push(`scripts/licenses/embedded lists ${p}, which no bundle carries`);
   return problems;
 }
+
+/**
+ * A CycloneDX document of the listed packages alone. It is committed so osv-scanner's recursive scan, which reads `*.cdx.json`, finds
+ * them in the release scan and in code scanning; it carries no time or serial number, so the same list always writes the same file.
+ * @param {{ name: string, version: string, license: string }[]} packages
+ */
+export function embeddedBom(packages) {
+  return {
+    bomFormat: "CycloneDX",
+    specVersion: "1.5",
+    version: 1,
+    components: packages.map((p) => ({
+      type: "library",
+      name: p.name,
+      version: p.version,
+      purl: `pkg:npm/${p.name}@${p.version}`,
+      licenses: [{ license: { id: p.license } }],
+    })),
+  };
+}
+
+/** The committed file's text for the listed packages */
+export const embeddedBomText = (packages) => `${JSON.stringify(embeddedBom(packages), null, 2)}\n`;
+
+export const EMBEDDED_BOM = path.join(DIR, "embedded.cdx.json");
+
+/**
+ * An SBOM with the listed packages added as libraries, each once: syft reads server/bun.lock, which names none of them.
+ * @param {{ components?: unknown[] }} bom
+ * @param {{ name: string, version: string, license: string }[]} packages
+ */
+export function withEmbedded(bom, packages) {
+  const components = Array.isArray(bom.components) ? bom.components : [];
+  const have = new Set(components.map((c) => c?.purl));
+  return {
+    ...bom,
+    components: [...components, ...embeddedBom(packages).components.filter((c) => !have.has(c.purl))],
+  };
+}

@@ -70,13 +70,15 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
   - 結果: `mise exec -- bun run bundle` → exit 0。index.json から fast-uri を消すと「the bundles carry fast-uri 3.1.9 inside the MCP SDK, but scripts/licenses/embedded lacks it」で落ち、戻すと通る
   - 結果: `cd server && node --test test/embedded.test.ts` → 7 件 pass。THIRD_PARTY_NOTICES に 6 パッケージが表とライセンス文で載り、全体は 19 パッケージ
 
-- [ ] T05: 同梱パッケージの CycloneDX をコミットし、release の SBOM と、release と code scanning の OSV に載せる
+- [x] T05: 同梱パッケージの CycloneDX をコミットし、release の SBOM と、release と code scanning の OSV に載せる
   - 種別: 追加
   - 計画: S3
   - 依存: T04（同梱パッケージの一覧が要る）
-  - 変更: `scripts/licenses/embedded/embedded.cdx.json`, `scripts/lib/embedded.mjs`, `scripts/lib/sbom.mjs`, `scripts/lib/sbom.d.mts`, `server/test/sbom.test.ts`, `.github/workflows/release.yml`, `.github/workflows/osv-scanner.yml`
-  - 完了条件: `osv-scanner -r --format=json .`（`-L` が要るなら `-L scripts/licenses/embedded/embedded.cdx.json` を添えて）→ 結果の対象に同梱の 6 パッケージが出る。`cd server && node --test test/sbom.test.ts` → pass
+  - 変更: `scripts/licenses/embedded/embedded.cdx.json`, `scripts/lib/embedded.mjs`, `scripts/lib/embedded.d.mts`, `scripts/sbom-embedded.mjs`, `scripts/bundle.mjs`, `scripts/lib/release-scope.mjs`, `lefthook.yml`, `server/test/embedded.test.ts`, `.github/workflows/release.yml`
+  - 完了条件: `osv-scanner -r --all-packages --format=json .` → 結果の対象に同梱の 6 パッケージが出る。`cd server && node --test test/embedded.test.ts test/release-scope.test.ts` → pass
   - コミット: `ci(release): add the SDK's embedded packages to the SBOM and the OSV scans`
+  - 結果: release と同じ 2.6.0 で `osv-scanner -r --all-packages --format=json .` → `scripts/licenses/embedded/embedded.cdx.json` から 6 パッケージがどれも脆弱性 0 件で出る。検出は tools/sandbox の zod 3.25.76 の 1 件だけ
+  - 結果: `cd server && node --test test/embedded.test.ts test/release-scope.test.ts` → 8 件と 5 件 pass。CycloneDX を書き換えると bundle が「does not match index.json」で落ちる
 
 ## P4: 梱包した両サーバーを Windows で確かめ、注記を実測に合わせる
 
@@ -101,3 +103,4 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
 ## 記録
 2026-12-18 / T02 / SDK v2 は存在しないツールの呼び出しを isError の返答ではなく JSON-RPC のエラー（-32602）で返し、`withinBudget` が切らなくなる / `server/src/reply-budget.ts` が JSON-RPC のエラーの message も切るようにし、record-replies.test.ts を変更欄に足した（前: なし、後: `server/test/record-replies.test.ts`）
 2026-12-18 / T02 / v2 で mcp.js は 1,716,404 → 1,813,635 バイト、mcp-record.js は 1,785,931 → 1,883,536 バイトになり、予算を超えた（zod −114 KB、SDK まわり約 414 KB → 約 630 KB、@opentelemetry/api 50 KB が新しく入る）/ 予算の見直しを T06 から T02 へ前倒しし、変更欄に `scripts/lib/bundle-budget.mjs` を足した（前: なし）
+2026-12-18 / T05 / osv-scanner 2.6.0 の `-r` はコミットした `*.cdx.json` を自分で読み、code scanning の reusable workflow（v2.7.1）も既定の引数が `-r ./` / OSV の 2 つの workflow は変えず、SBOM への追加は新しい `scripts/sbom-embedded.mjs` で行い、notices を左右する `scripts/lib/embedded.mjs` をパッケージの入力と pre-commit の glob に足した。変更欄の前: `scripts/lib/sbom.mjs`, `scripts/lib/sbom.d.mts`, `server/test/sbom.test.ts`, `.github/workflows/osv-scanner.yml` を含む。後: 上の値。完了条件の前: sbom.test.ts、後: embedded.test.ts と release-scope.test.ts
