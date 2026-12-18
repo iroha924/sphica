@@ -94,13 +94,15 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
   - 結果: `actionlint .github/workflows/check.yml` → exit 0。`mise exec -- bun run bundle` → 予算の検査が通る
   - 結果: 手元で梱包した tarball に、workflow の同じ文面を bash で流す `bash -c 'source ./loop.sh'` → exit 0。期待する返答を変えると exit 1
 
-- [ ] T07: structuredContent を今の Claude Code で実測し、mcp.ts の注記を合わせる
+- [x] T07: structuredContent を今の Claude Code で実測し、mcp.ts の注記を合わせる
   - 種別: 変更
   - 計画: S5
   - 依存: T02（v2 の返答の型で書く）
   - 変更: `server/src/mcp.ts`
   - 完了条件: `rg -n "structuredContent" server/src/mcp.ts` → 注記が実測したホストとバージョンの範囲で書かれている
   - コミット: `docs(mcp): state what the hosts do with structuredContent under SDK v2`
+  - 結果: fixture に向けて 3 回 `claude -p --mcp-config=<fixture>` → 3 回とも text_only は MARK-TEXT-A、structured_only は MARK-STRUCT-B、both は MARK-STRUCT-D だけ（テキストの MARK-TEXT-C は落ちる）。Claude Code 2.1.351
+  - 結果: `rg -n "structuredContent" server/src/mcp.ts` → 注記が Claude Code 2.1.351 の実測と、Codex 0.160 の 2026-10-06 の計測の範囲で書かれている
 
 ## 記録
 2026-12-18 / T02 / SDK v2 は存在しないツールの呼び出しを isError の返答ではなく JSON-RPC のエラー（-32602）で返し、`withinBudget` が切らなくなる / `server/src/reply-budget.ts` が JSON-RPC のエラーの message も切るようにし、record-replies.test.ts を変更欄に足した（前: なし、後: `server/test/record-replies.test.ts`）
