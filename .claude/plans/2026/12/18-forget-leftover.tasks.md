@@ -34,7 +34,7 @@ forget の後も、`doctor --reindex` の後も、消した本文のバイトが
   - 結果: `cd server && node --test test/forget.test.ts test/db.test.ts` → 65 件 pass（レビューの直しの前）
   - 結果: レビューの直しの前に `node --test --test-name-pattern="cannot run still|write an anchor first" test/forget.test.ts` → 足した 2 件が失敗（red）
 
-- [ ] T02: `sphica doctor --reindex` でも、以前の forget が残した写しを消す
+- [x] T02: `sphica doctor --reindex` でも、以前の forget が残した写しを消す
   - 種別: 修正
   - 計画: S1, S3
   - 依存: T01（バージョンを 0.6.76 にしたコミットの後でないと pre-commit が拒む）
@@ -42,6 +42,8 @@ forget の後も、`doctor --reindex` の後も、消した本文のバイトが
   - red: `cd server && node --test --test-name-pattern="reindex" test/admin.test.ts` → 消した行の写しが reindex の後もファイルに残るため失敗する
   - 完了条件: `cd server && node --test test/admin.test.ts` → 全件 pass
   - コミット: `fix(doctor): clear the copies earlier forgets left when reindexing`
+  - 結果: 直す前に `node --test --test-name-pattern="reindex clears" test/admin.test.ts` → 「may still be in the database file」が出ずに失敗（red）
+  - 結果: `cd server && node --test test/admin.test.ts test/cli.test.ts` → 52 件 pass
 
 - [ ] T03: README、ASSURANCE、knowledge-schema の Skill を実装に合わせ、送信時間と bundle を前後で測る
   - 種別: 変更

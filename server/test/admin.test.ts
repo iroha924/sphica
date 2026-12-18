@@ -209,6 +209,39 @@ test("reindex rebuilds the full-text index and passes the doctor check", async (
   assert.ok(x.bytes > 0);
 });
 
+// A copy of a deleted row in the file, which no table holds
+test("reindex clears copies of deleted text from the file, and says so when another connection keeps it from finishing", async () => {
+  const file = path.join(tmp(), "sphica.db");
+  await quiet(() => dbInit(file));
+  const secret = "zq-secret-7d41c9e2";
+  const raw = new DatabaseSync(file);
+  raw.exec("pragma secure_delete = off");
+  raw.exec(`create table leftover (t); insert into leftover values ('${secret}'); drop table leftover`);
+  raw.exec("pragma wal_checkpoint(TRUNCATE)");
+  const inFiles = () =>
+    [file, `${file}-wal`].some((f) => fs.existsSync(f) && fs.readFileSync(f).includes(secret));
+  assert.equal(inFiles(), true);
+  const said: string[] = [];
+  const log = console.log;
+  console.log = (...a: unknown[]) => said.push(a.join(" "));
+  try {
+    raw.exec("begin");
+    raw.prepare("select count(*) from source").get();
+    reindex(file);
+    raw.exec("commit");
+    assert.match(said.join("\n"), /Rebuilt the index/);
+    assert.match(said.join("\n"), /another session.*deleted text may still be in the database file/);
+    said.length = 0;
+    reindex(file);
+    assert.doesNotMatch(said.join("\n"), /may still be/);
+  } finally {
+    console.log = log;
+    raw.close();
+  }
+  assert.equal(inFiles(), false);
+  assert.deepEqual(inspect(file).fts, { unit: null, source: null });
+});
+
 // A reindex that fails midway leaves the index as it was instead of half rebuilt
 test("reindex that fails rolls back and rethrows", async () => {
   const dir = tmp();

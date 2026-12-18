@@ -726,7 +726,7 @@ const root = buildRouteMap({
         flags: {
           reindex: {
             kind: "boolean",
-            brief: "Rebuild the full-text index when doctor reports it broken",
+            brief: "Rebuild the full-text index, and clear deleted text left in the database file",
             optional: true,
           },
           "audit-quotes": {
