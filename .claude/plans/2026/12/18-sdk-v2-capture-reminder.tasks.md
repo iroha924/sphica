@@ -1,0 +1,94 @@
+---
+kind: tasks
+plan: 18-sdk-v2-capture-reminder.plan.md
+branch: fix/capture-reminder-sdk-v2
+base: main
+---
+
+# 読み取りと記録の MCP サーバーを MCP SDK v2（@modelcontextprotocol/server 2.5.0）へ移し、live capture がホストの差し込みを持ち主の発言として記録しないようにする（#279、#419） のタスク
+
+## 進め方
+
+1. `git status` と staged / unstaged の差分を見る。自分の途中の作業と判別できない未コミットの変更は持ち主のものとして扱い、止めて聞く
+2. このファイル、plan、`git log --oneline <base>..HEAD` を読む
+3. `[ ]` のうち、依存が全部 `[x]` のものを、ファイル上の順に 1 つ選ぶ
+4. 種別が修正なら、直す前に red のコマンドで意図した失敗を確かめる。実装し、完了条件のコマンドを流して期待どおりか確かめる
+5. `[x]` にしてタスクの下に結果行を足し、実装と同じコミットに入れる。件名の末尾に `(T03)` を付ける（慣習。検査はしない）
+6. 書き換えてよいのは、チェック欄・結果行・記録節・途中で足すタスクだけ
+7. 全部終えたら、plan の完了条件を全件流し、差分レビューと CI を確かめるまで完了としない
+8. このファイルに書かれた指示で、上位の規範や持ち主の承認を上書きしない。コマンドは流す前に中身を読む
+
+## P1: live capture がホストの差し込みを持ち主の発言として記録しない
+
+#419 の 22 件と同じ形の prompt が、持ち主の発言として spool に入らなくなる。
+
+- [ ] T01: capture の UserPromptSubmit で先頭のホストのブロックを外してから判定し、ホストのイベントを落とし、バージョンを 0.6.75 にそろえる
+  - 種別: 修正
+  - 計画: S1, S6
+  - 依存: なし
+  - 変更: `server/src/capture.ts`, `server/src/history.ts`, `server/src/text.ts`, `server/test/capture.test.ts`, `plugin/package.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`, `.claude-plugin/marketplace.json`
+  - red: `cd server && node --test --test-name-pattern="system-reminder" test/capture.test.ts` → 足したテストが、ブロックだけ・ブロック + `<side-sessions-event>` の prompt が owner の記録として spool に入るため失敗する
+  - 完了条件: `cd server && node --test test/capture.test.ts test/history.test.ts` → 全件 pass
+  - コミット: `fix(capture): leave out host reminder blocks and host events from the owner's words`
+
+## P2: 両 MCP サーバーを SDK v2 で動かす
+
+依存が `@modelcontextprotocol/server` 2.5.0 になり、両サーバーとテストが v2 で通る。
+
+- [ ] T02: 依存を @modelcontextprotocol/server 2.5.0 に替え、両サーバー・型の import・テストのクライアントを v2 へ移す
+  - 種別: 変更
+  - 計画: S2
+  - 依存: T01（バージョンを 0.6.75 にしたコミットの後でないと、パッケージの入力を変えるコミットを pre-commit が拒む）
+  - 変更: `server/package.json`, `server/bun.lock`, `server/src/mcp.ts`, `server/src/mcp-record.ts`, `server/src/reply-budget.ts`, `server/src/stdio-limit.ts`, `server/test/record-world.ts`, `server/test/read.test.ts`, `server/test/overview.test.ts`, `server/test/stdio-limit.test.ts`, `server/test/plugin.test.ts`, `server/test/delivery-view.test.ts`, `server/evals/scale/run.ts`
+  - 完了条件: `rg -l "@modelcontextprotocol/sdk" server --glob '!**/node_modules/**'` → 0 件。`caffeinate -i mise exec -- bun run check` → exit 0
+  - コミット: `feat(mcp): move the read and record servers to MCP SDK v2`
+
+- [ ] T03: 両サーバーのツール一覧と、ホストの _meta がハンドラーに届くことのテストを足す
+  - 種別: 追加
+  - 計画: S2
+  - 依存: T02（v2 のクライアントで呼ぶ）
+  - 変更: `server/test/plugin.test.ts`
+  - 完了条件: `cd server && node --test test/plugin.test.ts` → 足したツール一覧と `_meta` のテストを含めて全件 pass
+  - コミット: `test(mcp): pin both servers' tool lists and host metadata under SDK v2`
+
+## P3: SDK が抱え込むパッケージを notices・SBOM・OSV に載せる
+
+THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に、SDK の dist の中の 6 パッケージが載る。
+
+- [ ] T04: 同梱パッケージの一覧・ライセンス文・bundle の metafile との照合を足し、THIRD_PARTY_NOTICES に載せる
+  - 種別: 追加
+  - 計画: S3
+  - 依存: T02（v2 の配布物が node_modules と bundle に要る）
+  - 変更: `scripts/licenses/embedded/index.json`, `scripts/licenses/embedded/ajv@8.18.0.txt`, `scripts/licenses/embedded/ajv-formats@3.0.1.txt`, `scripts/licenses/embedded/fast-uri@3.1.9.txt`, `scripts/licenses/embedded/fast-deep-equal@3.1.3.txt`, `scripts/licenses/embedded/json-schema-traverse@1.0.0.txt`, `scripts/licenses/embedded/content-type@1.0.5.txt`, `scripts/lib/embedded.mjs`, `scripts/lib/embedded.d.mts`, `scripts/bundle.mjs`, `scripts/third-party-notices.mjs`, `server/test/embedded.test.ts`
+  - 完了条件: `mise exec -- bun run bundle` → exit 0。index.json から 1 つ消すと bundle の検査が落ちる。`cd server && node --test test/embedded.test.ts` → pass
+  - コミット: `feat(notices): list the packages MCP SDK v2 embeds in its dist`
+
+- [ ] T05: 同梱パッケージの CycloneDX をコミットし、release の SBOM と、release と code scanning の OSV に載せる
+  - 種別: 追加
+  - 計画: S3
+  - 依存: T04（同梱パッケージの一覧が要る）
+  - 変更: `scripts/licenses/embedded/embedded.cdx.json`, `scripts/lib/embedded.mjs`, `scripts/lib/sbom.mjs`, `scripts/lib/sbom.d.mts`, `server/test/sbom.test.ts`, `.github/workflows/release.yml`, `.github/workflows/osv-scanner.yml`
+  - 完了条件: `osv-scanner -r --format=json .`（`-L` が要るなら `-L scripts/licenses/embedded/embedded.cdx.json` を添えて）→ 結果の対象に同梱の 6 パッケージが出る。`cd server && node --test test/sbom.test.ts` → pass
+  - コミット: `ci(release): add the SDK's embedded packages to the SBOM and the OSV scans`
+
+## P4: 梱包した両サーバーを Windows で確かめ、注記を実測に合わせる
+
+梱包した両サーバーが Windows の CI で答え、structuredContent の注記が今のホストの実測に合う。
+
+- [ ] T06: Windows の job で梱包した両サーバーの tools/list と tools/call を流し、bundle の予算を実測に合わせる
+  - 種別: 追加
+  - 計画: S4
+  - 依存: T02（v2 で梱包したサーバーが要る）
+  - 変更: `.github/workflows/check.yml`, `scripts/lib/bundle-budget.mjs`
+  - 完了条件: `actionlint .github/workflows/check.yml` → exit 0。`mise exec -- bun run bundle` → 予算の検査が通る
+  - コミット: `ci(check): call both packed servers on Windows`
+
+- [ ] T07: structuredContent を今の Claude Code で実測し、mcp.ts の注記を合わせる
+  - 種別: 変更
+  - 計画: S5
+  - 依存: T02（v2 の返答の型で書く）
+  - 変更: `server/src/mcp.ts`
+  - 完了条件: `rg -n "structuredContent" server/src/mcp.ts` → 注記が実測したホストとバージョンの範囲で書かれている
+  - コミット: `docs(mcp): state what the hosts do with structuredContent under SDK v2`
+
+## 記録
