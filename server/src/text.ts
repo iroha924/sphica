@@ -191,14 +191,10 @@ export function tail(s: string, n: number): string {
 export const clean = (s: string): string => s.replaceAll("\u0000", "");
 
 const HOST_BLOCKS = /^\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/;
-/**
- * A prompt without the system reminders the host puts in front of a person's words. An unclosed one hides the rest, and so does a
- * closing tag left after them: a reminder quoting the tag ends early there, and its tail must not pass as the person's words
- */
+/** A prompt without the system reminders the host puts in front of a person's words. An unclosed one, also behind closed ones, hides the rest */
 export function withoutHost(text: string): string {
-  if (!/^\s*<system-reminder>/.test(text)) return text;
-  const rest = HOST_BLOCKS.test(text) ? text.replace(HOST_BLOCKS, "") : "";
-  return rest.includes("</system-reminder>") ? "" : rest;
+  const rest = text.replace(HOST_BLOCKS, "");
+  return /^\s*<system-reminder>/.test(rest) ? "" : rest;
 }
 
 /**

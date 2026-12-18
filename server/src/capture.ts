@@ -632,7 +632,10 @@ export async function onHook(
 
   const dir = turnDir(host, base.session);
   if (event === "UserPromptSubmit" && input.prompt) {
-    const prompt = withoutHost(input.prompt).trimStart();
+    const rest = withoutHost(input.prompt);
+    // A reminder quoting its own closing tag ends early there. Its tail must not pass as the owner's words, so the whole prompt is dropped
+    const torn = rest !== input.prompt && rest.includes("</system-reminder>");
+    const prompt = torn ? "" : rest.trimStart();
     if (prompt && !INJECTED.some((r) => r.test(prompt))) say(`${turn}:owner`, "owner", prompt);
   }
   // Any prompt, a notice too, starts a turn unless its turn is already running. Between turns, the owner's own edits are not the turn's.

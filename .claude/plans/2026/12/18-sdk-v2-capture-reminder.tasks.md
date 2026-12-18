@@ -148,6 +148,21 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
   - 結果: 上げる前の `caffeinate -i mise exec -- bun run verify` → `capture: ./capture.js is 393002 bytes, over its budget of 393000` で exit 1
   - 結果: `caffeinate -i mise exec -- bun run verify` → exit 0、acceptance 151/151。capture.js 393,002 バイト
 
+## P6: /sphica:review full の 2 回目の指摘を直す
+
+2 回目の指摘のうち修正基準に当たる 7 件を直す。この塊は 3 回目のレビューを受けない（持ち主の決定、2026-12-18）。
+
+- [x] T12: 閉じていないリマインダーが閉じたものの後ろに続く prompt を持ち主の発言とせず、閉じタグが残る prompt を落とすのを live capture だけにする
+  - 種別: 修正
+  - 計画: S1
+  - 依存: T08（withoutHost の閉じタグの検査を capture へ移す）
+  - 変更: `server/src/text.ts`, `server/src/capture.ts`, `server/test/capture.test.ts`, `server/test/history.test.ts`, `README.md`, `README.ja.md`
+  - red: `cd server && node --test --test-name-pattern="system-reminder|closing tag behind" test/capture.test.ts test/history.test.ts` → 閉じたブロックの後ろの閉じていないブロックが owner の記録になり、history では閉じタグに触れた持ち主の文が消えるため失敗する
+  - 完了条件: `cd server && node --test test/capture.test.ts test/history.test.ts` → 全件 pass
+  - コミット: `fix(capture): drop an unclosed reminder behind closed ones and keep the owner's words in history`
+  - 結果: 直す前に `node --test --test-name-pattern="system-reminder|closing tag behind" test/capture.test.ts test/history.test.ts` → 3 件中 2 件が上の理由で失敗（red）
+  - 結果: `node --test test/capture.test.ts test/history.test.ts test/stdio-limit.test.ts test/sbom.test.ts` → 101 件 pass
+
 ## 記録
 2026-12-18 / T02 / SDK v2 は存在しないツールの呼び出しを isError の返答ではなく JSON-RPC のエラー（-32602）で返し、`withinBudget` が切らなくなる / `server/src/reply-budget.ts` が JSON-RPC のエラーの message も切るようにし、record-replies.test.ts を変更欄に足した（前: なし、後: `server/test/record-replies.test.ts`）
 2026-12-18 / T02 / v2 で mcp.js は 1,716,404 → 1,813,635 バイト、mcp-record.js は 1,785,931 → 1,883,536 バイトになり、予算を超えた（zod −114 KB、SDK まわり約 414 KB → 約 630 KB、@opentelemetry/api 50 KB が新しく入る）/ 予算の見直しを T06 から T02 へ前倒しし、変更欄に `scripts/lib/bundle-budget.mjs` を足した（前: なし）
