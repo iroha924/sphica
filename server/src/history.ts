@@ -22,6 +22,7 @@ import { ownThread, SESSION_META_BYTES } from "./codex-log.ts";
 import type { Reads } from "./db.ts";
 import type { Host } from "./knowledge.ts";
 import { identify, relativeTo } from "./project.ts";
+import { withoutHost } from "./text.ts";
 
 /**
  * Where a session's records go: the project key capture writes, and the checkout root paths are relative to. `rootOf` tells that root from
@@ -60,11 +61,6 @@ const iso = (v: unknown): string | null => {
 
 /** The edit tools whose input names the file they wrote: the matcher of the capture hook in plugin/hooks/hooks.json */
 export const EDIT_TOOLS: ReadonlySet<string> = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
-
-/** System reminders the host puts in front of a person's prompt; an unclosed one hides the rest */
-const HOST_BLOCKS = /^\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/;
-const withoutHost = (text: string): string =>
-  /^\s*<system-reminder>/.test(text) ? (HOST_BLOCKS.test(text) ? text.replace(HOST_BLOCKS, "") : "") : text;
 
 /** The text blocks of a message's content in order, joined by `sep`, without the host's reminders in front of them */
 const textOf = (content: unknown, sep: string): string =>

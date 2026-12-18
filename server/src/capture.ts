@@ -36,7 +36,7 @@ import { markOnce } from "./once.ts";
 import { panel, plain } from "./panel.ts";
 import { identify, normalizeKey, patchPaths, relativeTo } from "./project.ts";
 import { sphicaHome } from "./sqlite.ts";
-import { bytes, clean, head, mask, plural, reason, sha256, tail } from "./text.ts";
+import { bytes, clean, head, mask, plural, reason, sha256, tail, withoutHost } from "./text.ts";
 import { changed, snapshot } from "./worktree.ts";
 
 // Resolve the location on every call (so tests that replace HOME never touch the real queue).
@@ -263,6 +263,8 @@ export function isOwnerTurn(
  * Shapes of prompts that arrive without you typing them. Hook input has no origin marker (the transcript does; measured in 2.1.269), so they are dropped by shape:
  * background task completion notices, notices of stopping a background agent, and messages from channels, Slack, web fetch results, other sessions,
  * subagents, and teammates. Observed as arriving in Claude Code 2.1.270 (completion notices, stop notices, and messages exist in local transcripts).
+ * The desktop app's side-session and CI monitor events arrive behind its own system-reminder blocks; those blocks are removed first (withoutHost),
+ * and a prompt with nothing after them is not yours.
  * **Shapes not listed are recorded as your messages** (a prompt fired by `/loop` arrives as bare text and cannot be dropped).
  * When the version goes up, check hook input and transcripts again.
  * **Dropped by how they start.** Dropping a message you started with wrapper or notice wording beats mistaking machine text for yours
@@ -270,9 +272,11 @@ export function isOwnerTurn(
  * messages were). Wording is dropped only when it matches up to the delimiter (`:` or `.`).
  */
 const INJECTED = [
-  /^<(?:task-notification|channel|cross-session-message|teammate-message|agent-message|slack-ping|slack-tag-message|fetched-web-content|remote-review|remote-review-progress)[\s>]/,
+  /^<(?:task-notification|channel|cross-session-message|teammate-message|agent-message|slack-ping|slack-tag-message|fetched-web-content|remote-review|remote-review-progress|side-sessions-event|ci-monitor-event)[\s>]/,
   /^(?:\d+ background agents were stopped by the user:|Background agent ".*" was stopped by the user\.)/,
   /^(?:Another Claude|A peer) session sent a message(?: while you were working)?:/,
+  // The desktop app's opening of a session another session started: the task after it is that session's words
+  /^Background \(from the session that started this one\):\n/,
 ];
 
 /**
@@ -627,8 +631,8 @@ export async function onHook(
 
   const dir = turnDir(host, base.session);
   if (event === "UserPromptSubmit" && input.prompt) {
-    const prompt = input.prompt.trimStart();
-    if (!INJECTED.some((r) => r.test(prompt))) say(`${turn}:owner`, "owner", prompt);
+    const prompt = withoutHost(input.prompt).trimStart();
+    if (prompt && !INJECTED.some((r) => r.test(prompt))) say(`${turn}:owner`, "owner", prompt);
   }
   // Any prompt, a notice too, starts a turn unless its turn is already running. Between turns, the owner's own edits are not the turn's.
   // After the message is queued: a slow git status past its deadline must not cost the owner's words.

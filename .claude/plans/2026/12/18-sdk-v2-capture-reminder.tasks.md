@@ -22,7 +22,7 @@ base: main
 
 #419 の 22 件と同じ形の prompt が、持ち主の発言として spool に入らなくなる。
 
-- [ ] T01: capture の UserPromptSubmit で先頭のホストのブロックを外してから判定し、ホストのイベントを落とし、バージョンを 0.6.75 にそろえる
+- [x] T01: capture の UserPromptSubmit で先頭のホストのブロックを外してから判定し、ホストのイベントを落とし、バージョンを 0.6.75 にそろえる
   - 種別: 修正
   - 計画: S1, S6
   - 依存: なし
@@ -30,6 +30,8 @@ base: main
   - red: `cd server && node --test --test-name-pattern="system-reminder" test/capture.test.ts` → 足したテストが、ブロックだけ・ブロック + `<side-sessions-event>` の prompt が owner の記録として spool に入るため失敗する
   - 完了条件: `cd server && node --test test/capture.test.ts test/history.test.ts` → 全件 pass
   - コミット: `fix(capture): leave out host reminder blocks and host events from the owner's words`
+  - 結果: 直す前に `node --test --test-name-pattern="system-reminder" test/capture.test.ts` → ブロックだけ・ホストのイベントの prompt が owner の記録として spool に入って失敗（red）
+  - 結果: `node --test test/capture.test.ts test/history.test.ts` → 90 件 pass。文の先頭に打った `<system-reminder>` は閉じていないブロックとして落ちる（history.ts と同じ）
 
 ## P2: 両 MCP サーバーを SDK v2 で動かす
 

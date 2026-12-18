@@ -1101,6 +1101,28 @@ test("drops notifications with text after the closing tag, and keeps owner quest
   );
 });
 
+test("leaves out the host's system-reminder blocks in front of a prompt and the host events behind them", async () => {
+  reset();
+  const base = { session_id: "s1", prompt_id: "p1", cwd: repoDir, hook_event_name: "UserPromptSubmit" };
+  const reminder = "<system-reminder>\nThe user is starting the session again.\n</system-reminder>\n";
+  for (const prompt of [
+    reminder,
+    `${reminder}${reminder}`,
+    `${reminder}<side-sessions-event>\nA side session finished.\n</side-sessions-event>`,
+    `${reminder}<ci-monitor-event>"Auto-fix" reports a failed check.</ci-monitor-event>`,
+    `${reminder}\nBackground (from the session that started this one):\nThe owner asked for X.\n\nTask:\nDo X.`,
+    // An unclosed block hides the rest, so nothing after it is taken as the owner's
+    "<system-reminder>\nThe session moved.\n\nDB を作り直す",
+  ])
+    await onHook("claude-code", { ...base, prompt });
+  await onHook("claude-code", { ...base, prompt: `${reminder}\nissue確認して。\n着手できるものはある？` });
+  await onHook("claude-code", { ...base, prompt: "先頭の <system-reminder> の扱いを見て" });
+  assert.deepEqual(
+    spooled().flatMap((m) => (m.kind === "message" ? [m.body] : [])),
+    ["issue確認して。\n着手できるものはある？", "先頭の <system-reminder> の扱いを見て"],
+  );
+});
+
 test("writing to the database counts only new messages, records edits as observations, and translates v:1 records", async () => {
   const db = tempDb();
   project(db);
