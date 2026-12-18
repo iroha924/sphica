@@ -104,6 +104,37 @@ THIRD_PARTY_NOTICES、release の SBOM、release と code scanning の OSV に�
   - 結果: fixture に向けて 3 回 `claude -p --mcp-config=<fixture>` → 3 回とも text_only は MARK-TEXT-A、structured_only は MARK-STRUCT-B、both は MARK-STRUCT-D だけ（テキストの MARK-TEXT-C は落ちる）。Claude Code 2.1.351
   - 結果: `rg -n "structuredContent" server/src/mcp.ts` → 注記が Claude Code 2.1.351 の実測と、Codex 0.160 の 2026-10-06 の計測の範囲で書かれている
 
+## P5: /sphica:review full の 1 回目の指摘を直す
+
+ホストのブロックの外し残しが持ち主の発言として残らず、注記と手順書が実装に合う。
+
+- [x] T08: 先頭にホストのブロックがある prompt で、外した後に `</system-reminder>` が残るなら丸ごと持ち主の発言としない
+  - 種別: 修正
+  - 計画: S1
+  - 依存: T01（withoutHost を足したコミットの後）
+  - 変更: `server/src/text.ts`, `server/test/capture.test.ts`
+  - red: `cd server && node --test --test-name-pattern="system-reminder" test/capture.test.ts` → 足した 2 件（ブロックの中に閉じタグを引用した prompt、持ち主の文の後ろにブロックが付いた prompt）の残りが owner の記録として spool に入るため失敗する
+  - 完了条件: `cd server && node --test test/capture.test.ts test/history.test.ts` → 全件 pass
+  - コミット: `fix(capture): drop a prompt whose host blocks leave a closing tag behind`
+  - 結果: 直す前に `node --test --test-name-pattern="system-reminder" test/capture.test.ts` → 引用した閉じタグの後ろと、持ち主の文 + 後ろのブロックが owner の記録として spool に入って失敗（red）
+  - 結果: `node --test test/capture.test.ts test/history.test.ts` → 90 件 pass
+
+- [ ] T09: Background の形の出どころとデスクトップアプリのバージョンを記録し、注記と手順書を実装に合わせる
+  - 種別: 変更
+  - 計画: S1, S3, S5
+  - 依存: T08（capture.ts の注記に外し残しの扱いを書く）
+  - 変更: `server/src/capture.ts`, `server/src/mcp.ts`, `.agents/skills/plugin-release/SKILL.md`, `ASSURANCE.md`
+  - 完了条件: `caffeinate -i mise exec -- bun run verify:ai` → exit 0
+  - コミット: `docs(capture): name the desktop app version and where the embedded package list is kept`
+
+- [ ] T10: embedded の一覧から使われていない `in` の欄を外す
+  - 種別: 削除
+  - 計画: S3
+  - 依存: なし
+  - 変更: `scripts/licenses/embedded/index.json`, `scripts/lib/embedded.mjs`, `scripts/lib/embedded.d.mts`, `server/test/embedded.test.ts`
+  - 完了条件: `cd server && node --test test/embedded.test.ts` → 全件 pass。`rg -n '"in"|\bin: ' scripts/licenses/embedded scripts/lib/embedded.mjs scripts/lib/embedded.d.mts server/test/embedded.test.ts` → 0 件
+  - コミット: `refactor(notices): drop the unused in field from the embedded package list`
+
 ## 記録
 2026-12-18 / T02 / SDK v2 は存在しないツールの呼び出しを isError の返答ではなく JSON-RPC のエラー（-32602）で返し、`withinBudget` が切らなくなる / `server/src/reply-budget.ts` が JSON-RPC のエラーの message も切るようにし、record-replies.test.ts を変更欄に足した（前: なし、後: `server/test/record-replies.test.ts`）
 2026-12-18 / T02 / v2 で mcp.js は 1,716,404 → 1,813,635 バイト、mcp-record.js は 1,785,931 → 1,883,536 バイトになり、予算を超えた（zod −114 KB、SDK まわり約 414 KB → 約 630 KB、@opentelemetry/api 50 KB が新しく入る）/ 予算の見直しを T06 から T02 へ前倒しし、変更欄に `scripts/lib/bundle-budget.mjs` を足した（前: なし）
