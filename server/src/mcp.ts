@@ -3,11 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 // MCP server that lets Claude Code and Codex look up past implementation and decisions. **The database is read only** (the reader connection, sqlite.ts).
-// **Responses are text content only.** With structuredContent, neither host passes the text to the model,
-// and declaring outputSchema makes the SDK throw when structuredContent is missing.
+// Responses are text content only. Given both, Claude Code (2.1.351) passes the model only structuredContent and drops the text
+// (Codex 0.160 passed both), and declaring outputSchema makes the SDK throw when structuredContent is missing.
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 import { askedBefore, askedText, UNKNOWN_SESSION } from "./asked.ts";
 import { openReader } from "./db.ts";
@@ -118,9 +118,9 @@ server.registerTool(
     inputSchema: z.object({ cwd: CWD }).strict(),
     annotations: READ_ONLY,
   },
-  async (a, extra) => {
+  async (a, ctx) => {
     try {
-      const p = await projectOf(a.cwd, extra._meta);
+      const p = await projectOf(a.cwd, ctx.mcpReq._meta);
       if (typeof p === "string") return text(p);
       return text(await status(db, p.id, head(inline(p.name), 200)));
     } catch (e) {
@@ -184,9 +184,9 @@ server.registerTool(
       .strict(),
     annotations: READ_ONLY,
   },
-  async (a, extra) => {
+  async (a, ctx) => {
     try {
-      const p = await projectOf(a.cwd, extra._meta);
+      const p = await projectOf(a.cwd, ctx.mcpReq._meta);
       if (typeof p === "string") return text(p);
       const limit = a.limit ?? 8;
       if (a.as_of !== undefined && (a.asked || a.sources))
@@ -287,9 +287,9 @@ server.registerTool(
       .strict(),
     annotations: READ_ONLY,
   },
-  async (a, extra) => {
+  async (a, ctx) => {
     try {
-      const p = await projectOf(a.cwd, extra._meta);
+      const p = await projectOf(a.cwd, ctx.mcpReq._meta);
       if (typeof p === "string") return text(p);
       return text(
         a.timeline ? await timelineRefs(db, p.id, a.refs) : await readRefs(db, p.id, a.refs, p.root),
@@ -325,9 +325,9 @@ server.registerTool(
       .strict(),
     annotations: READ_ONLY,
   },
-  async (a, extra) => {
+  async (a, ctx) => {
     try {
-      const p = await projectOf(a.cwd, extra._meta);
+      const p = await projectOf(a.cwd, ctx.mcpReq._meta);
       if (typeof p === "string") return text(`Nothing was exported: ${p}`, true);
       const where = exportPath(p.root, a.path);
       if ("error" in where) return text(`Nothing was exported: ${where.error}`, true);
@@ -361,9 +361,9 @@ server.registerTool(
       .strict(),
     annotations: READ_ONLY,
   },
-  async (a, extra) => {
+  async (a, ctx) => {
     try {
-      const p = await projectOf(a.cwd, extra._meta);
+      const p = await projectOf(a.cwd, ctx.mcpReq._meta);
       if (typeof p === "string") return text(p, true);
       return text(await fieldsText(db, p.id, a.after));
     } catch (e) {
@@ -423,7 +423,7 @@ server.registerTool(
       .strict(),
     annotations: READ_ONLY,
   },
-  async (a, extra) => {
+  async (a, ctx) => {
     if (a.view !== "delivery" && a.days !== undefined) return text("days: only with view delivery", true);
     if (a.view === "delivery" && a.after !== undefined)
       return text("after: not with view delivery, which is one page", true);
@@ -434,7 +434,7 @@ server.registerTool(
     if (typeof a.after === "string" && !lookCursor(a.after))
       return text("after: not a cursor a look page gave; call look without after to start again", true);
     try {
-      const p = await projectOf(a.cwd, extra._meta);
+      const p = await projectOf(a.cwd, ctx.mcpReq._meta);
       if (typeof p === "string") return text(p);
       return text(
         framed(
@@ -473,9 +473,9 @@ server.registerTool(
       .strict(),
     annotations: READ_ONLY,
   },
-  async (a, extra) => {
+  async (a, ctx) => {
     try {
-      const p = await projectOf(a.cwd, extra._meta);
+      const p = await projectOf(a.cwd, ctx.mcpReq._meta);
       if (typeof p === "string") return notChecked(new Error(p));
       const files = parseDiff(a.diff);
       const b = await reviewBatch(db, p.id, files, a.after ?? null, a.diff);
@@ -524,9 +524,9 @@ server.registerTool(
       .strict(),
     annotations: READ_ONLY,
   },
-  async (a, extra) => {
+  async (a, ctx) => {
     try {
-      const p = await projectOf(a.cwd, extra._meta);
+      const p = await projectOf(a.cwd, ctx.mcpReq._meta);
       if (typeof p === "string") return notChecked(new Error(p));
       return text(
         checkedText(

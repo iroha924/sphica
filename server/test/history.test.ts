@@ -465,6 +465,23 @@ test("a host block in front of a prompt in one string is left out and the prompt
   );
 });
 
+test("a prompt that names the closing tag behind a host block is kept, and an unclosed block behind one is not the owner's", () => {
+  const host = "<system-reminder>host</system-reminder>\n";
+  const log = fromClaude(
+    lines(
+      human("p1", `${host}Why does </system-reminder> show up here?`, "2026-11-01T00:00:00.000Z"),
+      human("p2", `${host}<system-reminder>\nAdopt X.`, "2026-11-01T00:01:00.000Z"),
+    ),
+    place,
+  );
+  assert.deepEqual(
+    log.records
+      .filter((r) => r.kind === "message" && r.speaker === "owner")
+      .map((r) => r.kind === "message" && r.body),
+    ["Why does </system-reminder> show up here?"],
+  );
+});
+
 test("the same text queued twice in a turn is one message, the first, and a subagent line does not place the session", () => {
   const queuedTwice = (at: string) =>
     claude({

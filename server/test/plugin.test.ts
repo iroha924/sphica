@@ -10,9 +10,8 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import { Client, type ClientOptions } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { Client, type ClientOptions, type ElicitResult, ProtocolError } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { SPHICA_TOOLS } from "../evals/cloud/canary-check.ts";
 import { inTransaction } from "../src/db.ts";
 import { sessionId } from "../src/knowledge.ts";
@@ -759,6 +758,162 @@ test("the record MCP server starts without a database and lists the trace, harve
   }
 });
 
+// Hosts read these schemas to build the calls; a change here changes what an agent can send
+test("both MCP servers list each tool's arguments and hints, and refuse an argument they do not know", async () => {
+  // name: required, all properties, readOnlyHint, destructiveHint
+  const want: Record<string, [string[], string[], boolean, boolean]> = {
+    export: [["path", "records"], ["cwd", "path", "records"], true, false],
+    fields: [[], ["after", "cwd"], true, false],
+    overview: [["view"], ["after", "cwd", "days", "view"], true, false],
+    read: [["refs"], ["cwd", "refs", "timeline"], true, false],
+    review_check: [
+      ["diff", "findings", "selection"],
+      ["after", "cwd", "diff", "findings", "selection"],
+      true,
+      false,
+    ],
+    review_select: [["diff"], ["after", "cwd", "diff"], true, false],
+    search: [
+      ["query"],
+      ["as_of", "asked", "cwd", "kinds", "lifecycles", "limit", "path", "query", "session", "sources"],
+      true,
+      false,
+    ],
+    status: [[], ["cwd"], true, false],
+    forget_apply: [["sources"], ["cwd", "sources"], false, true],
+    forget_preview: [["sources"], ["cwd", "sources"], true, false],
+    glean_begin: [[], ["cwd", "session"], false, false],
+    glean_fetch: [["run", "url"], ["cwd", "run", "url"], false, false],
+    harvest_begin: [["pr"], ["cwd", "pr"], false, false],
+    record_check: [["record", "run"], ["cwd", "record", "run"], true, false],
+    record_context: [["run"], ["after", "auto", "cwd", "run"], true, false],
+    record_more: [["cursor"], ["cursor", "cwd"], true, false],
+    record_save: [["record", "run"], ["cwd", "record", "run"], false, false],
+    trace_begin: [[], ["cwd", "session"], false, false],
+    trace_pending: [[], ["auto", "cwd"], true, false],
+  };
+  const seen: string[] = [];
+  for (const entry of ["mcp.ts", "mcp-record.ts"]) {
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [path.join(SRC, entry)],
+        env: {
+          ...tmpEnv(),
+          PATH: process.env.PATH ?? "",
+          HOME: "/nonexistent",
+          SPHICA_DB: "/nonexistent/sphica.db",
+        },
+        stderr: "ignore",
+      }),
+    );
+    try {
+      for (const t of (await client.listTools()).tools) {
+        seen.push(t.name);
+        const s = t.inputSchema as {
+          required?: string[];
+          properties?: object;
+          additionalProperties?: unknown;
+        };
+        assert.deepEqual(
+          [
+            [...(s.required ?? [])].sort(),
+            Object.keys(s.properties ?? {}).sort(),
+            t.annotations?.readOnlyHint,
+            t.annotations?.destructiveHint,
+          ],
+          want[t.name],
+          t.name,
+        );
+        assert.equal(s.additionalProperties, false, t.name);
+        const r = await client.callTool({ name: t.name, arguments: { unknownArgument: 1 } });
+        assert.equal(r.isError, true, t.name);
+        assert.match(JSON.stringify(r.content), /unknownArgument/, t.name);
+      }
+    } finally {
+      await client.close();
+    }
+  }
+  assert.deepEqual(seen.sort(), Object.keys(want).sort());
+});
+
+// Who called a record tool comes only from the host's _meta and environment, never from the arguments
+test("the record MCP server logs the caller from the host's _meta for Claude Code and Codex", async () => {
+  const db = tempDb();
+  const dir = tempDir("sphica-caller-");
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/o/c.git"], { cwd: dir });
+  project(db, "git:github.com/o/c", "o/c");
+  const client = new Client({ name: "test", version: "0" });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [path.join(SRC, "mcp-record.ts")],
+      env: {
+        ...tmpEnv(),
+        PATH: process.env.PATH ?? "",
+        HOME: "/nonexistent",
+        SPHICA_DB: db.file,
+        CLAUDE_PROJECT_DIR: dir,
+        CLAUDE_CODE_ENTRYPOINT: "cli",
+        CLAUDE_CODE_SESSION_ID: "claude-session-1",
+      },
+      stderr: "ignore",
+    }),
+  );
+  try {
+    const claude = await client.callTool({
+      name: "trace_pending",
+      arguments: { cwd: dir },
+      _meta: { "claudecode/toolUseId": "toolu_01abc" },
+    });
+    assert.notEqual(claude.isError, true, JSON.stringify(claude.content));
+    const codex = await client.callTool({
+      name: "trace_pending",
+      arguments: { cwd: dir },
+      _meta: {
+        "codex/sandbox-state-meta": { sandboxCwd: pathToFileURL(dir).href },
+        "x-codex-turn-metadata": {
+          session_id: "codex-session-1",
+          thread_id: "codex-session-1",
+          thread_source: "user",
+          turn_id: "turn-1",
+          turn_trigger: "exec",
+        },
+      },
+    });
+    assert.notEqual(codex.isError, true, JSON.stringify(codex.content));
+    const rows = db.owner
+      .prepare(
+        "select host, caller_session, caller_turn, tool_use_id, mode, mode_raw from record_call order by id",
+      )
+      .all()
+      .map((r) => ({ ...r }));
+    assert.deepEqual(rows, [
+      {
+        host: "claude-code",
+        caller_session: "claude-session-1",
+        caller_turn: null,
+        tool_use_id: "toolu_01abc",
+        mode: "interactive",
+        mode_raw: "cli",
+      },
+      {
+        host: "codex",
+        caller_session: "codex-session-1",
+        caller_turn: "turn-1",
+        tool_use_id: null,
+        mode: "headless",
+        mode_raw: "exec",
+      },
+    ]);
+  } finally {
+    await client.close();
+    await db.done();
+  }
+});
+
 // Codex starts plugin MCP servers in the plugin root and names the session's directory only in each call's _meta (codex-cli 0.157.1)
 test("the record MCP server writes to the workspace the host names in the call, not where it was started", async () => {
   const db = tempDb();
@@ -981,10 +1136,12 @@ test("forget_apply removes sources only when the owner types the count in the ho
     message(db, p, { id: `m${i}`, text: `token ${secret} number ${i}` }),
   );
   const left = () => Number(db.owner.prepare("select count(*) as n from source").get()?.n);
-  const connect = async (options: ClientOptions, answer?: (message: string) => unknown) => {
+  const connect = async (
+    options: ClientOptions,
+    answer?: (message: string) => ElicitResult | Promise<ElicitResult>,
+  ) => {
     const client = new Client({ name: "test", version: "0" }, options);
-    if (answer)
-      client.setRequestHandler(ElicitRequestSchema, async (r) => answer(String(r.params.message)) as never);
+    if (answer) client.setRequestHandler("elicitation/create", async (r) => answer(String(r.params.message)));
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
@@ -1011,7 +1168,7 @@ test("forget_apply removes sources only when the owner types the count in the ho
   const form = { capabilities: { elicitation: { form: {} } } };
   let asked = "";
   const typing =
-    (typed: string, action = "accept") =>
+    (typed: string, action: ElicitResult["action"] = "accept") =>
     (m: string) => {
       asked = m;
       return { action, content: { confirm: typed } };
@@ -1061,19 +1218,20 @@ test("forget_apply removes sources only when the owner types the count in the ho
     assert.equal(r.error, false, r.text);
     assert.equal(left(), 2);
     // A call the host gave up on removes nothing, even when the owner answers the dialog it left open
-    let answerLater: ((v: unknown) => void) | null = null;
-    const late = await connect(form, () => new Promise((resolve) => (answerLater = resolve)));
+    let answerLater: ((v: ElicitResult) => void) | null = null;
+    const late = await connect(form, () => new Promise<ElicitResult>((resolve) => (answerLater = resolve)));
     clients.push(late);
     const stop = new AbortController();
     const pending = late
-      .callTool({ name: "forget_apply", arguments: { sources: [`s${ids[3]}`], cwd: dir } }, undefined, {
-        signal: stop.signal,
-      })
+      .callTool(
+        { name: "forget_apply", arguments: { sources: [`s${ids[3]}`], cwd: dir } },
+        { signal: stop.signal },
+      )
       .catch(() => null);
     while (!answerLater) await new Promise((t) => setTimeout(t, 20));
     stop.abort();
     await pending;
-    (answerLater as (v: unknown) => void)({ action: "accept", content: { confirm: "1" } });
+    (answerLater as (v: ElicitResult) => void)({ action: "accept", content: { confirm: "1" } });
     await new Promise((t) => setTimeout(t, 500));
     assert.equal(left(), 2, "a cancelled call forgot nothing");
   } finally {
@@ -1427,12 +1585,15 @@ async function budgetWorld(name: string) {
         stderr: "ignore",
       }),
     );
-  /** A tool's reply text, which must stay within the reply budget whatever was asked */
+  /** A tool's reply text, which must stay within the reply budget whatever was asked. A JSON-RPC error counts as an error reply */
   const reply = async (tool: string, args: Record<string, unknown>) => {
-    const r = await client.callTool({ name: tool, arguments: { cwd: repo, ...args } });
+    const r = await client.callTool({ name: tool, arguments: { cwd: repo, ...args } }).catch((e: unknown) => {
+      if (!(e instanceof ProtocolError)) throw e;
+      return { content: [{ text: e.message }], isError: true, code: e.code };
+    });
     const text = (r.content as { text: string }[]).map((c) => c.text).join("");
     assert.ok(Buffer.byteLength(text) <= READ_BUDGET, `${tool}: ${Buffer.byteLength(text)} bytes`);
-    return { text, isError: r.isError === true };
+    return { text, isError: r.isError === true, code: "code" in r ? r.code : null };
   };
   return {
     db,
@@ -1857,7 +2018,8 @@ test("an error the SDK builds itself, repeating what the caller sent, stays with
     );
     // Within the budget, an error is what the SDK built, byte for byte: nothing is tidied
     const small = "\u001b]0;t\u0007\u001b[31m tail";
-    assert.equal((await w.reply(small, {})).text, `MCP error -32602: Tool ${small} not found`);
+    const within = await w.reply(small, {});
+    assert.deepEqual([within.code, within.text], [-32602, `Tool ${small} not found`]);
     assert.match(unknownTool.text, /\n\(This error was cut to keep the reply within 32 KiB\.\)$/);
     const unknownKey = await w.reply("search", { query: "a", ["k".repeat(40_000)]: 1 });
     assert.ok(unknownKey.isError);

@@ -13,6 +13,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { checkBundles } from "./lib/bundle-budget.mjs";
+import { EMBEDDED_BOM, embeddedBomText, embeddedPackages, embeddedProblems } from "./lib/embedded.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "plugin", "dist");
@@ -46,7 +47,19 @@ const metas = Object.fromEntries(
     }
   }),
 );
-const over = checkBundles(metas);
+const listed = embeddedPackages();
+const over = [
+  ...checkBundles(metas),
+  ...listed.problems,
+  ...embeddedProblems(metas, (input) => fs.readFileSync(path.join(root, input), "utf8"), listed.packages),
+  // The scans read the committed file, not the list, so a list changed without it would leave the scans a step behind
+  ...(fs.existsSync(EMBEDDED_BOM) &&
+  fs.readFileSync(EMBEDDED_BOM, "utf8") === embeddedBomText(listed.packages)
+    ? []
+    : [
+        `${path.relative(root, EMBEDDED_BOM)} does not match index.json: run node scripts/sbom-embedded.mjs --write`,
+      ]),
+];
 if (over.length) {
   console.error(`bundle check failed:\n${over.map((p) => `- ${p}`).join("\n")}`);
   process.exit(1);
@@ -66,7 +79,7 @@ fs.copyFileSync(path.join(root, "README.md"), path.join(root, "plugin", "README.
 // On Windows, npm reads the shebang to create a .cmd, so the file must be executable.
 for (const entry of ["cli"]) fs.chmodSync(path.join(dist, `${entry}.js`), 0o755);
 
-// **Bundling does not remove the obligation to include notices.** They are rebuilt from the current node_modules for every package.
+// **Bundling does not remove the obligation to include notices.** They are rebuilt for every package from the current node_modules and scripts/licenses/embedded.
 run("node", ["scripts/third-party-notices.mjs"]);
 
 const count = (dir) =>

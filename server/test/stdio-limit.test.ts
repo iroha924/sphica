@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import type { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { stopOnOverflow } from "../src/stdio-limit.ts";
 import { tempDir, tmpEnv } from "./temp-dir.ts";
 
@@ -86,7 +86,7 @@ for (const entry of ["mcp.ts", "mcp-record.ts"]) {
   });
 }
 
-// The SDK calls onclose only on its own overflow or an explicit close today, so a server process cannot show the other closes
+// The SDK also closes when stdin ends or stdout fails. Those closes, and one after any other error, keep the exit code and say nothing
 test("only the close that follows the buffer's own error is turned into an error exit", () => {
   const transport = {} as StdioServerTransport;
   const seen: string[] = [];

@@ -30,7 +30,7 @@ const read = (at, parts) => {
 const notices = read(path.join(root, "plugin", "THIRD_PARTY_NOTICES.md"), {
   where: "plugin/THIRD_PARTY_NOTICES.md",
   why: "the SBOM is compared with the table of bundled packages this file holds",
-  fix: "run `bun run bundle`, which writes it from the bundled node_modules",
+  fix: "run `bun run bundle`, which writes it from the bundled node_modules and scripts/licenses/embedded",
 });
 const text = read(file, {
   where: file,

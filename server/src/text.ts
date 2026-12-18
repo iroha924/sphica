@@ -190,6 +190,13 @@ export function tail(s: string, n: number): string {
 /** SQLite length and substr stop reading at NUL (titles get cut). Outside strings go through here before storing. */
 export const clean = (s: string): string => s.replaceAll("\u0000", "");
 
+const HOST_BLOCKS = /^\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/;
+/** A prompt without the system reminders the host puts in front of a person's words. An unclosed one, also behind closed ones, hides the rest */
+export function withoutHost(text: string): string {
+  const rest = text.replace(HOST_BLOCKS, "");
+  return /^\s*<system-reminder>/.test(rest) ? "" : rest;
+}
+
 /**
  * Drops characters Unicode treats as invisible by default (Default_Ignorable_Code_Point: tag characters, zero-width, bidi controls)
  * so models are never fed text people cannot see. ZWJ and ZWNJ, needed to join characters, and variation selectors for emoji stay

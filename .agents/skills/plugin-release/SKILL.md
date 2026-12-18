@@ -53,8 +53,9 @@ A change to the matching in `server/src/deliver.ts` or `server/src/review.ts` ru
 MIT requires the copyright notice and license text; Apache-2.0 section 4 requires a copy of the License and the contents of NOTICE (if any).
 
 - After adding a dependency to `server/`, pass `bun run notices`. It fails if a package's SPDX cannot be read
-- `bun run bundle` rebuilds `plugin/THIRD_PARTY_NOTICES.md` from `node_modules`. It is untracked and ships in what is published
+- `bun run bundle` rebuilds `plugin/THIRD_PARTY_NOTICES.md` from `node_modules` and `scripts/licenses/embedded`. It is untracked and ships in what is published
 - For packages that do not include their license text, supply a copy in `scripts/licenses/<SPDX>.txt`. Where there is no copy, cite the source
+- Packages the MCP SDK carries inside its own `dist` are not in `node_modules`' dependency tree: list them in `scripts/licenses/embedded/index.json` with their license text beside it, then run `node scripts/sbom-embedded.mjs --write`. `bun run bundle` fails while the list, the bundles, and `embedded.cdx.json` disagree
 - **Do not add GPL / AGPL / SSPL dependencies.** They would stop us from shipping under MIT
 
 ## Shipping
