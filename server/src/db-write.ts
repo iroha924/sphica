@@ -7,7 +7,7 @@
 import { constants as C, DatabaseSync, type StatementSync } from "node:sqlite";
 import type { Kysely } from "kysely";
 import type { DB } from "./db-types.ts";
-import { kyselyOn } from "./db.ts";
+import { kyselyOn, sqliteCode } from "./db.ts";
 import {
   dbFile,
   prepare,
@@ -337,13 +337,7 @@ function forgetAuthorizer(action: number, p1: string | null, p2: string | null):
     return FORGET_UPDATES[p1 ?? ""]?.has(p2 ?? "") ? C.SQLITE_OK : C.SQLITE_DENY;
   if (action === C.SQLITE_INSERT || action === C.SQLITE_DELETE)
     return FORGET_WRITES[action]?.has(p1 ?? "") ? C.SQLITE_OK : C.SQLITE_DENY;
-  // secure_delete may only be turned on: the deleted text must not stay in freed pages
-  if (action === C.SQLITE_PRAGMA)
-    return readsDataVersion(p1, p2) ||
-      (p1 === "secure_delete" && ["on", "1", "true"].includes((p2 ?? "").toLowerCase())) ||
-      p1 === "wal_checkpoint"
-      ? C.SQLITE_OK
-      : C.SQLITE_DENY;
+  if (action === C.SQLITE_PRAGMA) return readsDataVersion(p1, p2) ? C.SQLITE_OK : C.SQLITE_DENY;
   if (
     action === C.SQLITE_READ ||
     action === C.SQLITE_SELECT ||
@@ -356,7 +350,7 @@ function forgetAuthorizer(action: number, p1: string | null, p2: string | null):
 }
 
 /**
- * Ingest and forget write only inside a transaction whose `begin immediate` found this Sphica's revision while holding the write lock: a
+ * Ingest and forget write (clearDeletedText aside) only inside a transaction whose `begin immediate` found this Sphica's revision: a
  * record server keeps its connection open while `sphica init` may migrate the database. Returns the authorizer's verdict for the
  * actions it decides, null for the rest. FTS5's own tables are left out: it writes them while committing, when no transaction shows.
  */
@@ -373,6 +367,9 @@ function checkedWrites(
       st.run();
       try {
         requireRevision(raw);
+        // Loads the schema again if another connection's vacuum changed its version: FTS5 doing that in the middle of a write that
+        // starts with an index trigger makes the write fail with no such table
+        raw.prepare("select 1 from project limit 1").get();
       } catch (e) {
         try {
           raw.prepare("rollback").run();
@@ -415,7 +412,7 @@ function checkedWrites(
 
 /**
  * Opens a writing connection. Only owner's `sphica init` passes `create` (a missing database is never created silently).
- * **The tokenizer function is always registered.** A connection without it writing to knowledge / message would fail the FTS trigger
+ * **The tokenizer function is always registered.** A connection without it writing to unit or source would fail the FTS trigger
  * with no such function (the index is never silently incomplete; fail-closed).
  */
 export function connectWriter(
@@ -435,6 +432,8 @@ export function connectWriter(
       create ? "none" : role === "ingest" || role === "forget" ? "revision" : "generation",
       busyMs,
     );
+    // Leaves fewer copies of deleted or moved rows in the file. It does not clear every one: clearDeletedText does
+    raw.exec("pragma secure_delete = on");
     raw.function("sphica_terms", { deterministic: true }, (text) => terms(String(text ?? "")).join(" "));
   } catch (e) {
     raw.close();
@@ -469,6 +468,39 @@ export function connectWriter(
     raw.exec = mark(exec);
   }
   return raw;
+}
+
+/** Why a cleanup did not finish, in words for the owner. SQLite's own message is kept for anything but a lock another connection holds. */
+export function unfinishedReason(e: unknown): string {
+  if (sqliteCode(e) === 5) return BUSY;
+  return e instanceof Error ? e.message : String(e);
+}
+const BUSY = "another session is using the database";
+
+/**
+ * Clears what deleted rows left in the file: vacuum rewrites it without the unused space of its pages, and the checkpoint empties the WAL.
+ * Returns why it did not finish, or null. Vacuum attaches a temporary database and rebuilds every table, which the forget authorizer
+ * denies, so this connection, which runs only these two statements, drops it. For forget, opening it checks the revision.
+ */
+export function clearDeletedText(role: "forget" | "owner", file: string): string | null {
+  try {
+    const raw = connectWriter(role, file);
+    try {
+      raw.setAuthorizer(null);
+      let busy = 1;
+      try {
+        raw.prepare("vacuum").run();
+      } finally {
+        // Also after a failed vacuum: the WAL and the pages it replaces still hold the rows just deleted
+        busy = (raw.prepare("pragma wal_checkpoint(TRUNCATE)").get() as { busy: number }).busy;
+      }
+      return busy === 0 ? null : BUSY;
+    } finally {
+      raw.close();
+    }
+  } catch (e) {
+    return unfinishedReason(e);
+  }
 }
 
 /** kysely around a writing connection. The connection opens on the first query (kyselyOn in db.ts). busyMs shortens the lock wait. */

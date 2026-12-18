@@ -4,7 +4,7 @@
 // Looks after this machine's database (~/.sphica/sphica.db). The owner runs these locally, with the owner connection (no authorizer).
 //
 //   sphica init                 creates the database and applies db/schema.sql. Safe to run again (an older revision is migrated)
-//   sphica doctor --reindex     rebuilds the full-text index (FTS) when doctor finds it broken
+//   sphica doctor --reindex     rebuilds the full-text index (FTS) when doctor finds it broken, and clears deleted text left in the file
 
 import fs from "node:fs";
 import path from "node:path";
@@ -13,7 +13,7 @@ import { dbDir } from "./assets.ts";
 import { backupDir, backupPath, backups } from "./backups.ts";
 import { HOLD_DAYS, HOLD_MAX } from "./capture.ts";
 import { indent } from "./cli/view.ts";
-import { connectWriter } from "./db-write.ts";
+import { clearDeletedText, connectWriter } from "./db-write.ts";
 import { dbFile, iso, SCHEMA_REVISION, sqliteCode } from "./db.ts";
 import { withFileLock } from "./file-lock.ts";
 import { inline } from "./panel.ts";
@@ -399,7 +399,8 @@ export function bindOwner(user: { id: number; login: string }, file: string = db
 }
 
 /**
- * Rebuilds the full-text index. **A PR changing the rules of terms() adds this to its release steps.**
+ * Rebuilds the full-text index, then rewrites the file, which can hold copies of deleted text that no table refers to.
+ * A PR changing the rules of terms() adds this to its release steps.
  * Changing the rules leaves existing rows indexed with the old rules, and they stop matching query terms.
  */
 export function reindex(file: string = dbFile()): void {
@@ -422,7 +423,12 @@ export function reindex(file: string = dbFile()): void {
     optimize(raw);
     return n;
   });
+  const unfinished = clearDeletedText("owner", file);
   say(`Rebuilt the index: ${plural(counts.units, "unit")}, ${plural(counts.sources, "source")}`);
+  if (unfinished)
+    say(
+      `Rewriting the database file did not finish (${unfinished}), so deleted text may still be in the database file. Run this again later.`,
+    );
 }
 
 /** Database state for doctor. Nothing is modified, but the full-text integrity check is an FTS command that needs the owner connection. */

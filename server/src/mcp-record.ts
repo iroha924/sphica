@@ -358,9 +358,9 @@ server.registerTool(
         projectId: p.projectId,
         lead: [
           n ? `Forgot ${plural(n, "source")}.` : "Nothing new to forget.",
-          done.cleanup === "done"
+          done.unfinished === null
             ? "The deleted text was cleared from the database file."
-            : "Clearing the deleted text from the database file did not finish (another session may be reading it), so it may stay there until you run forget_apply with the same sources again.",
+            : `Clearing the deleted text from the database file did not finish (${done.unfinished}), so it may stay there until you run forget_apply with the same sources again.`,
           ...w.must,
         ],
         lines: w.records,

@@ -8,7 +8,7 @@
 import { type Kysely, sql } from "kysely";
 import { backupDir, backups } from "./backups.ts";
 import type { DB } from "./db-types.ts";
-import { openWriter } from "./db-write.ts";
+import { clearDeletedText, openWriter, unfinishedReason } from "./db-write.ts";
 import { inTransaction, iso } from "./db.ts";
 import { reconcile } from "./reconcile.ts";
 import { fitCount, keyShown, preview, READ_BUDGET } from "./reply-budget.ts";
@@ -26,8 +26,6 @@ export type ForgetOutcome = {
   /** Reasons quoting a forgotten source for retiring or moving an anchor; the anchors stay retired */
   anchorReasons: number;
 };
-
-export type Cleanup = "done" | "incomplete";
 
 /** Thrown inside the transaction to roll a preview back; never leaves this file. */
 class Preview extends Error {
@@ -236,8 +234,8 @@ export async function previewForget(file: string, projectId: number, ids: number
 
 /**
  * Forgets the sources, but only if the result matches the preview the owner confirmed (another writer may have changed what cites
- * them meanwhile). Then clears the bytes the deletion left: the FTS segments (optimize) and the WAL (checkpoint). A reader holding
- * the WAL makes the checkpoint busy; running the same ids again finishes it.
+ * them meanwhile). Then clears the bytes left outside any row: the FTS segments (optimize), the unused space of pages, and the WAL.
+ * `unfinished` is why that did not finish, or null; running the same ids again finishes it.
  */
 export async function applyForget(
   file: string,
@@ -245,12 +243,10 @@ export async function applyForget(
   ids: number[],
   confirmed: ForgetOutcome,
   signal?: AbortSignal,
-): Promise<{ outcome: ForgetOutcome; cleanup: Cleanup }> {
+): Promise<{ outcome: ForgetOutcome; unfinished: string | null }> {
   const db = openWriter("forget", file);
   try {
     return await db.connection().execute(async (c) => {
-      // Overwrite freed pages with zeros, so the deleted text does not stay in the file
-      await sql`pragma secure_delete = on`.execute(c);
       await sql`begin immediate`.execute(c);
       let outcome: ForgetOutcome;
       try {
@@ -267,6 +263,7 @@ export async function applyForget(
         throw e;
       }
       // The sources are gone once committed: a cleanup that fails (a busy database) is reported as unfinished, never as a failed forget
+      let unmerged: string | null = null;
       try {
         await inTransaction(c, async (trx) => {
           await sql`insert into source_fts (source_fts) values ('optimize')`.execute(trx);
@@ -274,11 +271,10 @@ export async function applyForget(
           // after a failed cleanup no longer sees the values it removed
           await sql`insert into unit_fts (unit_fts) values ('optimize')`.execute(trx);
         });
-        const checkpoint = await sql<{ busy: number }>`pragma wal_checkpoint(TRUNCATE)`.execute(c);
-        return { outcome, cleanup: checkpoint.rows[0]?.busy === 0 ? "done" : "incomplete" };
-      } catch {
-        return { outcome, cleanup: "incomplete" };
+      } catch (e) {
+        unmerged = unfinishedReason(e);
       }
+      return { outcome, unfinished: clearDeletedText("forget", file) ?? unmerged };
     });
   } finally {
     await db.destroy();

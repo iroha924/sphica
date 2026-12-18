@@ -43,7 +43,7 @@ Records are written only through the record server, and only through tools bound
 
 ## Database roles
 
-Each connection is opened in a role, and an SQLite authorizer limits what every role but the owner may do. (This `owner` is the name of a database role, the one with no limits.)
+Each connection is opened in a role, and an SQLite authorizer limits what every role but the owner may do. (This `owner` is the name of a database role, the one with no limits.) A forget ends by rewriting the database file, on a short-lived connection of its own that runs two fixed statements without the authorizer.
 
 | Role | May | Used by |
 |---|---|---|

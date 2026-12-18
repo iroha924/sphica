@@ -10,11 +10,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, test } from "node:test";
+import { connectWriter } from "../src/db-write.ts";
 import { SCHEMA_REVISION } from "../src/db.ts";
 import { beginGlean, checkText } from "../src/extract.ts";
 import { applyForget, type ForgetOutcome, forgetWords, previewForget } from "../src/forget.ts";
 import { lookOverview } from "../src/overview.ts";
 import { readUnit } from "../src/read.ts";
+import { connectReader } from "../src/sqlite.ts";
 import { sha256 } from "../src/text.ts";
 import { at, insert, message, plan, project, run, statements, type TempDb, tempDb } from "./temp-db.ts";
 
@@ -110,6 +112,8 @@ async function forget(...ids: number[]) {
       queries.some((s) => /"unit_evidence"/.test(s)),
       "the forget looks at what cites the sources",
     );
+  // Planning runs nothing, so it would not notice that the vacuum changed the schema's version: one query that runs reloads it
+  db.owner.prepare("select id from source limit 1").get();
   for (const s of queries)
     assert.doesNotMatch(
       plan(db, s),
@@ -127,7 +131,7 @@ test("forgetting the only source of an active decision removes the row and its i
   adoption(u, src);
   activate(u, src);
   assert.equal(indexed("sqlite"), 1);
-  const { outcome, cleanup } = await forget(src);
+  const { outcome, unfinished } = await forget(src);
   assert.equal(exists(src), false);
   assert.equal(indexed("sqlite"), 0);
   assert.equal(lifecycle(u), "candidate");
@@ -135,7 +139,7 @@ test("forgetting the only source of an active decision removes the row and its i
     outcome.units.map(({ id: _, ...u }) => u),
     [{ key: "u1", before: "active", after: "candidate", removed: 2 }],
   );
-  assert.equal(cleanup, "done");
+  assert.equal(unfinished, null);
   // The state history keeps its rows; the one that cited the source no longer points at it
   assert.deepEqual(
     db.owner
@@ -335,7 +339,7 @@ test("an unknown id or another project's id is refused, and an id already forgot
     fields: { definitions: 0, values: 0 },
     anchorReasons: 0,
   });
-  assert.equal(again.cleanup, "done");
+  assert.equal(again.unfinished, null);
 });
 
 const secret = "zq-secret-7d41c9e2";
@@ -348,8 +352,121 @@ test("the forgotten text leaves no bytes in the database file or its WAL", async
   evidence(u, src);
   db.owner.exec("pragma wal_checkpoint(TRUNCATE)");
   assert.equal(inFiles(), true);
-  const { cleanup } = await forget(src);
-  assert.equal(cleanup, "done");
+  const { unfinished } = await forget(src);
+  assert.equal(unfinished, null);
+  assert.equal(inFiles(), false);
+});
+
+// A table's root page turning into an interior one, or a page splitting, leaves the old copy of its rows in the page's unused space
+test("forgetting clears the copies left by writes made without secure_delete, also when run again for a source already forgotten", async () => {
+  db.owner.exec("pragma secure_delete = off");
+  const src = message(db, p, { id: "m0", text: `the token is ${secret} for staging` });
+  for (let i = 1; i <= 100; i++) message(db, p, { id: `m${i}`, text: `ordinary message ${i} `.repeat(10) });
+  assert.equal((await forget(src)).unfinished, null);
+  assert.equal(inFiles(), false);
+
+  // A copy in a page nothing refers to, for a source already forgotten
+  db.owner.exec(`create table leftover (t); insert into leftover values ('${secret}'); drop table leftover`);
+  db.owner.exec("pragma wal_checkpoint(TRUNCATE)");
+  assert.equal(inFiles(), true);
+  assert.equal((await forget(src)).unfinished, null);
+  assert.equal(inFiles(), false);
+});
+
+// A record server and a capture flush hold their connections while a forget in another session rewrites the file
+test("connections opened before a forget go on reading and writing after it", async () => {
+  const src = message(db, p, { id: "m1", text: "Use SQLite." });
+  const reader = connectReader(db.file);
+  const ingest = connectWriter("ingest", db.file);
+  const capture = connectWriter("capture", db.file);
+  try {
+    for (const raw of [reader, ingest, capture]) raw.prepare("select id, key from project").all();
+    const runId = run(db, p);
+    const session = String(one("select id from session").id);
+    assert.equal((await forget(src)).unfinished, null);
+    const text = "Written after the forget.";
+    capture
+      .prepare(
+        "insert into capture_message (external_id, session_id, speaker, created_at, captured_at, text, truncated, redacted, original_bytes, content_hash) values ('m2', ?, 'owner', ?, ?, ?, 0, 0, ?, ?)",
+      )
+      .run(session, now, now, text, Buffer.byteLength(text), sha256(text));
+    ingest.prepare("begin immediate").run();
+    ingest
+      .prepare(
+        "insert into unit (project_id, key, kind, text, extraction, run_id, created_at, content_hash) values (?, 'after', 'finding', 'redis works', 'supported', ?, ?, ?)",
+      )
+      .run(p, runId, now, sha256("after"));
+    ingest.prepare("commit").run();
+    const hits = (table: string, word: string) =>
+      reader.prepare(`select count(*) as n from ${table} where ${table} match ?`).get(word)?.n;
+    assert.equal(hits("source_fts", "written"), 1);
+    assert.equal(hits("unit_fts", "redis"), 1);
+  } finally {
+    for (const raw of [reader, ingest, capture]) raw.close();
+  }
+});
+
+// FTS5 reads the schema again in the middle of a write that starts with an index trigger, and the write then finds no table
+test("an ingest connection opened before a forget may write an anchor first", async () => {
+  const src = message(db, p, { id: "m1", text: "Use SQLite." });
+  const u = unit("u1", "finding");
+  const runId = run(db, p);
+  const ingest = connectWriter("ingest", db.file);
+  try {
+    assert.equal((await forget(src)).unfinished, null);
+    ingest.prepare("begin immediate").run();
+    ingest
+      .prepare(
+        "insert into unit_anchor (unit_id, path, role, run_id, added_at) values (?, 'src/a.ts', 'applies_to', ?, ?)",
+      )
+      .run(u, runId, now);
+    ingest.prepare("commit").run();
+  } finally {
+    ingest.close();
+  }
+  assert.equal(one("select count(*) as n from unit_anchor where unit_id = ?", u).n, 1);
+});
+
+test("a writer taking the lock after the forget leaves the cleanup incomplete, and running the same ids again finishes it", async () => {
+  const src = message(db, p, { id: "m1", text: `the token is ${secret}` });
+  const prepare = DatabaseSync.prototype.prepare;
+  let held = false;
+  DatabaseSync.prototype.prepare = function (this: DatabaseSync, ...args: Parameters<typeof prepare>) {
+    if (args[0] === "vacuum" && !held) {
+      held = true;
+      db.owner.exec("begin immediate");
+    }
+    return prepare.apply(this, args);
+  };
+  try {
+    const first = await forget(src);
+    assert.equal(held, true);
+    assert.match(first.unfinished ?? "", /another session/);
+    assert.equal(exists(src), false);
+  } finally {
+    DatabaseSync.prototype.prepare = prepare;
+    if (held) db.owner.exec("rollback");
+  }
+  assert.equal((await forget(src)).unfinished, null);
+  assert.equal(inFiles(), false);
+});
+
+// No room for the temporary copy vacuum makes: what the checkpoint alone can clear must still go
+test("a vacuum that cannot run still empties the WAL, and the reason is returned", async () => {
+  const src = message(db, p, { id: "m1", text: `the token is ${secret}` });
+  db.owner.exec("pragma wal_checkpoint(TRUNCATE)");
+  const prepare = DatabaseSync.prototype.prepare;
+  DatabaseSync.prototype.prepare = function (this: DatabaseSync, ...args: Parameters<typeof prepare>) {
+    if (args[0] === "vacuum")
+      throw Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 });
+    return prepare.apply(this, args);
+  };
+  try {
+    const { unfinished } = await forget(src);
+    assert.match(unfinished ?? "", /disk is full/);
+  } finally {
+    DatabaseSync.prototype.prepare = prepare;
+  }
   assert.equal(inFiles(), false);
 });
 
@@ -368,10 +485,10 @@ test("a reader holding the WAL leaves the cleanup incomplete, and running the sa
   db.owner.prepare("select count(*) from source").get();
   const first = await forget(src);
   db.owner.exec("commit");
-  assert.equal(first.cleanup, "incomplete");
+  assert.match(first.unfinished ?? "", /another session/);
   assert.equal(exists(src), false);
   const again = await forget(src);
-  assert.equal(again.cleanup, "done");
+  assert.equal(again.unfinished, null);
 });
 
 test("a call cancelled before the commit forgets nothing", async () => {
@@ -463,9 +580,9 @@ test("forgetting a field definition's source removes the definition and every va
   assert.match(words(seen, db.file), /1 field definition and 2 field values go with them/);
   assert.equal(values(), 2, "the preview rolls back");
   const [r1, r2] = [revision(u1), revision(u2)];
-  const { outcome, cleanup } = await applyForget(db.file, p, [defined], seen);
+  const { outcome, unfinished } = await applyForget(db.file, p, [defined], seen);
   assert.deepEqual(outcome.fields, { definitions: 1, values: 2 });
-  assert.equal(cleanup, "done");
+  assert.equal(unfinished, null);
   assert.equal(definitions(), 0);
   assert.equal(values(), 0);
   assert.equal(units("acme"), 0);
@@ -531,8 +648,8 @@ test("a value's words leave no bytes once its quoted source is forgotten, and th
   assert.match(words(seen, db.file), /Records keep their own text/);
   // With no record affected, that is said: the count is never left out
   assert.match(words(seen, db.file), /^No record is affected\.$/m);
-  const { cleanup } = await applyForget(db.file, p, [said], seen);
-  assert.equal(cleanup, "done");
+  const { unfinished } = await applyForget(db.file, p, [said], seen);
+  assert.equal(unfinished, null);
   assert.equal(inFiles(), false);
 });
 
@@ -655,8 +772,8 @@ test("revision: a preview or a forget whose database was migrated after its conn
 test("revision: a forget whose database was migrated after the deletion committed keeps the deletion and leaves the cleanup unfinished", async () => {
   const src = message(db, p, { id: "m1", text: "Use SQLite. Decided." });
   const seen = await previewForget(db.file, p, [src]);
-  const { cleanup } = await migratedAt(2, () => applyForget(db.file, p, [src], seen));
-  assert.equal(cleanup, "incomplete");
+  const { unfinished } = await migratedAt(2, () => applyForget(db.file, p, [src], seen));
+  assert.match(unfinished ?? "", /expects revision/);
   assert.equal(exists(src), false);
   assert.equal(indexed("sqlite"), 0);
 });

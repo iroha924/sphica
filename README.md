@@ -240,7 +240,7 @@ Run `sphica doctor` first. It shows which part is out of date or not working. Co
 | `sphica init` | Create the database, bind the GitHub account `gh` is signed in to, and register the current repository |
 | `sphica init --history` | Also import the repository's past Claude Code and Codex sessions from the hosts' own logs |
 | `sphica doctor` | Check versions, the database, recording, and each registered project |
-| `sphica doctor --reindex` | Rebuild the full-text index when `doctor` says it is broken |
+| `sphica doctor --reindex` | Rebuild the full-text index when `doctor` says it is broken, and clear deleted text left in the database file |
 | `sphica doctor --audit-quotes` | List saved adoptions and reasons that rest on quoted words. It only reads: nothing is changed |
 | `sphica uninstall` | Delete `~/.sphica` and show how to remove the plugin and the CLI |
 
