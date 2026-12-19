@@ -94,7 +94,7 @@ test("every condition runs fenced: sandbox on with no way out, the owner's secre
       EVAL_SPHICA_DB: "/r/db/sphica.db",
       ENABLE_TOOL_SEARCH: "true",
     });
-    // Every condition logs the prompt, so collect can tell which task a run carried out
+    // Every condition logs the prompt: the canary needs that receipt
     assert.ok(argsOf(s, "UserPromptSubmit")?.length);
   }
   // A credential file is fenced as itself; a rule ending in /** would only cover what is under it
@@ -1464,6 +1464,53 @@ test("collect with a local plan keeps the planned runs, and keeps runs past the 
   ]);
   const { bundle } = JSON.parse(fs.readFileSync(path.join(build, "loop.json"), "utf8")) as { bundle: string };
   assert.match(bundle, /"matchers":\{"claude":"Read","codex":"\^Bash\$"\}/);
+});
+
+test("collect takes a missing n from the build's plan, refuses one the plan lacks, and warns without a local plan", (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-collect-"));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const build = path.join(base, "build");
+  fs.mkdirSync(build);
+  fs.writeFileSync(path.join(build, "manifest.json"), JSON.stringify({ commit: "c", repositories: {} }));
+  const planned = { task: "pilot-sort", condition: "search" };
+  fs.writeFileSync(
+    path.join(build, "plan.json"),
+    JSON.stringify([planned, planned, { task: "pilot-sort", condition: "none" }]),
+  );
+  fs.copyFileSync(
+    path.join(import.meta.dirname, "..", "evals", "cloud", "tasks.json"),
+    path.join(build, "tasks.json"),
+  );
+  const collect = (entry: object | null) => {
+    const plan = path.join(base, "local.json");
+    if (entry) fs.writeFileSync(plan, JSON.stringify([entry]));
+    return spawnSync(
+      process.execPath,
+      [
+        path.join(import.meta.dirname, "..", "evals", "cloud", "collect.ts"),
+        "--build",
+        build,
+        "--codex",
+        path.join(base, "none"),
+        "--claude",
+        path.join(base, "none"),
+        ...(entry ? ["--local-plan", plan] : []),
+      ],
+      { encoding: "utf8", env: childEnv(base) },
+    );
+  };
+  assert.equal(collect({ model: "claude", ...planned }).status, 0);
+  const { rows } = JSON.parse(fs.readFileSync(path.join(build, "loop.json"), "utf8")) as {
+    rows: { run: string }[];
+  };
+  assert.deepEqual(
+    rows.map((r) => r.run),
+    ["planned#1", "planned#2"],
+  );
+  const missing = collect({ model: "claude", task: "pilot-dates", condition: "search" });
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /pilot-dates search: n must be a whole number from 1/);
+  assert.match(collect(null).stderr, /no --local-plan/);
 });
 
 test("collect with a start cap counts runs past n in place of excluded ones, and never past the cap", (t) => {

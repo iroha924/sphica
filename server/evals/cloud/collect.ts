@@ -1,15 +1,14 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Collects one loop of the evaluation: the Claude runs (claude.ts) and Codex runs (codex.ts) of one build, from their run directories. For
-// each run it records the hidden tests, what was delivered, and the failure signals in its events (searches that found nothing, reads that
-// found nothing, tool errors, Sphica calls, turns, time), and writes one table.
+// Collects the Claude and Codex runs of one build from their run directories into one table: per run the hidden tests, what was delivered,
+// and the failure signals in its events.
 // Run: node evals/cloud/collect.ts --build <dir> [--codex <dir>] [--claude <dir>] [--local-plan <json>] [--skip-hidden-tests]
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { readTasks } from "./build-plan.ts";
+import { readPlan, readTasks } from "./build-plan.ts";
 import { codexLock, evalCache } from "./codex-home.ts";
 import { codexHarness, currentFence, shieldNow } from "./codex-run.ts";
 import { liveScratch, NO_PARTS, PARTS, type Parts, runHiddenTest } from "./hidden-test.ts";
@@ -44,7 +43,8 @@ const { values: args } = parseArgs({
     claude: { type: "string", default: path.join(CACHE, "claude-runs") },
     // Record hidden tests as not run instead of stopping where they cannot be sandboxed (not macOS)
     "skip-hidden-tests": { type: "boolean", default: false },
-    // The runs asked for, as [{ model, task, condition, n }]: what was not run, ran past n, or was not asked for stays as excluded
+    // The runs asked for, as [{ model, task, condition, n }]: what was not run, ran past n, or was not asked for stays as excluded.
+    // Without n, the build's plan says how many
     "local-plan": { type: "string" },
   },
 });
@@ -466,6 +466,8 @@ function main() {
   }
   if (args["local-plan"]) {
     const asked = JSON.parse(fs.readFileSync(args["local-plan"], "utf8")) as LocalPlan;
+    for (const p of asked)
+      p.n ??= readPlan(build).filter((r) => r.task === p.task && r.condition === p.condition).length;
     const whole = (x: unknown, least: number) => Number.isInteger(x) && (x as number) >= least;
     for (const p of asked)
       if (!whole(p.n, 1) || (p.max !== undefined && !whole(p.max, p.n)))
@@ -492,6 +494,10 @@ function main() {
     );
     rows.length = 0;
     rows.push(...reconciled);
+  } else {
+    console.error(
+      "no --local-plan: only the runs found are counted, and a run that never started is missing from the table",
+    );
   }
   fs.writeFileSync(
     out,

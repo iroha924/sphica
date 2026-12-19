@@ -57,7 +57,7 @@ export function runSettings(condition: string, p: RunPaths, deliverMatcher: stri
     receipt(name, "sh", path.join(p.tools, "sphica.sh"), path.join(p.tools, "dist", "deliver.js"));
   const hooks: Record<string, HookEntry[]> = {
     SessionStart: [{ hooks: [receipt("start")] }],
-    // Every condition logs the prompt, so collect can tell which task a run carried out
+    // Every condition logs the prompt: the canary takes the receipt as proof that the prompt hook ran
     UserPromptSubmit: [{ hooks: [receipt("prompt")] }],
     // Which instruction files loaded: the check that none of the owner's reached the run
     InstructionsLoaded: [{ hooks: [receipt("instructions")] }],
@@ -192,7 +192,7 @@ export function runnerDigest(): string {
 /** Tracked and untracked changes since the starting commit, without the slot's scaffolding, built package output, or installed dependencies,
  * so the patch is the agent's own work. */
 export function patchSince(c: Checkout, start: string): string {
-  const leave = [":!.tools", ":!.eval", ":!plugin/dist", ":!plugin/db", ":(exclude,glob)**/node_modules/**"];
+  const leave = [":!.tools", ":!plugin/dist", ":!plugin/db", ":(exclude,glob)**/node_modules/**"];
   // add -A never adds ignored files, and naming an ignored path in its pathspec (built output) fails it: what is left out is left out below
   checkoutGit(c, ["add", "-A"]);
   // Files the agent wrote under ignored paths (a plan, docs) are part of its answer too
@@ -444,7 +444,6 @@ export function treeState(c: Checkout): string {
     "--",
     ".",
     ":!.tools",
-    ":!.eval",
     ":!plugin/dist",
     ":!plugin/db",
     ":(exclude,glob)**/node_modules/**",

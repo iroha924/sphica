@@ -4,7 +4,7 @@
 // The evaluation slots' scripts: where they put the database copy, the receipts, and the gold marker, for the runners.
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -63,6 +63,19 @@ test("sphica.sh keys the copy by the fixture under TMPDIR when no path is named"
   });
   assert.equal(out, path.join(s.tmp, "eval-sphica", "abc123", "sphica.db"));
   assert.equal(fs.readFileSync(out, "utf8"), "fixture bytes");
+});
+
+test("node.sh stops with the reason when the Node on PATH is too old", (t) => {
+  const s = slot(t);
+  const bin = path.join(s.root, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "node"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const r = spawnSync("/bin/sh", [path.join(s.tools, "node.sh"), "-e", "1"], {
+    env: { ...s.env, PATH: `${bin}:/usr/bin:/bin` },
+    encoding: "utf8",
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /need Node 24\.15 or later on PATH/);
 });
 
 test("hook.sh and gold.sh keep receipts and the gold marker in the run directory a runner names", (t) => {

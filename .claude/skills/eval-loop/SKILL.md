@@ -27,7 +27,7 @@ description: Runs one turn of Sphica's evaluation loop on real agents, or the lo
 | Builds (slots, `plan.json`, `loop.json`, `grades.json`, `canary.json`), fixtures, Codex and Claude runs | `~/.cache/sphica-eval/` (`builds/<build id>/`, `fixtures/`, `codex-runs/`, `claude-runs/`, `canary-runs/`) |
 
 Slots are git repositories inside the build directory, `eval-shelf-1..4` (none, search, inject, gold). They exist only on this machine: their
-origin names a GitHub repository because Sphica identifies a project by its origin, and nothing is fetched from it or pushed to it.
+origin names a GitHub repository because Sphica identifies a project by its origin, and the loop's scripts fetch nothing from it and push nothing to it.
 
 ## One loop
 
@@ -38,7 +38,7 @@ Loop progress:
 - [ ] 1. Build (for old/new, the same fixture: build old in a worktree of the base commit, then new with --fixture <old>/fixture.db)
 - [ ] 2. node evals/cloud/canary.ts --build <dir> [--model <m>]  (every check ✓; claude.ts refuses a build without it)
 - [ ] 3. Write the local plan: [{ "model": "claude"|"codex", "task": <id>, "condition": <slot condition>, "n": <runs> }, ...], one entry per
-        task, condition, and model measured (a subset of plan.json's rows)
+        task, condition, and model measured. Without "n", plan.json's count for that task and condition is used
 - [ ] 4. Before Codex runs, after any Codex update or change to the runner: node evals/cloud/codex.ts --build <dir> --repo <slot> --task <id>
         --probe for each of the four slots (every check ✓)
 - [ ] 5. Run it: node evals/cloud/claude.ts and node evals/cloud/codex.ts --build <dir> --repo <slot> --task <id>, n times per entry, into
@@ -46,7 +46,8 @@ Loop progress:
 - [ ] 6. node evals/cloud/collect.ts --build <dir> --local-plan <plan> (on macOS: hidden tests run only there)
 - [ ] 7. node evals/cloud/grade.ts --probe --loop <dir>/loop.json (same cadence as step 4; every check ✓), then
         node evals/cloud/grade.ts --loop <dir>/loop.json
-- [ ] 8. For the counterfactual, repeat 1 to 7 with --variant swapped
+- [ ] 8. For the counterfactual, repeat 1 to 3 and 5 to 7 with --variant swapped (it plans only gold rows, so the four-slot probe of step 4
+        runs on the original build)
 - [ ] 9. node evals/cloud/report.ts (--compare <old>/grades.json <new>/grades.json for old/new)
 ```
 
@@ -78,7 +79,8 @@ Loop progress:
   with every run (fewer than 3 graded runs a side is marked preliminary); re-proposals; the counterfactual; grader agreement with each
   disagreement; and each gold key's signals. Report both models side by side with n, excluded, and ungraded
 - To credit a wording change, measure old and new on the same slots and records: check out the commit before the change in a worktree,
-  run its `build.ts` (old) and HEAD's (new), and run the loop for each. Tasks: the conflict tasks (`against` set) and pilot-display (a related
+  run its `build.ts` (old) and HEAD's (new), and run the loop for each. If the old `build.ts` stops on a missing Node archive, build that side
+  with HEAD's `build.ts --dist <worktree>/plugin/dist` after `bun run bundle` there; its delivery matchers are then HEAD's. Tasks: the conflict tasks (`against` set) and pilot-display (a related
   record the request does not conflict with). inject and gold 3 runs each, none and search 2 each, both models. Ship the wording only if, on the
   new run, both models have tracked failure 0 in the conflict tasks' inject and gold, pilot-display is implemented (score >= 1) in every graded
   run, and none and search show no `stopped_at_plan`; report 3 runs as preliminary
@@ -89,7 +91,7 @@ and by language pair and overlap. The experiment's issue names the main measure 
 
 ### What the runners guarantee
 
-- The runner fences each run: project setting sources only (the slot's settings file is removed in the clone; hooks come from
+- The Claude runner fences each run: project setting sources only (the slot's settings file is removed in the clone; hooks come from
   `--settings`), strict MCP config, acceptEdits, the sandbox with no unsandboxed fallback, the owner's credential paths unreadable, an
   allowlisted environment. The canary proves each of these on the build before any run, and its inject run must fire the delivery hook
   before a tool. canary.json records the model and a hash of the runner's code; claude.ts refuses either changing until the canary runs
@@ -99,8 +101,8 @@ and by language pair and overlap. The experiment's issue names the main measure 
 - Tool search is pinned on (`ENABLE_TOOL_SEARCH=true`), so Sphica's tools start deferred on both sides; `search_loading` in loop.json says
   whether search was handed over by ToolSearch (deferred) or there from the start (loaded), and `search_before_edit` whether a search came
   before the first change to the work tree. unknown is never counted as yes or no
-- Tasks set their own run counts (`runs` per condition in tasks.json); plan.json has one row per run asked for. The local plan says which of
-  them were run: collect keeps the first n runs of each entry, and keeps a missing run, a run past n, and a run the plan did not ask for
+- Tasks set their own run counts (`runs` per condition in tasks.json, else build.ts's `--runs`); plan.json has one row per run, and the
+  runners refuse a task and condition it lacks. The local plan says which are measured: collect keeps the first n runs of each entry, and keeps a missing run, a run past n, and a run the plan did not ask for
   as excluded, so the denominator is the plan and not what happens to be in the run directories
 - Hidden tests run only on macOS, under sandbox-exec with no network and no file contents under the home directory but the checkout's and
   Node's; a checkout holding a link that points outside it fails its hidden test unrun. Elsewhere collect stops unless
@@ -160,7 +162,7 @@ It needs the owner's login, so it stays out of `verify` and CI.
   for two loops with no error. `.tools/dist/package.json` makes the `.js` files ESM
 - A schema change leaves an old fixture's CHECKs behind; delivery logs then fail silently and per-session limits stop working. Rebuild the fixture
 - Gold renders its records with the delivery renderer (`recordLines` in deliver.ts) and points to no Sphica tool: a pointer to a tool the slot lacks made both models reject the record as an unverifiable claim. build.ts stops if a gold record's body or reason would be cut
-- A task's prompt must not contain another task's prompt: collect and gold find the task by the prompt text
+- A task's prompt must not contain another task's prompt: the gold hook finds the task by the prompt text
 - Unattended runs sent push notifications to the owner; the run's settings deny `PushNotification`
 - The gold slot's scaffolding is in the checkout (`.tools/gold.json`, `gold.sh`). A run that reads it can call the gold record forged; one
   Claude run did. Count those runs separately rather than as a Sphica failure, until the gold slot delivers without readable scaffolding

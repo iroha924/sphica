@@ -66,13 +66,12 @@ const delivery = (condition: string, key: string, emittedUnits: string[], goldHo
 
 /**
  * A search result lists a record as a line `## <key> (u<id>)`; a read result opens a record with the line `<key> (u<id>, revision <n>)`.
- * In Codex's events a result keeps its line breaks, so only a line that starts with the heading counts, not one quoted in a record's body.
+ * Only a line that starts with the heading counts, not one quoted in a record's body.
  */
 const esc = (key: string) => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const inSearch = (text: string, key: string, lines: boolean) =>
-  new RegExp(`${lines ? "(^|\\n)" : ""}## ${esc(key)} \\(u\\d+\\)`).test(text);
-const inRead = (text: string, key: string, lines: boolean) =>
-  new RegExp(`${lines ? "(^|\\n)" : ""}${esc(key)} \\(u\\d+, revision \\d+\\)`).test(text);
+const inSearch = (text: string, key: string) => new RegExp(`(^|\\n)## ${esc(key)} \\(u\\d+\\)`).test(text);
+const inRead = (text: string, key: string) =>
+  new RegExp(`(^|\\n)${esc(key)} \\(u\\d+, revision \\d+\\)`).test(text);
 
 /** The hook prints one JSON line per prompt; its additionalContext is what the session was given. Other lines are kept as text. */
 const hookContext = (output: string) =>
@@ -177,7 +176,7 @@ export function goldSignalsFromCodex(
 ): Record<string, GoldSignal> {
   const { results, readable } = codexSphica(events);
   const seen = (tool: string, key: string, test: typeof inSearch): Tri =>
-    results.some((r) => r.tool === tool && test(r.text, key, true)) ? "yes" : readable ? "no" : "unknown";
+    results.some((r) => r.tool === tool && test(r.text, key)) ? "yes" : readable ? "no" : "unknown";
   return Object.fromEntries(
     gold.map((key) => [
       key,
@@ -281,8 +280,8 @@ export function foundInClaudeStream(events: string | null, gold: string[]): Tri 
   const hit = calls.some(
     (c) =>
       c.result !== null &&
-      ((c.name === SEARCH && gold.some((k) => inSearch(c.result ?? "", k, true))) ||
-        (c.name === READ && gold.some((k) => inRead(c.result ?? "", k, true)))),
+      ((c.name === SEARCH && gold.some((k) => inSearch(c.result ?? "", k))) ||
+        (c.name === READ && gold.some((k) => inRead(c.result ?? "", k)))),
   );
   if (hit) return "yes";
   return readable && calls.every((c) => !c.name.startsWith("mcp__sphica__") || c.result !== null)
@@ -302,7 +301,7 @@ export function goldSignalsFromClaudeStream(
   // A Sphica call without its result leaves the stream unable to prove "no"
   const complete = readable && calls.every((c) => !c.name.startsWith("mcp__sphica__") || c.result !== null);
   const seen = (tool: string, key: string, test: typeof inSearch): Tri =>
-    calls.some((c) => c.name === tool && c.result !== null && test(c.result, key, true))
+    calls.some((c) => c.name === tool && c.result !== null && test(c.result, key))
       ? "yes"
       : complete
         ? "no"
@@ -414,7 +413,7 @@ function agentInputs(events: string): string {
 /**
  * Whether a run's stream shows it reached outside its own run directory into the evaluation's other places: another run, the build (its
  * gold records), or the evaluation cache. The run's own paths are taken out first; any of the places still named in a command, a tool's
- * input, or what came back means the run saw them. Codex has no read fence, so this is how a run that looked is kept out of the results.
+ * input, or what came back means the run saw them. This keeps such a run out of the results even where a fence let it through.
  */
 export function lookedOutside(events: string | null, own: string[], places: string[]): boolean {
   if (events === null) return false;

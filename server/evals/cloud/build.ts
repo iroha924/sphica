@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Builds the bootstrap repositories of the evaluation, kept on this machine: one per condition (none, search, inject, gold), each holding the same
-// project files and hooks, and differing only in what Sphica gives the agent. The four repositories are slots reused for each project.
+// project files and hook scripts, and differing only in what Sphica gives the agent. The four repositories are slots reused for each project.
 // Run: node evals/cloud/build.ts --project tsundoku|sphica [--variant original|swapped] [--runs <n>] [--out <dir>] [--owner <github owner>]
 //      [--dist <dir with mcp.js and deliver.js>] [--fixture <fixture.db>]  (old and new builds of one comparison share the fixture)
 // Repository names hide the condition; the mapping stays in <out>/manifest.json on this machine.
@@ -193,7 +193,7 @@ function files(dir: string): void {
   execFileSync("tar", ["-x", "-C", dir], { input: tar });
 }
 
-/** Runs the slot's session start hook as the host would and requires a delivery row, so a hook that never runs fails the build. */
+/** Runs the slot's delivery script with a session start input and requires a delivery row, so a delivery that never runs fails the build. */
 async function smokeDelivery(dir: string): Promise<void> {
   // Under the evaluation cache, which every fenced Codex is denied: in the temp directory a run going on meanwhile could read the copy
   const tmp = fs.mkdtempSync(path.join(evalCache(), "smoke-"));
