@@ -47,7 +47,7 @@ Read to the end before implementing.
 - DB schema, connection roles, full-text search index, ingestion: `knowledge-schema`
 - MCP servers, CLI, capture and delivery hooks, plugin distribution: `plugin-release`
 - Shipped review aspects: `plugin-agent-authoring`
-- Running the evaluation loop on Claude and Codex (cloud routines, local Codex, fixtures, grading): `eval-loop`
+- Running the evaluation loop on Claude and Codex (both run on this machine; fixtures, grading): `eval-loop`
 - Pull requests from forks, and any pull request the owner did not write: `fork-pr`
 - Creating Skills, Agents, and rules: `docs-author`
 

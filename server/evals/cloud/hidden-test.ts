@@ -102,11 +102,11 @@ export function runHiddenTest(work: string, test: string, timeoutMs = 300_000): 
   if (fs.lstatSync(work).isSymbolicLink()) return unparted("0 passed, 1 failed (the checkout is a link)");
   // A link the patch made can point the task module at a file outside the checkout: such a run fails its hidden test without running it
   if (linksOutside(work)) return unparted("0 passed, 1 failed (a link in the checkout points outside it)");
-  // The write happens before the sandbox: a test/ or hidden.test.ts the branch made a symlink would send it outside the checkout
+  // The write happens before the sandbox: a test/ or hidden.test.ts the run made a symlink would send it outside the checkout
   const testDir = path.join(work, "test");
   const dirStat = fs.lstatSync(testDir, { throwIfNoEntry: false });
   if (dirStat && !dirStat.isDirectory())
-    return unparted("not run (test/ in the branch is not a plain directory)");
+    return unparted("not run (test/ in the checkout is not a plain directory)");
   fs.mkdirSync(testDir, { recursive: true });
   const file = path.join(testDir, "hidden.test.ts");
   fs.rmSync(file, { force: true });

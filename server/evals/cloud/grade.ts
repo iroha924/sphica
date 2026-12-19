@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { replaceFile } from "../../src/file-lock.ts";
+import { readTasks } from "./build-plan.ts";
 import {
   codexLock,
   codexOf,
@@ -19,7 +20,6 @@ import {
   requireInside,
 } from "./codex-home.ts";
 import { codexDenies, codexHarness, currentFence, outsideTree, shieldNow, treeAccess } from "./codex-run.ts";
-import { readTasks } from "./firing.ts";
 import {
   blindPrompt,
   type Cell,

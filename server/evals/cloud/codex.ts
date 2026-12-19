@@ -8,9 +8,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { readPlan, readTasks } from "./build-plan.ts";
 import { evalCache } from "./codex-home.ts";
 import { runCodex } from "./codex-run.ts";
-import { readPlan, readTasks } from "./firing.ts";
 import {
   anchoredTarget,
   anyKey,
@@ -56,7 +56,7 @@ const condition = manifest.repositories[repo]?.condition;
 if (!task || !condition) throw new Error(`unknown task ${args.task} or repository ${repo}`);
 // The build's task definitions hold every project's tasks; a run the build did not plan would be collected as one of its results
 if (!readPlan(args.build).some((r) => r.task === task.id && r.condition === condition))
-  throw new Error(`${task.id} under ${condition} is not in the build's firing plan`);
+  throw new Error(`${task.id} under ${condition} is not in the build's plan`);
 
 const run = {
   build: args.build,

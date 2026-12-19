@@ -1,14 +1,14 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Runs one evaluation task with Claude on this machine, the local counterpart of the cloud routines (see runClaude in claude-run.ts).
+// Runs one evaluation task with Claude on this machine (see runClaude in claude-run.ts).
 // Run: node evals/cloud/claude.ts --build <dir> --repo eval-shelf-3 --task pilot-dates [--model <model>] [--out <dir>]
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { readPlan, readTasks } from "./build-plan.ts";
 import { claudeVersion, runClaude, runnerDigest } from "./claude-run.ts";
-import { readPlan, readTasks } from "./firing.ts";
 
 const { values: args } = parseArgs({
   options: {
@@ -34,7 +34,7 @@ const task = plan.tasks.find((t) => t.id === args.task);
 const condition = manifest.repositories[repo]?.condition;
 if (!task || !condition) throw new Error(`unknown task ${args.task} or repository ${repo}`);
 if (!readPlan(args.build).some((r) => r.task === task.id && r.condition === condition))
-  throw new Error(`${task.id} under ${condition} is not in the build's firing plan`);
+  throw new Error(`${task.id} under ${condition} is not in the build's plan`);
 
 const canary = (() => {
   try {

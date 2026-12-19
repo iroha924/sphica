@@ -202,7 +202,6 @@ function codexBuild(condition: string) {
         slot: "eval-shelf-1",
         try: 1,
         prompt: "p",
-        fired_at: null,
       },
     ]),
   );
@@ -683,7 +682,6 @@ test("a task or condition that is not one plain name never names a run directory
         slot: "eval-shelf-1",
         try: 1,
         prompt: "p",
-        fired_at: null,
       },
     ]),
   );

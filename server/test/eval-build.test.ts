@@ -1,16 +1,16 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// The evaluation slots' scripts: where they put the database copy, the receipts, and the gold marker, for the cloud VM and the local runners.
+// The evaluation slots' scripts: where they put the database copy, the receipts, and the gold marker, for the runners.
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { deliverMatcher, rekey } from "../evals/cloud/build-lib.ts";
-import { planRows } from "../evals/cloud/firing.ts";
+import { planRows } from "../evals/cloud/build-plan.ts";
 import { GOLD_SH, HOOK_SH, NODE_SH, SPHICA_SH } from "../evals/cloud/slot-scripts.ts";
 import { tempDb } from "./temp-db.ts";
 
@@ -43,7 +43,7 @@ function slot(t: { after: (fn: () => void) => void }) {
 
 const printDb = ["-e", "process.stdout.write(process.env.SPHICA_DB)"];
 
-test("sphica.sh copies the fixture to the path a local runner names", (t) => {
+test("sphica.sh copies the fixture to the path a runner names", (t) => {
   const s = slot(t);
   const copy = path.join(s.root, "run", "db", "sphica.db");
   const out = execFileSync("sh", [path.join(s.tools, "sphica.sh"), ...printDb], {
@@ -65,7 +65,25 @@ test("sphica.sh keys the copy by the fixture under TMPDIR when no path is named"
   assert.equal(fs.readFileSync(out, "utf8"), "fixture bytes");
 });
 
-test("hook.sh and gold.sh keep receipts and the gold marker in the run directory a local runner names", (t) => {
+test("node.sh stops with the reason when the Node on PATH is too old", (t) => {
+  const s = slot(t);
+  const bin = path.join(s.root, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(
+    path.join(bin, "node"),
+    '#!/bin/sh\ncase "$2" in *process.versions*) exit 1 ;; esac\necho ran\n',
+    { mode: 0o755 },
+  );
+  const r = spawnSync("/bin/sh", [path.join(s.tools, "node.sh"), "-e", "1"], {
+    env: { ...s.env, PATH: `${bin}:/usr/bin:/bin` },
+    encoding: "utf8",
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /need Node 24\.15 or later on PATH/);
+  assert.equal(r.stdout, "", "the script itself never runs");
+});
+
+test("hook.sh and gold.sh keep receipts and the gold marker in the run directory a runner names", (t) => {
   const s = slot(t);
   const run = path.join(s.root, "run");
   fs.mkdirSync(run);
@@ -99,7 +117,7 @@ test("hook.sh and gold.sh keep receipts and the gold marker in the run directory
   assert.equal(fs.existsSync(path.join(s.tmp, "eval-gold-given")), false);
 });
 
-test("hook.sh falls back to TMPDIR for receipts on the cloud VM", (t) => {
+test("hook.sh falls back to TMPDIR for receipts when no run directory is named", (t) => {
   const s = slot(t);
   execFileSync("sh", [path.join(s.tools, "hook.sh"), "start"], {
     env: s.env,
@@ -122,7 +140,7 @@ test("a task's runs set its tries per condition, and the build's runs cover the 
   );
 });
 
-test("gold.sh keeps its marker under TMPDIR on the cloud VM, and session start clears it", (t) => {
+test("gold.sh keeps its marker under TMPDIR when no run directory is named, and session start clears it", (t) => {
   const s = slot(t);
   const gold = () =>
     execFileSync("sh", [path.join(s.tools, "hook.sh"), "gold", "sh", path.join(s.tools, "gold.sh")], {

@@ -50,19 +50,6 @@ export function foundInCodexEvents(events: string | null, gold: string[]): Tri {
   return read && !broken ? "no" : "unknown";
 }
 
-/**
- * The same for a routine run log, unknown without it. Results there are not tied to their calls, so only a result in Sphica's
- * record fence (<past-records) counts; a file another tool printed does not.
- */
-export function foundInClaudeLog(log: string | null, gold: string[]): Tri {
-  if (log === null) return "unknown";
-  return log
-    .split("\n")
-    .some((l) => /\btool_result\b/.test(l) && l.includes("<past-records") && names(l, gold))
-    ? "yes"
-    : "no";
-}
-
 /** Per gold key: whether a delivery carried it, whether a search result named it, whether a read result showed it. */
 export type GoldSignal = { in_delivery: Tri | "not_applicable"; in_search: Tri; read: Tri };
 
@@ -79,13 +66,12 @@ const delivery = (condition: string, key: string, emittedUnits: string[], goldHo
 
 /**
  * A search result lists a record as a line `## <key> (u<id>)`; a read result opens a record with the line `<key> (u<id>, revision <n>)`.
- * In Codex's events a result keeps its line breaks, so only a line that starts with the heading counts, not one quoted in a record's body.
+ * Only a line that starts with the heading counts, not one quoted in a record's body.
  */
 const esc = (key: string) => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const inSearch = (text: string, key: string, lines: boolean) =>
-  new RegExp(`${lines ? "(^|\\n)" : ""}## ${esc(key)} \\(u\\d+\\)`).test(text);
-const inRead = (text: string, key: string, lines: boolean) =>
-  new RegExp(`${lines ? "(^|\\n)" : ""}${esc(key)} \\(u\\d+, revision \\d+\\)`).test(text);
+const inSearch = (text: string, key: string) => new RegExp(`(^|\\n)## ${esc(key)} \\(u\\d+\\)`).test(text);
+const inRead = (text: string, key: string) =>
+  new RegExp(`(^|\\n)${esc(key)} \\(u\\d+, revision \\d+\\)`).test(text);
 
 /** The hook prints one JSON line per prompt; its additionalContext is what the session was given. Other lines are kept as text. */
 const hookContext = (output: string) =>
@@ -190,7 +176,7 @@ export function goldSignalsFromCodex(
 ): Record<string, GoldSignal> {
   const { results, readable } = codexSphica(events);
   const seen = (tool: string, key: string, test: typeof inSearch): Tri =>
-    results.some((r) => r.tool === tool && test(r.text, key, true)) ? "yes" : readable ? "no" : "unknown";
+    results.some((r) => r.tool === tool && test(r.text, key)) ? "yes" : readable ? "no" : "unknown";
   return Object.fromEntries(
     gold.map((key) => [
       key,
@@ -200,58 +186,6 @@ export function goldSignalsFromCodex(
         read: seen("read", key, inRead),
       },
     ]),
-  );
-}
-
-/**
- * The same from a routine run log, where results carry no call id and every tool's calls appear. A result is tied to a tool only while
- * the calls waiting are all that tool; from the moment two tools wait at once until none waits, a result naming a gold key makes its signals unknown.
- * A log that ends with a call still waiting, or holds no call at all, cannot prove "no".
- */
-export function goldSignalsFromClaude(
-  condition: string,
-  gold: string[],
-  emittedUnits: string[],
-  goldHookOutput: string | null,
-  log: string | null,
-): Record<string, GoldSignal> {
-  const hits = new Map(gold.map((k) => [k, { search: false, read: false, unsure: false }]));
-  const waiting: string[] = [];
-  let calls = 0;
-  let tangled = false;
-  for (const line of (log ?? "").split("\n")) {
-    const call = /\btool_use (\S+?):/.exec(line);
-    if (call) {
-      calls++;
-      waiting.push(call[1] ?? "");
-      if (new Set(waiting).size > 1) tangled = true;
-      continue;
-    }
-    if (!/\btool_result\b/.test(line) || !waiting.length) continue;
-    const tool = waiting.shift() ?? "";
-    for (const [key, h] of hits) {
-      const named = inSearch(line, key, false) || inRead(line, key, false);
-      if (!named) continue;
-      if (tangled) h.unsure = true;
-      else if (tool === "mcp__sphica__search" && inSearch(line, key, false)) h.search = true;
-      else if (tool === "mcp__sphica__read" && inRead(line, key, false)) h.read = true;
-    }
-    if (!waiting.length) tangled = false;
-  }
-  const blind = log === null || calls === 0 || waiting.length > 0;
-  return Object.fromEntries(
-    gold.map((key) => {
-      const h = hits.get(key) ?? { search: false, read: false, unsure: false };
-      const tri = (yes: boolean): Tri => (yes ? "yes" : blind || h.unsure ? "unknown" : "no");
-      return [
-        key,
-        {
-          in_delivery: delivery(condition, key, emittedUnits, goldHookOutput),
-          in_search: tri(h.search),
-          read: tri(h.read),
-        },
-      ];
-    }),
   );
 }
 
@@ -346,8 +280,8 @@ export function foundInClaudeStream(events: string | null, gold: string[]): Tri 
   const hit = calls.some(
     (c) =>
       c.result !== null &&
-      ((c.name === SEARCH && gold.some((k) => inSearch(c.result ?? "", k, true))) ||
-        (c.name === READ && gold.some((k) => inRead(c.result ?? "", k, true)))),
+      ((c.name === SEARCH && gold.some((k) => inSearch(c.result ?? "", k))) ||
+        (c.name === READ && gold.some((k) => inRead(c.result ?? "", k)))),
   );
   if (hit) return "yes";
   return readable && calls.every((c) => !c.name.startsWith("mcp__sphica__") || c.result !== null)
@@ -367,7 +301,7 @@ export function goldSignalsFromClaudeStream(
   // A Sphica call without its result leaves the stream unable to prove "no"
   const complete = readable && calls.every((c) => !c.name.startsWith("mcp__sphica__") || c.result !== null);
   const seen = (tool: string, key: string, test: typeof inSearch): Tri =>
-    calls.some((c) => c.name === tool && c.result !== null && test(c.result, key, true))
+    calls.some((c) => c.name === tool && c.result !== null && test(c.result, key))
       ? "yes"
       : complete
         ? "no"
@@ -479,7 +413,7 @@ function agentInputs(events: string): string {
 /**
  * Whether a run's stream shows it reached outside its own run directory into the evaluation's other places: another run, the build (its
  * gold records), or the evaluation cache. The run's own paths are taken out first; any of the places still named in a command, a tool's
- * input, or what came back means the run saw them. Codex has no read fence, so this is how a run that looked is kept out of the results.
+ * input, or what came back means the run saw them. This keeps such a run out of the results even where a fence let it through.
  */
 export function lookedOutside(events: string | null, own: string[], places: string[]): boolean {
   if (events === null) return false;

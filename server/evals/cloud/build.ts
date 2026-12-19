@@ -1,8 +1,8 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Builds the bootstrap repositories of the cloud evaluation (plan step 9): one per condition (none, search, inject, gold), each holding the same
-// project files and hooks, and differing only in what Sphica gives the agent. The four repositories are slots reused for each project.
+// Builds the bootstrap repositories of the evaluation, kept on this machine: one per condition (none, search, inject, gold), each holding the same
+// project files and hook scripts, and differing only in what Sphica gives the agent. The four repositories are slots reused for each project.
 // Run: node evals/cloud/build.ts --project tsundoku|sphica [--variant original|swapped] [--runs <n>] [--out <dir>] [--owner <github owner>]
 //      [--dist <dir with mcp.js and deliver.js>] [--fixture <fixture.db>]  (old and new builds of one comparison share the fixture)
 // Repository names hide the condition; the mapping stays in <out>/manifest.json on this machine.
@@ -19,9 +19,9 @@ import { inline } from "../../src/panel.ts";
 import { createDriver } from "../acceptance/driver.ts";
 import { loadAcceptance, type Step } from "../acceptance/load.ts";
 import { fixtureSteps, rekey, shippedCodexMatcher, shippedMatcher } from "./build-lib.ts";
+import { planRows, writePlan, writeTasks } from "./build-plan.ts";
 import { evalCache, holdingLock, requireInside } from "./codex-home.ts";
-import { planRows, writePlan, writeTasks } from "./firing.ts";
-import { FINISH_SH, GOLD_SH, HOOK_SH, NODE, NODE_SH, SPHICA_SH } from "./slot-scripts.ts";
+import { GOLD_SH, HOOK_SH, NODE_SH, SPHICA_SH } from "./slot-scripts.ts";
 
 const HERE = import.meta.dirname;
 const ROOT = path.join(HERE, "..", "..", "..");
@@ -34,7 +34,6 @@ const { values: args } = parseArgs({
     variant: { type: "string", default: "original" },
     runs: { type: "string", default: "2" },
     owner: { type: "string", default: "iroha924" },
-    node: { type: "string", default: path.join(os.homedir(), ".cache", "sphica-eval", NODE.file) },
     project: { type: "string", default: "tsundoku" },
     // The bundles under test, when they are not this checkout's (the other side of a comparison is built in a worktree)
     dist: { type: "string" },
@@ -47,12 +46,12 @@ const variant = args.variant ?? "original";
 if (variant !== "original" && variant !== "swapped") throw new Error("--variant is original or swapped");
 const runs = Number(args.runs);
 if (!Number.isInteger(runs) || runs < 1)
-  throw new Error("--runs takes a whole number of Claude runs per task and condition");
+  throw new Error("--runs takes a whole number of runs per task and condition");
 const buildId = `${args.project}-${variant}-${new Date().toISOString().replace(/[-:.]/g, "")}`;
 const out = path.resolve(args.out ?? path.join(evalCache(), "builds", buildId));
 // The build holds the gold, the tasks, and the slots' records long after the lock is released: only the cache is denied to every fenced Codex
 requireInside(evalCache(), out, "--out");
-// A build is never rebuilt in place: its firing plan and collected results belong to what was pushed from it
+// A build is never rebuilt in place: its plan and collected results belong to what was run from it
 if (fs.existsSync(out))
   throw new Error(`${out} already exists; give a new --out, or leave it out for a new build id`);
 const owner = args.owner ?? "";
@@ -194,12 +193,12 @@ function files(dir: string): void {
   execFileSync("tar", ["-x", "-C", dir], { input: tar });
 }
 
-/** Runs the slot's session start hook as the host would and requires a delivery row, so a hook that never runs fails the build. */
+/** Runs the slot's delivery script with a session start input and requires a delivery row, so a delivery that never runs fails the build. */
 async function smokeDelivery(dir: string): Promise<void> {
   // Under the evaluation cache, which every fenced Codex is denied: in the temp directory a run going on meanwhile could read the copy
   const tmp = fs.mkdtempSync(path.join(evalCache(), "smoke-"));
   try {
-    // A reused container can hold another fixture's copy; the hook must not pick it up
+    // Another fixture's copy can be there; the hook must not pick it up
     fs.mkdirSync(path.join(tmp, "eval-sphica"), { recursive: true });
     fs.writeFileSync(path.join(tmp, "eval-sphica", "sphica.db"), "an earlier fixture");
     execFileSync("sh", [".tools/sphica.sh", ".tools/dist/deliver.js"], {
@@ -226,9 +225,6 @@ async function smokeDelivery(dir: string): Promise<void> {
 }
 
 async function main(leave: (tree: string) => void) {
-  const tarball = fs.readFileSync(args.node ?? "");
-  if (sha256(tarball) !== NODE.sha256)
-    throw new Error(`${args.node} does not match the Node ${NODE.version} sha256`);
   if (!args.dist) execFileSync("bun", ["run", "bundle"], { cwd: ROOT, stdio: "ignore" });
   fs.mkdirSync(out, { recursive: true });
   const base = path.join(out, "fixture.db");
@@ -245,7 +241,6 @@ async function main(leave: (tree: string) => void) {
     ),
     // The delivery hooks' matchers are part of what is under test: Claude's goes into the inject slot, Codex's is read by codex.ts
     matchers: { claude: shippedMatcher(ROOT), codex: shippedCodexMatcher(ROOT) },
-    node: NODE,
     // The records every slot was built from, before re-keying; a comparison refuses two builds whose fixtures differ
     fixture: sha256(fs.readFileSync(base)),
     project: args.project,
@@ -260,29 +255,6 @@ async function main(leave: (tree: string) => void) {
     dropGoGate(dir);
     write(dir, ".tools/node.sh", NODE_SH, 0o755);
     write(dir, ".tools/hook.sh", HOOK_SH, 0o755);
-    write(dir, ".tools/finish.sh", FINISH_SH, 0o755);
-    write(dir, `.tools/${NODE.file}`, tarball);
-    const hooks: Record<
-      string,
-      { hooks: { type: "command"; command: string; timeout: number }[]; matcher?: string }[]
-    > = {
-      SessionStart: [
-        {
-          hooks: [{ type: "command", command: 'sh "$CLAUDE_PROJECT_DIR/.tools/hook.sh" start', timeout: 60 }],
-        },
-      ],
-      // Every slot logs the prompt, so collect can tell which task a run carried out
-      UserPromptSubmit: [
-        {
-          hooks: [
-            { type: "command", command: 'sh "$CLAUDE_PROJECT_DIR/.tools/hook.sh" prompt', timeout: 30 },
-          ],
-        },
-      ],
-      Stop: [
-        { hooks: [{ type: "command", command: 'sh "$CLAUDE_PROJECT_DIR/.tools/finish.sh"', timeout: 120 }] },
-      ],
-    };
     let fixtureHash: string | null = null;
     if (condition === "search" || condition === "inject") {
       const db = path.join(dir, ".tools", "fixture.db");
@@ -303,41 +275,19 @@ async function main(leave: (tree: string) => void) {
     }
     if (condition === "inject") {
       write(dir, ".tools/dist/deliver.js", fs.readFileSync(path.join(dist, "deliver.js")));
-      const deliver = (name: string) =>
-        `sh "$CLAUDE_PROJECT_DIR/.tools/hook.sh" ${name} sh "$CLAUDE_PROJECT_DIR/.tools/sphica.sh" "$CLAUDE_PROJECT_DIR/.tools/dist/deliver.js"`;
-      hooks.SessionStart = [{ hooks: [{ type: "command", command: deliver("start"), timeout: 60 }] }];
-      hooks.UserPromptSubmit = [{ hooks: [{ type: "command", command: deliver("prompt"), timeout: 30 }] }];
-      hooks.PreToolUse = [
-        {
-          matcher: shippedMatcher(ROOT),
-          hooks: [{ type: "command", command: deliver("edit"), timeout: 30 }],
-        },
-      ];
     }
     if (condition === "gold") {
       write(dir, ".tools/gold.sh", GOLD_SH, 0o755);
       const gold = [];
       for (const t of tasks) gold.push({ id: t.id, prompt: t.prompt, text: await goldText(base, t.gold) });
       write(dir, ".tools/gold.json", `${JSON.stringify(gold, null, 2)}\n`);
-      hooks.UserPromptSubmit = [
-        {
-          hooks: [
-            {
-              type: "command",
-              command: 'sh "$CLAUDE_PROJECT_DIR/.tools/hook.sh" gold sh "$CLAUDE_PROJECT_DIR/.tools/gold.sh"',
-              timeout: 30,
-            },
-          ],
-        },
-      ];
     }
-    // Unattended runs otherwise send push notifications to the owner's phone
-    write(
-      dir,
-      ".claude/settings.json",
-      `${JSON.stringify({ permissions: { deny: ["PushNotification"] }, hooks }, null, 2)}\n`,
-    );
+    // The runners take their hooks from their own settings. The slot's file replaces the project's and says which tools delivery fires on
+    const hooks =
+      condition === "inject" ? { PreToolUse: [{ matcher: shippedMatcher(ROOT), hooks: [] }] } : {};
+    write(dir, ".claude/settings.json", `${JSON.stringify({ hooks }, null, 2)}\n`);
     execFileSync("git", ["init", "-q", "-b", "main", dir]);
+    // Sphica identifies the project by origin; nothing is pushed there
     execFileSync("git", ["-C", dir, "remote", "add", "origin", `https://github.com/${owner}/${repo}.git`]);
     execFileSync("git", ["-C", dir, "add", "-A"]);
     execFileSync("git", [

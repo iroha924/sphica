@@ -1,9 +1,9 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// One evaluation run with Codex on this machine (plan step 9, the second model under test). Each run gets a fresh clone of the condition's
+// One evaluation run with Codex on this machine (the second model under test). Each run gets a fresh clone of the condition's
 // bootstrap repository, a temporary HOME, and a CODEX_HOME holding only a link to the owner's auth.json plus the model settings, so the
-// owner's rules, memories, and MCP servers never reach it. The cost comes from the owner's ChatGPT plan, not the cloud credits.
+// owner's rules, memories, and MCP servers never reach it. The cost comes from the owner's ChatGPT plan.
 import { execFileSync, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -139,7 +139,7 @@ export function reachableTools(s: Shield): Shield {
   return s;
 }
 
-/** The code that starts and fences a cloud Codex run, relative to this directory */
+/** The code that starts and fences a Codex run, relative to this directory */
 const RUNNER_FILES = ["codex.ts", "codex-run.ts", "codex-home.ts", "probe.ts"];
 
 /**
@@ -337,7 +337,7 @@ async function fencedRun(
   };
   try {
     execFileSync("git", ["clone", "-q", path.join(o.build, o.repo), work]);
-    // Sphica identifies the project by origin, so the clone points where the cloud checkout does
+    // Sphica identifies the project by origin, so the clone points at the slot's own
     execFileSync("git", [
       "-C",
       work,
@@ -444,7 +444,7 @@ async function fencedRun(
     fs.writeFileSync(path.join(dir, "events.jsonl"), r.stdout ?? "");
     fs.writeFileSync(path.join(dir, "stderr.log"), r.stderr ?? "");
     checkoutGit(checkout, ["add", "-A"]);
-    const patch = checkoutGit(checkout, ["diff", "--cached", "HEAD", "--", ".", ":!.tools", ":!.eval"]);
+    const patch = checkoutGit(checkout, ["diff", "--cached", "HEAD", "--", ".", ":!.tools"]);
     fs.writeFileSync(path.join(dir, "patch.diff"), patch);
     const calls = (r.stdout ?? "").split("\n").flatMap((l) => {
       try {

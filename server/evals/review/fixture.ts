@@ -99,7 +99,7 @@ export async function buildReviewFixture(
   return { db, repo, diffs };
 }
 
-/** Everything a fixture is built from besides the cases: the acceptance world and steps, the cloud fixture plan, and the schema */
+/** Everything a fixture is built from besides the cases: the acceptance world and steps, the evaluation loop's fixture plan, and the schema */
 const INPUTS = [
   "../acceptance/world.json",
   "../acceptance/cases.json",

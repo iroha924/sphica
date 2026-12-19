@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { readTasks } from "./firing.ts";
+import { readTasks } from "./build-plan.ts";
 import type { GradeRow } from "./grading.ts";
 import type { GoldSignal } from "./judge.ts";
 import type { Grade } from "./schema-check.ts";
