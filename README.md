@@ -25,7 +25,7 @@ The database is a single SQLite file on your machine.
 ## Features
 
 - **Automatic recording.** Sphica keeps your prompts, the agent's final reply for each turn, and the paths of changed files.
-- **Records with their sources.** `/sphica:trace` turns a session into records: decisions with the options rejected and why, constraints, findings, dead ends, and open questions. Each quotes the exact words it came from, and a decision the agent made itself is marked as an AI's.
+- **Records with their sources.** `/sphica:trace` turns a session into records: decisions with the options rejected and why, constraints, implementations, findings, dead ends, and open questions. Each quotes the exact words it came from, and a decision the agent made itself is marked as an AI's.
 - **Shown when it matters.** At session start the agent sees the current work; before it reads or edits a file, the decisions tied to that file.
 - **Find what you asked before.** Ask the agent whether you asked something like this before, and it finds your earlier messages and what was decided.
 - **Forget what should not have been kept.** `/sphica:forget` removes the messages, pull request items, or file excerpts you pick, after you confirm.
@@ -36,7 +36,7 @@ The database is a single SQLite file on your machine.
 
 - Node.js 24.15 or later
 - Claude Code 2.1.139 or later, or Codex, or both
-- `git`
+- `git`, to identify the repositories you register
 - To read from GitHub (`/sphica:harvest`, `/sphica:glean`): the GitHub CLI (`gh`), signed in with `gh auth login`
 
 ## Install
@@ -74,10 +74,10 @@ cd path/to/your-repo
 sphica init
 ```
 
-This creates `~/.sphica/sphica.db` and registers the repository. Running it again keeps both. If the repository has no `origin` remote, give it a name: `sphica init --name <name>`.
-If `gh` is signed in, init also binds that [GitHub account](https://github.com/iroha924/sphica/blob/main/docs/settings.md#your-github-account) as yours.
+This creates `~/.sphica/sphica.db` and registers the repository; run it in each repository you want recorded. Running it again keeps both. If the repository has no `origin` remote, give it a name: `sphica init --name <name>`.
+If `gh` is signed in, init also binds that [GitHub account](https://github.com/iroha924/sphica/blob/main/docs/settings.md#your-github-account) as yours, so that your words in pull requests count as your decisions. Only the first account is bound, and no command changes it.
 
-To also [import past sessions](https://github.com/iroha924/sphica/blob/main/docs/features.md#import-past-sessions) from Claude Code's and Codex's own logs, run `sphica init --history`.
+To also [import past sessions](https://github.com/iroha924/sphica/blob/main/docs/features.md#import-past-sessions) from Claude Code's and Codex's own logs, run `sphica init --history`. Do it soon: Claude Code deletes transcripts older than 30 days by default.
 
 **4. Check the setup**
 
@@ -89,7 +89,7 @@ Start here whenever something looks wrong.
 
 ## Quick start
 
-Work as usual in a repository you registered. At the start of a new session, Sphica asks the agent to turn your earlier sessions into records after your request is done.
+Work as usual in a repository you registered. When you start a new session from the terminal, Sphica asks the agent to turn recent earlier sessions into records after your request is done (the automatic trace). Anywhere else, run `/sphica:trace` yourself.
 
 To bring back earlier decisions, ask the agent:
 
@@ -109,7 +109,7 @@ In Claude Code (in Codex, write `$sphica:` instead of `/sphica:`):
 | `/sphica:harvest <number>` | Record what a GitHub pull request decided |
 | `/sphica:glean` | Add evidence you found later to existing records |
 | `/sphica:review` | Review a change, and check it against past decisions |
-| `/sphica:forget` | Remove sources that should not have been kept |
+| `/sphica:forget` | Remove messages and other sources that should not have been kept |
 | `/sphica:export` | Write decisions you pick to a Markdown file to share |
 | `/sphica:rules` | Draft lines for CLAUDE.md or AGENTS.md from records |
 | `/sphica:memory-check` | Compare your agents' memories with the records |
@@ -123,20 +123,22 @@ In a terminal:
 | `sphica doctor` | Check versions, the database, recording, and each registered project |
 | `sphica uninstall` | Delete `~/.sphica` and show how to remove the plugin and the CLI |
 
-To turn the automatic trace off, or to name your own review commands, see [Settings](https://github.com/iroha924/sphica/blob/main/docs/settings.md).
+## Settings
+
+You can turn the automatic trace off and name your own review commands: see [Settings](https://github.com/iroha924/sphica/blob/main/docs/settings.md).
 
 ## What gets recorded and where it goes
 
-- **Where.** Sphica keeps everything in `~/.sphica` on your machine. Only repositories you register go into the database; sessions in others wait in a local queue and are dropped after 30 days.
-- **Secrets.** Sphica masks only secrets with a recognizable shape, such as keys with known prefixes. **Anything else is stored as typed, so do not paste secrets into a session.** If one got in, remove it with `/sphica:forget`.
+- **Where.** Sphica keeps everything in `~/.sphica` on your machine. Only repositories you register go into the database; sessions in others wait in a local queue, for up to 30 days and 1,000 records.
+- **Secrets.** Sphica masks only secrets with a recognizable shape, such as keys with known prefixes. **Anything else is stored as typed, so do not paste secrets into a session.** If one got in, `/sphica:forget` removes the message holding it, but a record that repeated it keeps its own text, so change the secret too.
 - **Network.** Sphica has no account, no hosted service, and no telemetry. It reads GitHub only through your own `gh`.
 
-[The full list](https://github.com/iroha924/sphica/blob/main/docs/data.md) says what is kept, what is skipped, and what is masked.
+[What gets recorded, in detail](https://github.com/iroha924/sphica/blob/main/docs/data.md) covers what is kept, what is skipped, what is masked, and what forget leaves.
 
 ## What Sphica can't do yet
 
 - Showing a record does not make the agent follow it.
-- Only sessions and pull requests you traced or harvested become records. The rest is searchable as captured text.
+- Only what was traced, harvested, or gleaned becomes a record. The rest of a conversation is searchable as captured text.
 - The automatic trace is a request the agent may skip, and it uses your subscription's usage.
 - Each machine has its own database; nothing is shared between machines.
 

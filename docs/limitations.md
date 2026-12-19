@@ -10,7 +10,7 @@ English | [日本語](ja/limitations.md)
 
 ## Automatic trace
 
-- The automatic trace is a request the agent may skip, and it uses your subscription's usage. In Codex it goes only to new sessions started from the terminal; in other Codex clients and in `codex exec`, Codex tells you when sessions wait.
+- The automatic trace is a request the agent may skip, and it uses your subscription's usage. It goes only to new sessions started from the terminal, in both Claude Code and Codex. Elsewhere (an editor extension, another Codex client, `codex exec`), Sphica only says that sessions wait.
 
 ## Decisions the agent made itself
 

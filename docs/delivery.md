@@ -8,7 +8,7 @@ The agent also searches with Sphica's `search` and opens full records with `read
 
 ## When
 
-- At session start: the current work and project-wide constraints, and, when earlier sessions wait to be traced, a request to trace them after your request is done.
+- At session start: the current work and project-wide constraints, and, when earlier sessions wait to be traced, a request to trace them after your request is done (only when the session was started from the terminal).
 - On a prompt that names a recorded code symbol, file path, or option.
 - Before the agent reads or edits a file a decision applies to, and before a shell command that names such a file (naming it is not proof the command reads it). A read shows each record once per session.
 - Before a shell command that runs the command a recorded dead end is about: the call is stopped, with the dead end as the reason. A dead end stops a conversation once (once more after a compaction or `/clear`), and a conversation is stopped at most three times. Running the call again goes through. Past three stops, or for a dead end the conversation has already seen, the dead end is shown without stopping, within the read limit.
@@ -20,7 +20,7 @@ The same happens at these moments:
 
 - at session start and on a prompt
 - before an `apply_patch` edit
-- before a shell command that names such a file (Codex reads files through shell commands, so this covers reads)
+- before a shell command that names a file a decision applies to (Codex reads files through shell commands, so this covers reads)
 - before a shell command that runs a dead end's command (stopped once, as in Claude Code)
 
 Before a review, Codex gets the same decisions in three cases:

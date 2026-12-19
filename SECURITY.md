@@ -39,6 +39,8 @@ A way to make Sphica write outside those paths, or to make recorded text act as 
 
 ## Checking a release
 
+In Japanese: [リリースを自分で確かめる](docs/ja/verify-release.md)
+
 Each release is built by GitHub Actions from a tag on the head of a pull request whose CI has passed.
 It is published only after the maintainer approves the release environment on GitHub, and it reaches npm through trusted publishing, with no stored token.
 The [npm page](https://www.npmjs.com/package/sphica#provenance) links to the workflow and the commit each release was built from.
@@ -56,5 +58,7 @@ The attestation of the SBOM (the list of dependencies bundled into the package) 
 ```bash
 gh attestation verify sphica-<version>.tgz --repo iroha924/sphica --predicate-type https://cyclonedx.org/bom
 ```
+
+## Dependency updates
 
 Dependabot opens weekly pull requests to update the GitHub Actions used in CI, and Renovate opens monthly ones for the npm dependencies bundled into the package.

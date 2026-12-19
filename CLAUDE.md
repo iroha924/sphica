@@ -39,7 +39,7 @@ Start troubleshooting with `sphica doctor`.
 - Claude Code and Codex get the same functions as far as each host allows. A change that works in only one host names what the other host lacks, and `docs/` says the difference (the README too, when a new user needs it to start) <!-- invariant: host-parity -->
 - Write strings and comments in new or changed code, and commit messages, in English. Translate existing Japanese text into English stage by stage, and do not translate records users saved (`bun run english` checks the English-only files) <!-- invariant: english-code -->
 - Print CLI output with the parts in `server/src/cli/view.ts` (Clack in a terminal, indented text in pipes). Only the heading and the closing line start a line, so text from outside cannot forge lines <!-- invariant: view-parts -->
-- `README.md` carries only what a new user needs to decide and start: what Sphica does, install, first use, and where data goes. Put the detail in `docs/` and link to it, and change `README.ja.md` and `docs/ja/` in the same change
+- `README.md` stays short: what Sphica does, how to install, use, update, and remove it, the command list, where data goes, and links. Put the detail in `docs/` and link to it, and change `README.ja.md` and `docs/ja/` in the same change
 
 ## Skills by task
 

@@ -8,8 +8,6 @@
 メンテナーが GitHub でリリースの環境を承認してから公開し、npm へはトークンを置かない trusted publishing で届けます。
 [npm のページ](https://www.npmjs.com/package/sphica#provenance)から、ビルドしたワークフローとコミットを辿れます。
 
-依存の更新は、CI で使う GitHub Actions を Dependabot が毎週、パッケージにバンドルした npm の依存を Renovate が毎月、PR にします。
-
 ## 署名と来歴を確かめる
 
 空のディレクトリで流してください。
@@ -27,3 +25,7 @@ SBOM は、パッケージにバンドルした依存の一覧です。`npm pack
 ```bash
 gh attestation verify sphica-<バージョン>.tgz --repo iroha924/sphica --predicate-type https://cyclonedx.org/bom
 ```
+
+## 依存の更新
+
+CI で使う GitHub Actions は Dependabot が毎週、パッケージにバンドルした npm の依存は Renovate が毎月、PR にします。

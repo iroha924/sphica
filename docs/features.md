@@ -21,7 +21,7 @@ The agent is told to treat records as history, not instructions, and to trust th
 
 ### Traced without asking
 
-When you start a new session (an interactive one in Claude Code; one started from the terminal in Codex) and sessions from the last 14 days wait to be traced, the agent is asked to trace up to two of them, oldest first, after your request is done. Run `/sphica:trace` yourself to keep something right away, and `/sphica:trace pending` for older sessions. To turn the automatic trace off, see [Settings](settings.md); recording and your own `/sphica:trace` keep working.
+When you start a new session from the terminal and sessions from the last 14 days wait to be traced, the agent is asked to trace up to two of them, oldest first, after your request is done. Run `/sphica:trace` yourself to keep something right away, and `/sphica:trace pending` for older sessions. To turn the automatic trace off, see [Settings](settings.md); recording and your own `/sphica:trace` keep working.
 
 ### Pull requests
 
@@ -30,6 +30,7 @@ When you start a new session (an interactive one in Claude Code; one started fro
 ### Evidence found later
 
 `/sphica:glean` adds evidence and corrections to existing records. It asks you for the source (an issue URL, the file and line, meeting notes) before saving; a claim without one is kept only as unsourced and never used as fact.
+Run it with what you found, such as "the ops notes say…" or "Kimura said the team agreed".
 
 ### Import past sessions
 

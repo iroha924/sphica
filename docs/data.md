@@ -8,11 +8,13 @@ The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, 
 
 ## What
 
-Your prompts, the agent's final reply for each turn, and the paths of changed files.
+Your prompts, the agent's final reply for each turn, and the paths of changed files. In Claude Code, also the questions the agent asks you with AskUserQuestion, and your answers.
 
 Not kept:
 
+- Headless and Agent SDK runs (`claude -p`), runs another agent started from its shell, and subagents
 - Replies in the middle of a turn
+- The middle of a message over 128 KB: only its first and last 8 KB are kept
 - Files created and deleted within one turn without the edit tools
 - Background-task notifications and messages from other agents, when Sphica recognizes their format
 - System reminders the agent app puts in front of your prompt. When Sphica cannot tell where they end (for example, when your text behind one contains `</system-reminder>`), the whole prompt is not recorded (`sphica init --history` keeps what follows the closing tag instead)
@@ -31,7 +33,7 @@ Each automatic delivery is logged by which records it showed, not their text.
 
 ## Unregistered repositories
 
-Sessions in a repository you have not registered stay in the queue and are written after you register it. Held sessions are dropped after 30 days, and when more than 1,000 are waiting the oldest go first.
+Sessions in a repository you have not registered stay in the queue and are written after you register it. What waits is dropped after 30 days. When more than 1,000 records (messages and changed files, over all unregistered repositories) are waiting, the oldest go first, so one long session can lose its start: register the repository soon.
 
 ## Secrets
 
@@ -43,7 +45,14 @@ In your prompts, pull request text, and the file lines `/sphica:glean` cites, on
 - authorization headers
 - `mysql -p`
 
-**Anything else is stored as typed, so do not paste secrets into a session.** If one got in, remove the source holding it with `/sphica:forget` (`$sphica:forget` in Codex). It asks you to confirm in a dialog, so it works only in an interactive session: in a headless run (`claude -p`, `codex exec`) nothing is removed. A record that repeated it keeps its own text.
+**Anything else is stored as typed, so do not paste secrets into a session.** If one got in, remove the source holding it with `/sphica:forget` (`$sphica:forget` in Codex). It asks you to confirm in a dialog, so it works only in an interactive session: in a headless run (`claude -p`, `codex exec`) nothing is removed.
+
+Forget does not reach every copy, so change the secret too. These stay:
+
+- A record that repeated it keeps its own text.
+- When `/sphica:glean` withdrew a record on your word, the history of that record keeps the first 200 characters of what you said.
+- Copies outside the database: files still waiting in the queue or set aside by it, and the backups `sphica init` makes before it migrates the database. The confirmation says where the backups are; delete them yourself.
+- The hosts' own logs, Claude Code's transcripts under `~/.claude/projects` and Codex's rollouts under `~/.codex/sessions`, and any file `/sphica:export` wrote.
 
 ## Network
 
