@@ -22,7 +22,6 @@
         "evals/cloud/collect.ts",
         "evals/cloud/grade.ts",
         "evals/cloud/fixture.ts",
-        "evals/cloud/fire.ts",
         "evals/cloud/report.ts",
         "evals/acceptance/shard-*.ts",
         "evals/asked/run.ts",

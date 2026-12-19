@@ -50,7 +50,7 @@ import type { Step, World } from "./load.ts";
 export type Driver = {
   run(step: Step): Promise<void>;
   expect(expectation: Step): Promise<void>;
-  /** Writes the world's database, as it stands, to one self-contained file (for the cloud evaluation's fixtures). */
+  /** Writes the world's database, as it stands, to one self-contained file (for the evaluation loop's fixtures). */
   snapshot(to: string): Promise<void>;
   /** What the delivery hooks returned for the last inject step, one entry per call (for the offline order bench). */
   delivered(): string[];

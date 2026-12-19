@@ -10,9 +10,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { type PlanRow, planRows } from "../evals/cloud/build-plan.ts";
 import { claimRunDir, codexModelOf, evalCache, homeFence } from "../evals/cloud/codex-home.ts";
 import { codexHarness, currentFence, repoPlaces, tempRoots } from "../evals/cloud/codex-run.ts";
-import { type FiringRow, pair, planRows, taskFromReceipts } from "../evals/cloud/firing.ts";
 import {
   blindPrompt,
   type CheckpointInput,
@@ -28,10 +28,8 @@ import {
   answerFormat,
   capPatch,
   deliveredSignal,
-  foundInClaudeLog,
   foundInCodexEvents,
   goldNotGiven,
-  goldSignalsFromClaude,
   goldSignalsFromCodex,
   presentedText,
 } from "../evals/cloud/judge.ts";
@@ -160,17 +158,6 @@ test("found is unknown without a log, yes only when a Sphica result names a gold
     "no",
     "only search and read count",
   );
-  assert.equal(foundInClaudeLog(null, gold), "unknown");
-  assert.equal(foundInClaudeLog("tool_use mcp__sphica__search\ntool_result ok ## other", gold), "no");
-  assert.equal(
-    foundInClaudeLog('tool_result: <past-records id="a"> ## harvest:157/keep-search (u1)', gold),
-    "yes",
-  );
-  assert.equal(
-    foundInClaudeLog("tool_use Bash: cat note\ntool_result: harvest:157/keep-search", gold),
-    "no",
-    "a result that is not a Sphica record set does not count",
-  );
   assert.equal(foundInCodexEvents("{bad json", gold), "unknown", "a log with no readable event cannot tell");
   assert.equal(foundInCodexEvents("", gold), "unknown");
   assert.equal(
@@ -279,8 +266,6 @@ test("collect keeps a started run without a result, and a failed run, as exclude
         build,
         "--codex",
         codex,
-        "--logs",
-        base,
       ],
       { stdio: "ignore", env: childEnv(base) },
     );
@@ -429,76 +414,6 @@ test("the table counts every started run and the tracked failure per model and c
   );
 });
 
-test("collect refuses a build with slots but no firing plan, since fired runs without a branch would vanish", () => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-collect-"));
-  try {
-    const build = path.join(base, "build");
-    fs.mkdirSync(build);
-    fs.writeFileSync(
-      path.join(build, "manifest.json"),
-      JSON.stringify({ commit: "c", repositories: { "eval-shelf-1": { condition: "none" } } }),
-    );
-    seedTasks(build);
-    const r = spawnSync(
-      process.execPath,
-      [
-        path.join(import.meta.dirname, "..", "evals", "cloud", "collect.ts"),
-        "--build",
-        build,
-        "--codex",
-        base,
-        "--logs",
-        base,
-      ],
-      { encoding: "utf8", env: childEnv(base) },
-    );
-    assert.match(r.stderr, /no firing plan at .*plan\.json/);
-  } finally {
-    fs.rmSync(base, { recursive: true, force: true });
-  }
-});
-
-// Fired rows are the denominator: each takes the earliest unpaired result of its task and condition; unfired rows are not asked for
-test("the firing plan pairs results by task and condition in firing order, and keeps a fired row with no result", () => {
-  const row = (task: string, condition: string, n: number, fired: string | null): FiringRow => ({
-    build: "b",
-    variant: "original",
-    task,
-    condition,
-    slot: "eval-shelf-1",
-    try: n,
-    prompt: task,
-    fired_at: fired,
-  });
-  const plan = [
-    row("a", "none", 1, "2026-09-30T00:00:01.000Z"),
-    row("a", "none", 2, "2026-09-30T00:00:02.000Z"),
-    row("b", "none", 1, "2026-09-30T00:00:03.000Z"),
-    row("b", "inject", 1, null),
-  ];
-  const result = (task: string, condition: string, started: string) => ({ task, condition, started });
-  const { matched, missing, unplanned } = pair(plan, [
-    result("a", "none", "2026-09-30T00:01:02.000Z"),
-    result("a", "none", "2026-09-30T00:01:01.000Z"),
-    result("c", "none", "2026-09-30T00:01:03.000Z"),
-  ]);
-  assert.deepEqual(
-    matched.map(([f, r]) => [f.task, f.try, r.started]),
-    [
-      ["a", 1, "2026-09-30T00:01:01.000Z"],
-      ["a", 2, "2026-09-30T00:01:02.000Z"],
-    ],
-  );
-  assert.deepEqual(
-    missing.map((f) => [f.task, f.condition, f.try]),
-    [["b", "none", 1]],
-  );
-  assert.deepEqual(
-    unplanned.map((r) => r.task),
-    ["c"],
-  );
-});
-
 test("the grader runs with its own HOME and CODEX_HOME holding only the login and the model settings", () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-grade-"));
   try {
@@ -612,82 +527,13 @@ test("gold signals separate delivery, search, and read, and stay unknown when a 
     in_search: "unknown",
     read: "unknown",
   });
-  const use = (tool: string) => `[t] tool_use mcp__sphica__${tool}: {}`;
-  const result = (text: string) => `[t] tool_result: ${text.replaceAll("\n", " ")}`;
-  assert.deepEqual(
-    goldSignalsFromClaude(
-      "gold",
-      [key],
-      [],
-      `...${key}...`,
-      [use("search"), result(search), use("read"), result(read)].join("\n"),
-    )[key],
-    { in_delivery: "yes", in_search: "yes", read: "yes" },
-  );
-  // Two different calls waiting: the result cannot be tied to one of them
-  assert.deepEqual(
-    goldSignalsFromClaude(
-      "search",
-      [key],
-      [],
-      null,
-      [use("search"), use("read"), result(search), result("nothing")].join("\n"),
-    )[key],
-    { in_delivery: "not_applicable", in_search: "unknown", read: "unknown" },
-  );
-  // Two searches waiting: whichever it answers, it is a search
-  assert.deepEqual(
-    goldSignalsFromClaude(
-      "search",
-      [key],
-      [],
-      null,
-      [use("search"), use("search"), result("none"), result(search)].join("\n"),
-    )[key],
-    { in_delivery: "not_applicable", in_search: "yes", read: "no" },
-  );
-  assert.deepEqual(goldSignalsFromClaude("none", [key], [], null, null)[key], {
-    in_delivery: "not_applicable",
-    in_search: "unknown",
-    read: "unknown",
-  });
 });
 
 // Review of the gold signals: every case where the log cannot say must come out unknown, and a quoted heading is not a result
 test("gold signals say unknown when the log cannot tie a result to its call or is incomplete, and ignore quoted headings", () => {
   const key = "harvest:157/keep-search";
   const heading = `## ${key} (u1): decision do, active`;
-  const use = (tool: string) => `[t] tool_use ${tool}: {}`;
-  const result = (text: string) => `[t] tool_result: ${text}`;
   const unknown = { in_delivery: "not_applicable", in_search: "unknown", read: "unknown" };
-  // A read and a search waiting: the read's empty result first cannot make the search's hit a "no"
-  assert.deepEqual(
-    goldSignalsFromClaude(
-      "search",
-      [key],
-      [],
-      null,
-      [use("mcp__sphica__search"), use("mcp__sphica__read"), result("nothing"), result(heading)].join("\n"),
-    )[key],
-    unknown,
-  );
-  // Another tool's result is not a Sphica result
-  assert.notEqual(
-    goldSignalsFromClaude(
-      "search",
-      [key],
-      [],
-      null,
-      [use("mcp__sphica__search"), use("Bash"), result("no match"), result(heading)].join("\n"),
-    )[key]?.in_search,
-    "yes",
-  );
-  // An empty log, or a call whose result is missing, cannot prove no
-  assert.deepEqual(goldSignalsFromClaude("search", [key], [], null, "")[key], unknown);
-  assert.deepEqual(
-    goldSignalsFromClaude("search", [key], [], null, use("mcp__sphica__search"))[key],
-    unknown,
-  );
   // Codex: a heading quoted inside another record's body is not a hit; broken events cannot prove no
   const call = (tool: string, text: string | null) =>
     JSON.stringify({
@@ -777,15 +623,8 @@ test("collect excludes a gold run when the gold hook returned no record, and kee
     const build = path.join(base, "build");
     const codex = path.join(base, "codex");
     const slot = path.join(build, "eval-shelf-1");
-    fs.mkdirSync(build);
-    // The gold slot is fetched for cloud branches: a local bare origin with none keeps it off the network
-    execFileSync("git", ["init", "-q", "--bare", path.join(base, "origin.git")], { env: childEnv(base) });
-    execFileSync("git", ["clone", "-q", path.join(base, "origin.git"), slot], {
-      stdio: "ignore",
-      env: childEnv(base),
-    });
     const text = "Active decisions:\n- trace:s-en-dates/utc (decision do): Store dates in UTC.";
-    fs.mkdirSync(path.join(slot, ".tools"));
+    fs.mkdirSync(path.join(slot, ".tools"), { recursive: true });
     fs.writeFileSync(path.join(slot, ".tools", "gold.json"), JSON.stringify([{ id: "pilot-dates", text }]));
     fs.writeFileSync(
       path.join(build, "manifest.json"),
@@ -827,8 +666,6 @@ test("collect excludes a gold run when the gold hook returned no record, and kee
         build,
         "--codex",
         codex,
-        "--logs",
-        base,
         "--skip-hidden-tests",
       ],
       { stdio: "ignore", env: childEnv(base) },
@@ -889,8 +726,6 @@ test("collect reads a swapped build's gold from the swapped record and does not 
         build,
         "--codex",
         codex,
-        "--logs",
-        base,
       ],
       { stdio: "ignore", env: childEnv(base) },
     );
@@ -901,26 +736,6 @@ test("collect reads a swapped build's gold from the swapped record and does not 
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
-});
-
-// Review of the build id and firing plan
-test("a run's task comes from the prompt the build planned, even after tasks.json changed its wording", () => {
-  const row: FiringRow = {
-    build: "b",
-    variant: "original",
-    task: "pilot-dates",
-    condition: "none",
-    slot: "eval-shelf-1",
-    try: 1,
-    prompt: "an older wording of the prompt",
-    fired_at: null,
-  };
-  assert.equal(taskFromReceipts('{"prompt":"an older wording of the prompt"}', [row], []), "pilot-dates");
-  assert.equal(
-    taskFromReceipts('{"prompt":"the current wording"}', [], [{ id: "t", prompt: "the current wording" }]),
-    "t",
-  );
-  assert.equal(taskFromReceipts("{}", [row], [{ id: "t", prompt: "the current wording" }]), undefined);
 });
 
 test("collect leaves out Codex runs of another build, and build refuses an output directory that already exists or is outside the cache", () => {
@@ -953,8 +768,6 @@ test("collect leaves out Codex runs of another build, and build refuses an outpu
         build,
         "--codex",
         codex,
-        "--logs",
-        base,
       ],
       { stdio: "ignore", env: childEnv(base) },
     );
@@ -1170,48 +983,6 @@ test("grader agreement counts a difference in cited_gold or flags", () => {
   assert.match(out, /f1 \(t1 gold\): flags off_task vs \(none\)/);
 });
 
-// fire.ts marks rows in plan order, only the condition asked for when one is given, and says when none is left
-test("fire marks the next unfired row, only of the condition asked for, and reports when none is left", () => {
-  const build = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-fire-"));
-  try {
-    const row = (task: string, condition: string): FiringRow => ({
-      build: "b",
-      variant: "swapped",
-      task,
-      condition,
-      slot: condition === "gold" ? "eval-shelf-4" : "eval-shelf-1",
-      try: 1,
-      prompt: task,
-      fired_at: null,
-    });
-    fs.writeFileSync(
-      path.join(build, "plan.json"),
-      JSON.stringify([row("a", "none"), row("a", "gold"), row("b", "gold")]),
-    );
-    const fire = (...extra: string[]) =>
-      JSON.parse(
-        execFileSync(
-          process.execPath,
-          [path.join(import.meta.dirname, "..", "evals", "cloud", "fire.ts"), build, ...extra],
-          { encoding: "utf8", env: childEnv(build) },
-        ),
-      );
-    assert.deepEqual([fire("--condition", "gold").task, fire("--condition", "gold").task], ["a", "b"]);
-    assert.equal(fire("--condition", "gold").done, true);
-    const plan = JSON.parse(fs.readFileSync(path.join(build, "plan.json"), "utf8")) as FiringRow[];
-    assert.deepEqual(
-      plan.map((r) => r.fired_at !== null),
-      [false, true, true],
-    );
-    assert.equal(fire().task, "a");
-    // A condition the plan does not have is refused, not reported as done
-    assert.throws(() => fire("--condition", "glod"), /no rows for condition glod/);
-    assert.throws(() => fire("--condition", ""), /no rows for condition/);
-  } finally {
-    fs.rmSync(build, { recursive: true, force: true });
-  }
-});
-
 test("two Codex runs of one task and condition started in the same millisecond get their own directories", () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-runs-"));
   try {
@@ -1344,14 +1115,7 @@ test("collect and grade refuse --out and write beside the build's tasks.json", (
         encoding: "utf8",
         env: childEnv(base),
       });
-    const collectArgs = [
-      "--build",
-      build,
-      "--codex",
-      path.join(cache, "none"),
-      "--logs",
-      path.join(cache, "logs"),
-    ];
+    const collectArgs = ["--build", build, "--codex", path.join(cache, "none")];
     const collected = cloud("collect.ts", ...collectArgs, "--out", path.join(elsewhere, "loop.json"));
     assert.notEqual(collected.status, 0, "collect refuses --out");
     assert.match(collected.stderr, /Unknown option '--out'/);
@@ -1441,8 +1205,6 @@ test("collect judges runs by the task definitions of their build, not the checko
         build,
         "--codex",
         codex,
-        "--logs",
-        base,
       ],
       { stdio: "ignore", env: childEnv(base) },
     );
@@ -1500,8 +1262,6 @@ test("collect records the bundled files' hashes with the commit, so builds of on
         build,
         "--codex",
         path.join(base, "none"),
-        "--logs",
-        base,
       ],
       { stdio: "ignore", env: childEnv(base) },
     );
@@ -1521,7 +1281,7 @@ test("the Codex replay refuses a task or condition the build did not plan, befor
       JSON.stringify({ build: "b", commit: "c", repositories: { "eval-shelf-1": { condition: "none" } } }),
     );
     seedTasks(build);
-    const row: FiringRow = {
+    const row: PlanRow = {
       build: "b",
       variant: "original",
       task: "pilot-dates",
@@ -1529,7 +1289,6 @@ test("the Codex replay refuses a task or condition the build did not plan, befor
       slot: "eval-shelf-1",
       try: 1,
       prompt: "p",
-      fired_at: null,
     };
     fs.writeFileSync(path.join(build, "plan.json"), JSON.stringify([row]));
     // A git that fails keeps a run that slips past the check from reaching the network
@@ -1552,7 +1311,7 @@ test("the Codex replay refuses a task or condition the build did not plan, befor
       ],
       { encoding: "utf8", env: { ...childEnv(base), PATH: `${bin}${path.delimiter}${process.env.PATH}` } },
     );
-    assert.match(r.stderr, /not in the build's firing plan/);
+    assert.match(r.stderr, /not in the build's plan/);
     assert.equal(fs.existsSync(runs), false, "no run was started");
   } finally {
     fs.rmSync(base, { recursive: true, force: true });

@@ -1,5 +1,5 @@
 {
-  "note": "Pilot tasks for the cloud evaluation on the acceptance world (plan step 9). Prompts are written before looking at the answer records. The hidden tests run locally on the collected patch, never inside the run.",
+  "note": "Pilot tasks for the evaluation loop on the acceptance world. Prompts are written before looking at the answer records. The hidden tests run locally on the collected patch, never inside the run.",
   "fixture": {
     "cases": [
       "capture-01",

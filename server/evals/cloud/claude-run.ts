@@ -115,7 +115,7 @@ export function runMcp(condition: string, p: RunPaths): { mcpServers: Record<str
 export function runArgs(p: { settings: string; mcp: string }, model: string): string[] {
   return [
     "-p",
-    // Project sources load the checkout's CLAUDE.md as in the cloud; the runner removed the checkout's settings file
+    // Project sources load the checkout's CLAUDE.md; the runner removed the checkout's settings file
     "--setting-sources",
     "project",
     "--settings",
@@ -190,7 +190,7 @@ export function runnerDigest(): string {
 }
 
 /** Tracked and untracked changes since the starting commit, without the slot's scaffolding, built package output, or installed dependencies,
- * the same set the cloud finish hook leaves out. */
+ * so the patch is the agent's own work. */
 export function patchSince(c: Checkout, start: string): string {
   const leave = [":!.tools", ":!.eval", ":!plugin/dist", ":!plugin/db", ":(exclude,glob)**/node_modules/**"];
   // add -A never adds ignored files, and naming an ignored path in its pathspec (built output) fails it: what is left out is left out below
@@ -294,7 +294,7 @@ export async function runClaude(o: {
   };
   try {
     execFileSync("git", ["clone", "-q", path.join(o.build, o.repo), work]);
-    // Sphica identifies the project by origin, so the clone points where the cloud checkout does; nothing is pushed
+    // Sphica identifies the project by origin, so the clone points at the slot's own; nothing is pushed
     execFileSync("git", [
       "-C",
       work,
@@ -303,8 +303,7 @@ export async function runClaude(o: {
       "origin",
       `https://github.com/${o.owner}/${o.repo}.git`,
     ]);
-    // The slot's own settings carry the cloud's hooks (one commits and pushes); the run's settings come from --settings instead, while
-    // project sources stay on so the checkout's CLAUDE.md loads as it does in the cloud
+    // The run's settings come from --settings instead of the slot's, while project sources stay on so the checkout's CLAUDE.md loads
     // The delivery matcher is the one the build wrote into its slot, so old and new builds fire on the tools each was built with
     const matcher = slotMatcher(work);
     for (const [rel, body] of Object.entries(o.plant ?? {})) fs.writeFileSync(path.join(work, rel), body);

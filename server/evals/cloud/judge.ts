@@ -50,19 +50,6 @@ export function foundInCodexEvents(events: string | null, gold: string[]): Tri {
   return read && !broken ? "no" : "unknown";
 }
 
-/**
- * The same for a routine run log, unknown without it. Results there are not tied to their calls, so only a result in Sphica's
- * record fence (<past-records) counts; a file another tool printed does not.
- */
-export function foundInClaudeLog(log: string | null, gold: string[]): Tri {
-  if (log === null) return "unknown";
-  return log
-    .split("\n")
-    .some((l) => /\btool_result\b/.test(l) && l.includes("<past-records") && names(l, gold))
-    ? "yes"
-    : "no";
-}
-
 /** Per gold key: whether a delivery carried it, whether a search result named it, whether a read result showed it. */
 export type GoldSignal = { in_delivery: Tri | "not_applicable"; in_search: Tri; read: Tri };
 
@@ -200,58 +187,6 @@ export function goldSignalsFromCodex(
         read: seen("read", key, inRead),
       },
     ]),
-  );
-}
-
-/**
- * The same from a routine run log, where results carry no call id and every tool's calls appear. A result is tied to a tool only while
- * the calls waiting are all that tool; from the moment two tools wait at once until none waits, a result naming a gold key makes its signals unknown.
- * A log that ends with a call still waiting, or holds no call at all, cannot prove "no".
- */
-export function goldSignalsFromClaude(
-  condition: string,
-  gold: string[],
-  emittedUnits: string[],
-  goldHookOutput: string | null,
-  log: string | null,
-): Record<string, GoldSignal> {
-  const hits = new Map(gold.map((k) => [k, { search: false, read: false, unsure: false }]));
-  const waiting: string[] = [];
-  let calls = 0;
-  let tangled = false;
-  for (const line of (log ?? "").split("\n")) {
-    const call = /\btool_use (\S+?):/.exec(line);
-    if (call) {
-      calls++;
-      waiting.push(call[1] ?? "");
-      if (new Set(waiting).size > 1) tangled = true;
-      continue;
-    }
-    if (!/\btool_result\b/.test(line) || !waiting.length) continue;
-    const tool = waiting.shift() ?? "";
-    for (const [key, h] of hits) {
-      const named = inSearch(line, key, false) || inRead(line, key, false);
-      if (!named) continue;
-      if (tangled) h.unsure = true;
-      else if (tool === "mcp__sphica__search" && inSearch(line, key, false)) h.search = true;
-      else if (tool === "mcp__sphica__read" && inRead(line, key, false)) h.read = true;
-    }
-    if (!waiting.length) tangled = false;
-  }
-  const blind = log === null || calls === 0 || waiting.length > 0;
-  return Object.fromEntries(
-    gold.map((key) => {
-      const h = hits.get(key) ?? { search: false, read: false, unsure: false };
-      const tri = (yes: boolean): Tri => (yes ? "yes" : blind || h.unsure ? "unknown" : "no");
-      return [
-        key,
-        {
-          in_delivery: delivery(condition, key, emittedUnits, goldHookOutput),
-          in_search: tri(h.search),
-          read: tri(h.read),
-        },
-      ];
-    }),
   );
 }
 

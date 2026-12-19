@@ -1,33 +1,27 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Collects one loop of the evaluation (plan step 9): every claude/eval-* branch of the bootstrap repositories, matched to its task by the
-// prompt the hooks received, plus the local Codex runs. For each run it records the hidden tests, what was delivered, and the failure signals
-// in the run log (searches that found nothing, reads that found nothing, tool errors, Sphica calls, turns, time), and writes one table.
-// Run logs of cloud runs are saved by hand from the routine API into <logs>/<branch session id>.log (the harness never holds the token).
-// Local Claude runs (claude.ts) are collected the same way as the Codex runs, from their run directories.
-// Run: node evals/cloud/collect.ts [--build <dir>] [--logs <dir>] [--codex <dir>] [--claude <dir>] [--no-cloud [--local-plan <json>]]
-import { execFileSync, spawnSync } from "node:child_process";
+// Collects one loop of the evaluation: the Claude runs (claude.ts) and Codex runs (codex.ts) of one build, from their run directories. For
+// each run it records the hidden tests, what was delivered, and the failure signals in its events (searches that found nothing, reads that
+// found nothing, tool errors, Sphica calls, turns, time), and writes one table.
+// Run: node evals/cloud/collect.ts --build <dir> [--codex <dir>] [--claude <dir>] [--local-plan <json>] [--skip-hidden-tests]
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { readTasks } from "./build-plan.ts";
 import { codexLock, evalCache } from "./codex-home.ts";
 import { codexHarness, currentFence, shieldNow } from "./codex-run.ts";
-import { type FiringRow, pair, readPlan, readTasks, taskFromReceipts } from "./firing.ts";
 import { liveScratch, NO_PARTS, PARTS, type Parts, runHiddenTest } from "./hidden-test.ts";
 import {
   answerFormat,
-  CALLS_UNTOLD,
   capPatch,
   claudeStreamCalls,
   deliveredSignal,
-  foundInClaudeLog,
   foundInClaudeStream,
   foundInCodexEvents,
   type GoldSignal,
   goldNotGiven,
-  goldSignalsFromClaude,
   goldSignalsFromClaudeStream,
   goldSignalsFromCodex,
   lookedOutside,
@@ -46,14 +40,11 @@ const CACHE = path.join(os.homedir(), ".cache", "sphica-eval");
 const { values: args } = parseArgs({
   options: {
     build: { type: "string" },
-    logs: { type: "string", default: path.join(CACHE, "logs") },
     codex: { type: "string", default: path.join(CACHE, "codex-runs") },
     claude: { type: "string", default: path.join(CACHE, "claude-runs") },
-    // A build run only locally: skip fetching result branches from the slot repositories
-    "no-cloud": { type: "boolean", default: false },
     // Record hidden tests as not run instead of stopping where they cannot be sandboxed (not macOS)
     "skip-hidden-tests": { type: "boolean", default: false },
-    // The local runs asked for, as [{ model, task, condition, n }]: what was not run, ran past n, or was not asked for stays as excluded
+    // The runs asked for, as [{ model, task, condition, n }]: what was not run, ran past n, or was not asked for stays as excluded
     "local-plan": { type: "string" },
   },
 });
@@ -66,7 +57,7 @@ const plan = readTasks<{ tasks: Task[]; swapped: { tasks: Record<string, string[
 // grade reads tasks.json beside loop.json, so it is always written into the build
 const out = path.join(build, "loop.json");
 // Where the runs came from: grade refuses a loop whose runs sat where the fenced Codex could read them
-const runRoots = [args.codex, args.claude, args.logs].map((p) => path.resolve(p ?? ""));
+const runRoots = [args.codex, args.claude].map((p) => path.resolve(p ?? ""));
 // Built only when a Codex run is judged: a Claude-only collection needs no Codex tool layout on this machine
 let runNow: { fence: string; harness: string } | undefined;
 const runNowOf = () => {
@@ -130,11 +121,11 @@ type Row = {
   /** Codex runs only: the read fence the run was made under, and the runner code and Codex CLI that made it */
   fence?: string;
   harness?: string;
-  /** The concrete model a local run used (Claude's --model, Codex's configured model and effort); null when it was not recorded */
+  /** The concrete model a run used (Claude's --model, Codex's configured model and effort); null when it was not recorded */
   agent_model: string | null;
-  /** Local Claude runs only: whether a Sphica search came before the first change to the work tree */
+  /** Claude runs only: whether a Sphica search came before the first change to the work tree */
   search_before_edit: "yes" | "no" | "no_edit" | "unknown" | "not_applicable";
-  /** Local Claude runs only: whether Sphica's search was held back for ToolSearch or there from the start */
+  /** Claude runs only: whether Sphica's search was held back for ToolSearch or there from the start */
   search_loading: "deferred" | "loaded" | "unknown" | "not_applicable";
   signals:
     | ({
@@ -183,28 +174,20 @@ const excludedRow = (
 
 const NO_GOLD = "gold hook returned no record";
 
-const withoutStart = ({ started: _started, ...r }: Row & { started: string }): Row => r;
-
-/** Failure signals in a run's text: a routine run log, or Codex's JSONL events. */
-function signals(log: string): NonNullable<Row["signals"]> {
-  const count = (re: RegExp) => (log.match(re) ?? []).length;
-  const result = /result: \w+ is_error=\w+ turns=(\d+) duration=(\d+)s/.exec(log);
+/** Failure signals in Codex's JSONL events. */
+function codexSignals(events: string): Omit<NonNullable<Row["signals"]>, keyof SphicaCalls> {
+  const count = (re: RegExp) => (events.match(re) ?? []).length;
   return {
-    // A routine log names the tool mcp__sphica__search; Codex's events start each call as an item with server and tool
-    searches: count(
-      /mcp__sphica__search\b|"type":"item\.started","item":\{[^}]*"server":"sphica","tool":"search"/g,
-    ),
+    searches: count(/"type":"item\.started","item":\{[^}]*"server":"sphica","tool":"search"/g),
     empty_searches: count(/No record (as of \S+ )?holds most of|No source holds most of/g),
     reads_not_found: count(/not found in this project/g),
-    tool_errors: count(/tool_result ERROR|"status":"failed"/g),
-    turns: result ? Number(result[1]) : null,
-    seconds: result ? Number(result[2]) : null,
-    // A routine log and a regex over events name tools, not calls: the caller fills these in where each call can be told apart
-    ...CALLS_UNTOLD,
+    tool_errors: count(/"status":"failed"/g),
+    turns: null,
+    seconds: null,
   };
 }
 
-/** The same signals from a local Claude run's stream-json, where each call carries its own result. */
+/** The same signals from a Claude run's stream-json, where each call carries its own result. */
 function streamSignals(events: string): NonNullable<Row["signals"]> {
   const { calls } = claudeStreamCalls(events);
   const searches = calls.filter((c) => c.name === "mcp__sphica__search");
@@ -310,133 +293,8 @@ function hiddenTest(work: string, task: Task): { tests: string; parts: Parts } {
   return { tests, parts };
 }
 
-/** The task a run carried out: by the prompt its hooks received, else the build's only task (slots built before every slot logged prompts) */
-const built = plan.tasks.filter((t) => t.project === manifest.project);
-const taskOf = (text: string, firing: FiringRow[]) => {
-  const id = taskFromReceipts(text, firing, plan.tasks);
-  return plan.tasks.find((t) => t.id === id) ?? (built.length === 1 ? built[0] : undefined);
-};
-
 function main() {
   const rows: Row[] = [];
-  // The firing plan is the denominator of cloud runs: every fired row is one run asked for, with its task, even when it pushed no branch.
-  // Without cloud runs the local plan is the denominator, and the build's cloud rows would only stand in for runs never looked for
-  const firing = !args["no-cloud"] && Object.keys(manifest.repositories).length ? readPlan(build) : [];
-  const claude: (Row & { started: string })[] = [];
-  const cloud = args["no-cloud"] ? [] : Object.entries(manifest.repositories);
-  for (const [repo, { condition }] of cloud) {
-    const dir = path.join(build, repo);
-    execFileSync("git", [
-      "-C",
-      dir,
-      "fetch",
-      "-q",
-      "--prune",
-      "origin",
-      "+refs/heads/claude/eval-*:refs/remotes/origin/claude/eval-*",
-    ]);
-    const branches = execFileSync("git", ["-C", dir, "branch", "-r", "--list", "origin/claude/eval-*"], {
-      encoding: "utf8",
-    })
-      .split("\n")
-      .map((b) => b.trim())
-      .filter(Boolean);
-    for (const branch of branches) {
-      // A branch left from an earlier build ran another bundle and fixture: it is not this loop's result
-      if (spawnSync("git", ["-C", dir, "merge-base", "--is-ancestor", "main", branch]).status !== 0) {
-        console.log(`${repo} ${branch}: not built on this loop's slot, left out`);
-        continue;
-      }
-      const show = (file: string) =>
-        spawnSync("git", ["-C", dir, "show", `${branch}:${file}`], { encoding: "utf8" }).stdout ?? "";
-      const receipts = show(".eval/receipts.jsonl");
-      const task = taskOf(receipts, firing);
-      if (!task) continue;
-      const work = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-collect-"));
-      liveWorks.add(work);
-      try {
-        execFileSync("git", ["-C", dir, "worktree", "add", "-q", "--detach", work, branch]);
-        // A reused container keeps an earlier run's database copy: count only deliveries after this session's first receipt
-        const started =
-          receipts
-            .split("\n")
-            .flatMap((l) => (l.trim() ? [(JSON.parse(l) as { at: string }).at] : []))
-            .sort()[0] ?? "";
-        const deliveries = (
-          JSON.parse(show(".eval/deliveries.json") || "[]") as {
-            outcome: string;
-            units: string;
-            at: string;
-          }[]
-        ).filter((d) => d.at >= started);
-        const session = branch.replace("origin/claude/eval-", "");
-        const logFile = path.join(args.logs ?? "", `${session}.log`);
-        const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8") : null;
-        const gold = goldOf(task);
-        const emitted = deliveries
-          .filter((d) => d.outcome === "emitted")
-          .flatMap((d) => JSON.parse(d.units) as string[]);
-        // The gold hook's receipt holds what it returned to the session
-        const goldOut = receipts
-          .split("\n")
-          .flatMap((l) => (l.trim() ? [JSON.parse(l) as { name: string; output?: string }] : []))
-          .filter((r) => r.name === "gold")
-          .map((r) => r.output ?? "")
-          .join("\n");
-        if (goldNotGiven(condition, gold, goldOut || null)) {
-          claude.push({ ...excludedRow("claude", task.id, condition, session, NO_GOLD), started });
-          continue;
-        }
-        const diff = execFileSync(
-          "git",
-          ["-C", dir, "diff", "main", branch, "--", ".", ":!.tools", ":!.eval"],
-          {
-            encoding: "utf8",
-            maxBuffer: 64 * 1024 * 1024,
-          },
-        );
-        const cut = capPatch(diff);
-        claude.push({
-          started,
-          model: "claude",
-          task: task.id,
-          condition,
-          run: session,
-          excluded: null,
-          ...hiddenTest(work, task),
-          answer: show(".eval/answer.md"),
-          answer_format: "not_applicable",
-          answer_format_reason: null,
-          patch: cut.patch,
-          patch_truncated: cut.truncated,
-          gold,
-          delivered: deliveredSignal(condition, gold, emitted, goldOut || null),
-          delivered_units: emitted,
-          found: foundInClaudeLog(log, gold),
-          gold_signals: goldSignalsFromClaude(condition, gold, emitted, goldOut || null, log),
-          // A routine log does not tie a result to the arguments of its call
-          gold_timeline: Object.fromEntries(gold.map((k) => [k, "unknown" as const])),
-          presented: presentedOf(task, condition),
-          // A routine log has no record of the work tree between calls
-          search_before_edit: "unknown",
-          search_loading: "unknown",
-          agent_model: null,
-          signals: log === null ? null : signals(log),
-        });
-      } finally {
-        execFileSync("git", ["-C", dir, "worktree", "remove", "--force", work]);
-        if (!fs.existsSync(work)) liveWorks.delete(work);
-      }
-    }
-  }
-  const { matched, missing, unplanned } = pair(firing, claude);
-  for (const [, r] of matched) rows.push(withoutStart(r));
-  for (const r of unplanned) {
-    console.log(`${r.run}: ${r.task} ${r.condition} ran but the firing plan did not ask for it; kept`);
-    rows.push(withoutStart(r));
-  }
-  for (const f of missing)
-    rows.push(excludedRow("claude", f.task, f.condition, `${f.slot}#${f.try}`, "no result branch"));
   for (const [model, runs] of [
     ["codex", args.codex ?? ""],
     ["claude", args.claude ?? ""],
@@ -559,7 +417,7 @@ function main() {
       const emitted = (result.deliveries ?? [])
         .filter((d) => d.outcome === "emitted")
         .flatMap((d) => d.units);
-      // Codex answers in a fixed shape; Claude's answer is its final message, as on the cloud
+      // Codex answers in a fixed shape; Claude's answer is its final message
       const answer =
         model === "codex"
           ? answerFormat(read("answer.json"))
@@ -601,14 +459,12 @@ function main() {
           found === "unknown"
             ? null
             : model === "codex"
-              ? { ...signals(events ?? ""), ...sphicaCallsFromCodex(events), seconds: result.seconds }
+              ? { ...codexSignals(events ?? ""), ...sphicaCallsFromCodex(events), seconds: result.seconds }
               : { ...streamSignals(events ?? ""), seconds: result.seconds },
       });
     }
   }
   if (args["local-plan"]) {
-    if (!args["no-cloud"])
-      throw new Error("--local-plan reconciles local runs only; pass --no-cloud with it");
     const asked = JSON.parse(fs.readFileSync(args["local-plan"], "utf8")) as LocalPlan;
     const whole = (x: unknown, least: number) => Number.isInteger(x) && (x as number) >= least;
     for (const p of asked)
@@ -664,14 +520,13 @@ function main() {
     );
 }
 
-// Branches are checked out, and hidden tests written, in the temp directory, which a fenced Codex running meanwhile could read: collect
-// holds the same lock, and keeps it while anything it made there stays
-const liveWorks = new Set<string>();
+// Hidden tests are written in the temp directory, which a fenced Codex running meanwhile could read: collect holds the same lock, and keeps
+// it while anything it made there stays
 const release = codexLock(evalCache());
 try {
   main();
 } finally {
-  const left = [...liveWorks, ...liveScratch].filter((d) => fs.existsSync(d));
+  const left = [...liveScratch].filter((d) => fs.existsSync(d));
   if (left.length)
     console.error(`could not remove ${left.join(", ")}; remove it, then codex.lock in ${evalCache()}`);
   else release();

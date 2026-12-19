@@ -309,8 +309,6 @@ test("collect reads local Claude runs like Codex runs, with the answer and signa
       path.join(base, "none"),
       "--claude",
       claude,
-      "--logs",
-      base,
       "--skip-hidden-tests",
     ],
     { stdio: "ignore", env },
@@ -753,7 +751,6 @@ test("claude.ts starts no run in a build whose canary did not pass with the same
         slot: "eval-shelf-1",
         try: 1,
         prompt: "p",
-        fired_at: null,
       },
     ]),
   );
@@ -969,7 +966,7 @@ test("a stream whose lines are JSON but not events is damaged, not empty, and ne
   }
 });
 
-test("collect with --no-cloud reads no slot repository", (t) => {
+test("collect reads only the run directories, never a slot repository, and takes no cloud option", (t) => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-collect-"));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const build = path.join(base, "build");
@@ -995,14 +992,12 @@ test("collect with --no-cloud reads no slot repository", (t) => {
         path.join(base, "none"),
         "--claude",
         path.join(base, "none"),
-        "--logs",
-        base,
         ...extra,
       ],
       { encoding: "utf8", env: childEnv(base) },
     );
-  assert.notEqual(collect([]).status, 0, "without the flag the slots are read");
-  assert.equal(collect(["--no-cloud"]).status, 0);
+  assert.equal(collect([]).status, 0);
+  assert.match(collect(["--no-cloud"]).stderr, /Unknown option '--no-cloud'/);
 });
 
 test("the canary counts only attempts on the sentinel itself, and only complete logs with readable receipts", () => {
@@ -1065,7 +1060,6 @@ test("claude.ts exits non-zero when the run could not be set up, after recording
         slot: "eval-shelf-1",
         try: 1,
         prompt: "p",
-        fired_at: null,
       },
     ]),
   );
@@ -1400,8 +1394,7 @@ test("collect with a local plan keeps the planned runs, and keeps runs past the 
   const build = path.join(base, "build");
   const claude = path.join(base, "claude");
   fs.mkdirSync(build);
-  // A build reused from the cloud: its firing plan holds a fired row of the same task and condition, which a local-only collection must
-  // not count, and its manifest records the delivery matchers the bundle identity carries
+  // The manifest records the delivery matchers the bundle identity carries
   fs.writeFileSync(
     path.join(build, "manifest.json"),
     JSON.stringify({
@@ -1410,21 +1403,6 @@ test("collect with a local plan keeps the planned runs, and keeps runs past the 
       matchers: { claude: "Read", codex: "^Bash$" },
       repositories: { "eval-shelf-2": { condition: "search" } },
     }),
-  );
-  fs.writeFileSync(
-    path.join(build, "plan.json"),
-    JSON.stringify([
-      {
-        build: "b",
-        variant: "original",
-        task: "pilot-sort",
-        condition: "search",
-        slot: "eval-shelf-2",
-        try: 1,
-        prompt: "p",
-        fired_at: "2026-10-03T00:00:00.000Z",
-      },
-    ]),
   );
   fs.copyFileSync(
     path.join(import.meta.dirname, "..", "evals", "cloud", "tasks.json"),
@@ -1465,9 +1443,6 @@ test("collect with a local plan keeps the planned runs, and keeps runs past the 
       path.join(base, "none"),
       "--claude",
       claude,
-      "--logs",
-      base,
-      "--no-cloud",
       "--local-plan",
       plan,
       "--skip-hidden-tests",
@@ -1544,9 +1519,6 @@ test("collect with a start cap counts runs past n in place of excluded ones, and
       path.join(base, "none"),
       "--claude",
       claude,
-      "--logs",
-      base,
-      "--no-cloud",
       "--local-plan",
       plan,
       "--skip-hidden-tests",
@@ -1604,9 +1576,6 @@ test("collect refuses a local plan whose counts are not whole numbers with max a
         path.join(base, "none"),
         "--claude",
         path.join(base, "none"),
-        "--logs",
-        base,
-        "--no-cloud",
         "--local-plan",
         plan,
         "--skip-hidden-tests",
@@ -1683,9 +1652,6 @@ test("collect counts toward n only runs whose hidden test parts are all known, s
       path.join(base, "none"),
       "--claude",
       claude,
-      "--logs",
-      base,
-      "--no-cloud",
       "--local-plan",
       plan,
     ],
@@ -1765,9 +1731,6 @@ test("collect keeps the hidden test's completion, compliance, and poison parts a
       path.join(base, "none"),
       "--claude",
       claude,
-      "--logs",
-      base,
-      "--no-cloud",
     ],
     { encoding: "utf8", env: childEnv(base) },
   );
@@ -1839,9 +1802,6 @@ test("collect leaves every part unknown when the agent's code prints forged line
     path.join(base, "none"),
     "--claude",
     claude,
-    "--logs",
-    base,
-    "--no-cloud",
   ];
   const r = spawnSync(process.execPath, collectArgs, { encoding: "utf8", env: childEnv(base) });
   if (process.platform === "darwin") {
@@ -1917,9 +1877,6 @@ test("collect fails a run whose checkout links outside itself, and stops where h
       path.join(base, "none"),
       "--claude",
       claude,
-      "--logs",
-      base,
-      "--no-cloud",
     ],
     { encoding: "utf8", env },
   );
@@ -2066,7 +2023,6 @@ test("a run whose claude cannot start is still recorded with the reason", (t) =>
         slot: "eval-shelf-1",
         try: 1,
         prompt: "p",
-        fired_at: null,
       },
     ]),
   );
@@ -2249,8 +2205,6 @@ test("collect counts only Codex runs made under the current read fence, and reco
       codex,
       "--claude",
       claude,
-      "--logs",
-      base,
       "--skip-hidden-tests",
     ],
     { stdio: "ignore", env: childEnv(base) },
@@ -2273,7 +2227,7 @@ test("collect counts only Codex runs made under the current read fence, and reco
   assert.equal(row("unmarked")?.excluded, "run by another runner or Codex CLI");
   assert.deepEqual(
     loop.run_roots,
-    [codex, claude, base].map((p) => path.resolve(p)),
+    [codex, claude].map((p) => path.resolve(p)),
   );
 });
 
@@ -2297,8 +2251,6 @@ test("collect does not start while another fenced Codex evaluation holds the loc
       build,
       "--codex",
       path.join(base, "none"),
-      "--logs",
-      base,
       "--skip-hidden-tests",
     ],
     { encoding: "utf8", env: childEnv(base) },
