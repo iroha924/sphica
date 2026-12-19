@@ -1,0 +1,34 @@
+# What Sphica can't do yet
+
+English | [日本語](ja/limitations.md)
+
+## Records
+
+- Only what you traced, harvested, or gleaned becomes a structured record. The rest of a conversation is searchable as captured text (`search` with `sources: true`).
+- Showing a record does not make the agent follow it.
+- A code location in a record is checked against your working tree when it is read. Finding the code name (a function name, say) the record points to does not mean the decision still holds.
+
+## Automatic trace
+
+- The automatic trace is a request the agent may skip, and it uses your subscription's usage. It goes only to new sessions started from the terminal, in both Claude Code and Codex. Elsewhere (an editor extension, another Codex client, `codex exec`), Sphica only says that sessions wait.
+
+## Decisions the agent made itself
+
+- Whether the agent decided something itself is judged from what its reply says, so it can be wrong.
+- An AI's decision is adopted only when the trace runs in an interactive session: Claude Code's terminal, or a Codex turn a person started in the session's own thread (measured with Codex's terminal). In headless and SDK runs, `codex exec`, and a Codex child thread it stays a candidate (recorded, but not adopted), and once a Codex child thread has called one of Sphica's record tools, no reply of that session is adopted.
+- The agent never withdraws an AI's decision. When a later record contradicts it, the AI's decision is held back from being shown until you settle it, and so is the later record unless it is your decision.
+- When Sphica cannot tell which turn ran one of its record tools, every reply Claude Code's agent writes in that project from then on stays a candidate, and records already saved as candidates are not adopted afterwards. If the hook only timed out, replies of other turns can be adopted again once the next recording sends what the hook saw (when the hook knew the turn). If the hook was turned off, the host sent no tool call id, or the call came before Sphica was installed, the stop stays for good. `sphica doctor` lists the calls behind a stop and since when. Your decisions are not affected.
+
+## Shell commands
+
+- For shell commands, Sphica only sees whether a command names a file. It may show decisions for a file the command never reads, and a shell command that edits a file is not treated as an edit (in Codex, a patch passed to `apply_patch` through the shell is treated as an edit).
+- A dead end's command is matched by its words, whole and in a row, within one command of one line. Sphica reads no other shell syntax: a mention outside quotes (`echo pnpm test --watch`) matches, and a command joined to the one before it without a space (`npm ci;pnpm test --watch`) or written another way (`npm.cmd`) does not.
+
+## Reviews
+
+- Before a review, Sphica compares your working tree with the default branch, whatever the review itself was given (a commit or a base branch in Codex's built-in review). In Codex, a review skill the agent reads in any other way than one plain command (after `cd`, through a pipe, inside a longer script) gets nothing, and neither does the built-in review of a `codex exec --ephemeral` run.
+
+## Skills in Codex
+
+- In Codex, `$sphica:trace`, `$sphica:harvest`, and `$sphica:glean` can write only when Codex tells Sphica which directory the session is in. Current Codex does. When it does not, they write nothing and tell you why.
+- `/sphica:memory-check` stays read-only in Claude Code because the Skill removes the write tools, Bash, subagents, and Sphica's record tools for its turn (they come back when you reply). Codex has no way for a Skill to remove tools, so `$sphica:memory-check` keeps to reading only by its instructions.

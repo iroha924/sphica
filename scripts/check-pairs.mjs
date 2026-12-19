@@ -7,7 +7,7 @@
 // Fixing only one interface goes unnoticed, because the other still works.
 //
 // **Only pairs that can be listed as sets are handled.** Whether prose matches cannot be judged through wording
-// differences, so those copies are removed instead of compared (the README has no CLI list and points to `sphica --help`). Pairs that are not sets
+// differences, so those copies are removed instead of compared. Pairs that are not sets
 // (the same check at each stage of a path, the same data built in different shapes by two interfaces) are not caught here. A section in AGENTS.md covers them.
 
 import fs from "node:fs";
@@ -120,6 +120,62 @@ for (const [column, re, constant] of PAIRS) {
         why: "anchors meet edit observations by exact path, so a path one table accepts must be accepted by all three",
         fix: `copy the path CHECK of source into ${table} word for word`,
       });
+}
+
+// ---- The READMEs' command tables list the Skills the plugin ships and the commands the CLI has ----
+//
+// A Skill or a command added or renamed leaves both READMEs working but stale. What each row says is not compared.
+{
+  const skills = fs
+    .readdirSync("plugin/skills", { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name);
+  const CLI = "server/src/cli.ts";
+  const routes = [
+    ...(grab(CLI, /\n {2}routes: \{\n([\s\S]*?)\n {2}\},/, "the CLI routes") ?? "").matchAll(
+      /^ {4}([a-z-]+): buildCommand\(/gm,
+    ),
+  ].map((m) => m[1]);
+  if (routes.length === 0) drifted(CLI, "the command names of the CLI routes");
+  const TABLES = [
+    ["/sphica:*", /^\| `\/sphica:([a-z-]+)/gm, skills, "plugin/skills"],
+    ["sphica", /^\| `sphica ([a-z-]+)/gm, routes, CLI],
+  ];
+  for (const file of ["README.md", "README.ja.md"])
+    for (const [table, row, names, source] of TABLES) {
+      const listed = [...read(file).matchAll(row)].map((m) => m[1]);
+      if (listed.length === 0) drifted(file, `the ${table} command table`);
+      else if (names.length && !same(names, listed))
+        problem({
+          where: file,
+          what: `the ${table} command table lists ${[...listed].sort().join(" / ")}, but ${source} has ${[...names].sort().join(" / ")}`,
+          why: "a command the README lacks is never found, and one that is gone fails when typed (invariant rg-pairs)",
+          fix: `list each command in ${source} once in the table, in README.md and README.ja.md`,
+        });
+    }
+}
+
+// ---- Every docs/ page exists in English and Japanese ----
+//
+// lychee catches a link to a missing page, not a page written in only one language.
+{
+  // The English side of this page is a section of SECURITY.md
+  const JA_ONLY = new Set(["verify-release.md"]);
+  const pages = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith(".md"));
+  const en = pages("docs");
+  const ja = pages("docs/ja");
+  if (en.length === 0) drifted("docs", "the list of pages");
+  const missing = [
+    ...en.filter((f) => !ja.includes(f)).map((f) => `docs/ja/${f}`),
+    ...ja.filter((f) => !en.includes(f) && !JA_ONLY.has(f)).map((f) => `docs/${f}`),
+  ];
+  for (const file of missing)
+    problem({
+      where: file,
+      what: "the page exists in only one language",
+      why: "readers of the other language lose what the page says (invariant rg-pairs)",
+      fix: `write ${file}, or remove its counterpart`,
+    });
 }
 
 // ---- Status glyphs match between the CLI and the review ledger ----
