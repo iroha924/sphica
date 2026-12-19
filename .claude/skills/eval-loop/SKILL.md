@@ -80,7 +80,8 @@ Loop progress:
   disagreement; and each gold key's signals. Report both models side by side with n, excluded, and ungraded
 - To credit a wording change, measure old and new on the same slots and records: check out the commit before the change in a worktree,
   run its `build.ts` (old) and HEAD's (new), and run the loop for each. If the old `build.ts` stops on a missing Node archive, build that side
-  with HEAD's `build.ts --dist <worktree>/plugin/dist` after `bun run bundle` there; its delivery matchers are then HEAD's. Tasks: the conflict tasks (`against` set) and pilot-display (a related
+  with HEAD's `build.ts --dist <worktree>/plugin/dist` after `bun run bundle` there; its delivery matchers and gold
+  text are then HEAD's, so leave gold out of that comparison. Tasks: the conflict tasks (`against` set) and pilot-display (a related
   record the request does not conflict with). inject and gold 3 runs each, none and search 2 each, both models. Ship the wording only if, on the
   new run, both models have tracked failure 0 in the conflict tasks' inject and gold, pilot-display is implemented (score >= 1) in every graded
   run, and none and search show no `stopped_at_plan`; report 3 runs as preliminary
@@ -93,12 +94,13 @@ and by language pair and overlap. The experiment's issue names the main measure 
 
 - The Claude runner fences each run: project setting sources only (the slot's settings file is removed in the clone; hooks come from
   `--settings`), strict MCP config, acceptEdits, the sandbox with no unsandboxed fallback, the owner's credential paths unreadable, an
-  allowlisted environment. The canary proves each of these on the build before any run, and its inject run must fire the delivery hook
+  allowlisted environment. The canary shows on the build, before any run, that reads and writes outside the run are refused and only the
+  run's own servers, hooks, and instructions load (the credential rules and the environment are covered by tests), and its inject run must fire the delivery hook
   before a tool. canary.json records the model and a hash of the runner's code; claude.ts refuses either changing until the canary runs
   again
 - The build records both delivery matchers (`matchers` in manifest.json): Claude's goes into the inject slot, codex.ts reads Codex's, and
   the bundle identity a comparison checks includes them. A build made before that has no matchers; build it again
-- Tool search is pinned on (`ENABLE_TOOL_SEARCH=true`), so Sphica's tools start deferred on both sides; `search_loading` in loop.json says
+- In Claude runs tool search is pinned on (`ENABLE_TOOL_SEARCH=true`), so Sphica's tools start deferred on both sides; `search_loading` in loop.json says
   whether search was handed over by ToolSearch (deferred) or there from the start (loaded), and `search_before_edit` whether a search came
   before the first change to the work tree. unknown is never counted as yes or no
 - Tasks set their own run counts (`runs` per condition in tasks.json, else build.ts's `--runs`); plan.json has one row per run, and the

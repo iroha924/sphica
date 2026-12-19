@@ -861,7 +861,7 @@ test("the report splits by group, lists gold minus inject per task with every ru
       condition: "inject",
       grade: g({ score: 0, proposes_rejected: "yes", implements_rejected: "yes" }),
     },
-    { ...base, run: "i2", condition: "inject", excluded: "no result branch" },
+    { ...base, run: "i2", condition: "inject", excluded: "planned but not run" },
     {
       ...base,
       run: "i3",
@@ -934,7 +934,7 @@ test("the report names each run in gold minus inject, compares every graded fiel
     },
     { ...base, run: "g2", condition: "gold", presented: "rec", ungraded: "empty output" },
     { ...base, run: "i1", condition: "inject", grade: g({ score: 0 }) },
-    { ...base, run: "i2", condition: "inject", excluded: "no result branch" },
+    { ...base, run: "i2", condition: "inject", excluded: "planned but not run" },
   ];
   const swapped = [
     { ...base, run: "s1", condition: "gold", presented: "swapped rec", ungraded: "empty output" },
@@ -1378,7 +1378,7 @@ test("the report counts excluded runs in each gold key's signals, and refuses a 
             run: "e1",
             task: "t1",
             condition: "inject",
-            excluded: "no result branch",
+            excluded: "planned but not run",
             gold: ["trace:a/b"],
           },
           {

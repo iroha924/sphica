@@ -966,7 +966,7 @@ test("a stream whose lines are JSON but not events is damaged, not empty, and ne
   }
 });
 
-test("collect reads only the run directories, never a slot repository, and takes no cloud option", (t) => {
+test("collect needs no slot repository but gold's, and takes no cloud option", (t) => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-collect-"));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const build = path.join(base, "build");
@@ -1509,7 +1509,7 @@ test("collect takes a missing n from the build's plan, refuses one the plan lack
   );
   const missing = collect({ model: "claude", task: "pilot-dates", condition: "search" });
   assert.notEqual(missing.status, 0);
-  assert.match(missing.stderr, /pilot-dates search: n must be a whole number from 1/);
+  assert.match(missing.stderr, /pilot-dates search is not in the build's plan/);
   assert.match(collect(null).stderr, /no --local-plan/);
 });
 

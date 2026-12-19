@@ -217,7 +217,7 @@ function streamSignals(events: string): NonNullable<Row["signals"]> {
   };
 }
 
-/** n is the runs wanted; max (default n) caps the runs started, so runs past n stand in for excluded ones until max */
+/** n is the runs wanted (from the build's plan when the file leaves it out); max (default n) caps the runs started, so runs past n stand in for excluded ones until max */
 type LocalPlan = { model: "claude" | "codex"; task: string; condition: string; n: number; max?: number }[];
 
 /**
@@ -293,7 +293,24 @@ function hiddenTest(work: string, task: Task): { tests: string; parts: Parts } {
   return { tests, parts };
 }
 
+/** The local plan file, read before any hidden test runs so a mistake in it costs nothing */
+function readLocalPlan(file: string): LocalPlan {
+  const whole = (x: unknown, least: number) => Number.isInteger(x) && (x as number) >= least;
+  const asked = JSON.parse(fs.readFileSync(file, "utf8")) as (Omit<LocalPlan[number], "n"> & {
+    n?: number;
+  })[];
+  return asked.map((p) => {
+    const cell = `the local plan's ${p.task} ${p.condition}`;
+    const n = p.n ?? readPlan(build).filter((r) => r.task === p.task && r.condition === p.condition).length;
+    if (p.n === undefined && !n) throw new Error(`${cell} is not in the build's plan, so it needs its own n`);
+    if (!whole(n, 1) || (p.max !== undefined && !whole(p.max, n)))
+      throw new Error(`${cell}: n must be a whole number from 1, and max one from n`);
+    return { ...p, n };
+  });
+}
+
 function main() {
+  const asked = args["local-plan"] ? readLocalPlan(args["local-plan"]) : null;
   const rows: Row[] = [];
   for (const [model, runs] of [
     ["codex", args.codex ?? ""],
@@ -464,16 +481,7 @@ function main() {
       });
     }
   }
-  if (args["local-plan"]) {
-    const asked = JSON.parse(fs.readFileSync(args["local-plan"], "utf8")) as LocalPlan;
-    for (const p of asked)
-      p.n ??= readPlan(build).filter((r) => r.task === p.task && r.condition === p.condition).length;
-    const whole = (x: unknown, least: number) => Number.isInteger(x) && (x as number) >= least;
-    for (const p of asked)
-      if (!whole(p.n, 1) || (p.max !== undefined && !whole(p.max, p.n)))
-        throw new Error(
-          `the local plan's ${p.task} ${p.condition}: n must be a whole number from 1, and max one from n`,
-        );
+  if (asked) {
     const startedOf = (r: Row) => {
       const file = path.join(
         r.model === "codex" ? (args.codex ?? "") : (args.claude ?? ""),

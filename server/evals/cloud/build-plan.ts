@@ -1,8 +1,8 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// The plan of one build: every run the loop can ask for, one row per task, condition, and try. build.ts writes it, and the runners refuse a
-// task and condition it does not hold.
+// The plan of one build: the runs it asks for, one row per task, condition, and try. build.ts writes it, the runners refuse a task and
+// condition it does not hold, and collect.ts takes a count from it where the local plan gives none.
 import fs from "node:fs";
 import path from "node:path";
 

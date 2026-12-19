@@ -69,13 +69,18 @@ test("node.sh stops with the reason when the Node on PATH is too old", (t) => {
   const s = slot(t);
   const bin = path.join(s.root, "bin");
   fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, "node"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  fs.writeFileSync(
+    path.join(bin, "node"),
+    '#!/bin/sh\ncase "$2" in *process.versions*) exit 1 ;; esac\necho ran\n',
+    { mode: 0o755 },
+  );
   const r = spawnSync("/bin/sh", [path.join(s.tools, "node.sh"), "-e", "1"], {
     env: { ...s.env, PATH: `${bin}:/usr/bin:/bin` },
     encoding: "utf8",
   });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /need Node 24\.15 or later on PATH/);
+  assert.equal(r.stdout, "", "the script itself never runs");
 });
 
 test("hook.sh and gold.sh keep receipts and the gold marker in the run directory a runner names", (t) => {
