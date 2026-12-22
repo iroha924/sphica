@@ -16,7 +16,7 @@ import {
   withoutReleaseVersion,
 } from "./lib/release-scope.mjs";
 import { latestRun, verdictMismatch } from "./lib/release-verdict.mjs";
-import { observe, settingsState } from "./lib/repo-settings.mjs";
+import { repoSettings } from "./lib/repo-settings.mjs";
 import { runsFrom } from "./lib/same-tree.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -175,14 +175,7 @@ const actions =
         "bun run release:status",
         "update the Claude and Codex plugin caches and restart sessions",
       ];
-const unseen = { status: null, body: null };
-const settings =
-  kind === "none"
-    ? []
-    : settingsState({
-        immutable: repo ? observe(gh, `repos/${repo}/immutable-releases`) : unseen,
-        actions: repo ? observe(gh, `repos/${repo}/actions/permissions`) : unseen,
-      });
+const settings = kind === "none" ? [] : repoSettings(gh, repo);
 const plan = {
   base: ref,
   compared: "index",

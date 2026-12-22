@@ -126,13 +126,14 @@ base: main
   - コミット: `fix(release): report cancelled jobs on the pull request`
   - 結果: `cd server && node --test test/release-failure.test.ts` → `failure` だけを見る実装では cancelled の 1 件が失敗し、直した後は 3 件通過
 
-- [ ] T11: claude-directory 向けの処理を消し、release:status を直す
+- [x] T11: claude-directory 向けの処理を消し、release:status を直す
   - 種別: 削除
   - 計画: S7
   - 依存: T05（タグを読む処理に置き換える）
   - 変更: `scripts/directory-branch.mjs`, `scripts/lib/directory-branch.mjs`, `scripts/lib/directory-branch.d.mts`, `scripts/lib/repo-settings.mjs`, `scripts/lib/repo-settings.d.mts`, `server/test/repo-settings.test.ts`, `server/test/release-plan.test.ts`, `scripts/release-status.mjs`, `scripts/release-plan.mjs`, `server/test/directory-branch.test.ts`, `knip.json`
   - 完了条件: `mise exec -- bun run knip; node scripts/release-status.mjs` → knip が通り、status は npm と claude-directory の行を出さない（公開前なので、タグが無いことは残る項目として出る）
   - コミット: `chore(release): drop the claude-directory branch and npm from the ledger`
+  - 結果: `mise exec -- bun run knip; node scripts/release-status.mjs` → knip は指摘なし。status に npm と claude-directory の行は無く、残る項目に 0.7.0 のタグ 2 つが出る
 
 - [ ] T12: Windows で、改行が書き換わらずに入ることを確かめる
   - 種別: 追加
@@ -179,3 +180,4 @@ base: main
 - 2026-12-22 T07: npm の来歴の代わりに、来歴の証明も `gh attestation verify` で確かめる
 - 2026-12-22 T08: 判定の JSON の `npm` を `release`（バージョンとタグのコミット）に変えたので、読む側のテストも直した。`main-version-check.mjs` と `check.yml` は変更が要らなかった
 - 2026-12-22 T09: T10 と同じファイルを書き換えるので 1 コミットにした。使う action は増えないので `actions.lock` は変わらない
+- 2026-12-22 T11: `plugin-v*` の付け替えと削除を誰にも許さない ruleset があるかを、release:plan と release:status の設定の検査に足した。`claude-directory` のときにあった検査を引き継ぐため
