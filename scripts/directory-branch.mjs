@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { DIRECTORY_BRANCH, EXIT, branchTip, missingRules } from "./lib/directory-branch.mjs";
+import { DIRECTORY_BRANCH, EXIT, branchTip, madeBy, missingRules } from "./lib/directory-branch.mjs";
 import { attestationArgs } from "./lib/release-finish.mjs";
 
 const { values } = parseArgs({ options: { "dry-run": { type: "boolean", default: false } } });
@@ -56,26 +56,26 @@ try {
   const missing = missingRules(api(`rules/branches/${DIRECTORY_BRANCH}`), (id) => api(`rulesets/${id}`));
   const tip = branchTip(git);
   const tree = treeOf(latest, repo);
+  const differs = tip?.tree !== tree;
+  const before = tip ? `${tip.commit} (${madeBy(git, tip.commit)})` : "nothing";
   if (missing.length) {
     console.error(
-      `${DIRECTORY_BRANCH} needs a ruleset that only admins bypass, restricting ${missing.join(", ")}; nothing was pushed`,
+      `${DIRECTORY_BRANCH} needs a ruleset that only admins bypass, restricting ${missing.join(", ")}; nothing was pushed${
+        differs ? `. It does not hold the files of sphica ${latest}: on it is ${before}` : ""
+      }`,
     );
-    process.exitCode = EXIT.unprotected;
-  } else if (tip?.tree === tree) {
+    process.exitCode = differs ? EXIT.unprotectedAndDiffers : EXIT.unprotected;
+  } else if (!differs) {
     console.log(`${DIRECTORY_BRANCH} holds sphica ${latest}, the same files as npm`);
   } else if (values["dry-run"]) {
-    console.log(
-      `would put sphica ${latest} on ${DIRECTORY_BRANCH}, on top of ${tip?.commit ?? "nothing"} (dry run)`,
-    );
+    console.log(`would put sphica ${latest} on ${DIRECTORY_BRANCH}, on top of ${before} (dry run)`);
     process.exitCode = EXIT.differs;
   } else {
     // What was there is replaced whatever it was (an older release, a bad one, files someone else pushed), and stays in the history
     const parent = tip ? ["-p", tip.commit] : [];
     const commit = git(["commit-tree", tree, ...parent, "-m", `chore: publish sphica ${latest}`]);
     execFileSync("git", ["push", "origin", `${commit}:refs/heads/${DIRECTORY_BRANCH}`], { stdio: "inherit" });
-    console.log(
-      `${DIRECTORY_BRANCH} holds sphica ${latest} (${commit}), on top of ${tip?.commit ?? "nothing"}`,
-    );
+    console.log(`${DIRECTORY_BRANCH} holds sphica ${latest} (${commit}), on top of ${before}`);
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

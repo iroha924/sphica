@@ -7,7 +7,7 @@
 export const DIRECTORY_BRANCH = "claude-directory";
 
 /** directory-branch's exit codes besides 0 (done, or nothing to do) and 1 (something could not be read or pushed) */
-export const EXIT = { differs: 2, unprotected: 3 };
+export const EXIT = { differs: 2, unprotected: 3, unprotectedAndDiffers: 4 };
 
 /** The branch on origin, or null when origin has none. Throws when origin cannot be read, so that is never taken for "none" */
 export function branchTip(git) {
@@ -40,6 +40,10 @@ export function missingRules(rules, rulesetOf) {
   return NEEDED.filter((type) => !rules.some((r) => r.type === type && guarding.has(r.ruleset_id)));
 }
 
+/** Who made a commit and what they called it, on one line and quoted: whoever pushed it chose both */
+export const madeBy = (git, commit) =>
+  git(["log", "-1", "--format=%an: %s", commit]).replace(/[^\p{L}\p{N}\p{P} -~]/gu, "?");
+
 /** release:status's line for the branch, from the exit code of a dry run (null when it was stopped) */
 export function branchReport(status) {
   const command = "node scripts/directory-branch.mjs";
@@ -50,10 +54,12 @@ export function branchReport(status) {
       issue: `the ${DIRECTORY_BRANCH} branch does not hold npm latest: run ${command}`,
       unknown: null,
     };
-  if (status === EXIT.unprotected)
+  if (status === EXIT.unprotected || status === EXIT.unprotectedAndDiffers)
     return {
-      line: "not protected",
-      issue: `others than the owner can push the ${DIRECTORY_BRANCH} branch: ${command} --dry-run names the missing rules`,
+      line: status === EXIT.unprotected ? "not protected" : "not protected, and not the files of npm latest",
+      issue: `others than the owner can push the ${DIRECTORY_BRANCH} branch: ${command} --dry-run names the missing rules${
+        status === EXIT.unprotected ? "" : `. Once they are set, run ${command}`
+      }`,
       unknown: null,
     };
   return { line: "unknown", issue: null, unknown: `cannot compare the ${DIRECTORY_BRANCH} branch with npm` };

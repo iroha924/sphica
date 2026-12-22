@@ -95,5 +95,14 @@ base: main
   - 完了条件: `node --test server/test/directory-branch.test.ts server/test/plugin.test.ts` → 全件成功
   - コミット: `fix: put npm latest on the directory branch and read versions strictly`
   - 結果: `node --test server/test/directory-branch.test.ts server/test/plugin.test.ts` → 直す前は `plugin.test.ts` が 3 件失敗、直した後は全件成功。本物の GitHub への `--dry-run` は、保護ルールがまだ無いので終了コード 3 で断る
+- [x] T09: 0.6.77 を取り込み、残った指摘を直す（プライバシーのページ、保護と中身の両方の報告、止めた導入の表示）
+  - 種別: 修正
+  - 計画: S1, S2, S3, S4
+  - 依存: T08（同じ箇所を直す）
+  - 変更: `scripts/directory-branch.mjs`, `scripts/lib/directory-branch.mjs`, `scripts/lib/directory-branch.d.mts`, `scripts/lib/claude-installs.mjs`, `scripts/lib/claude-installs.d.mts`, `scripts/release-status.mjs`, `server/test/directory-branch.test.ts`, `server/src/plugin.ts`, `server/test/plugin.test.ts`, `docs/privacy.md`, `docs/ja/privacy.md`, `docs/data.md`, `docs/ja/data.md`
+  - red: `node --test server/test/plugin.test.ts` → 直す前は、別の入手元と比べる 1 件と、止めた導入の表示の 1 件で失敗する
+  - 完了条件: `node --test server/test/directory-branch.test.ts server/test/plugin.test.ts` → 全件成功
+  - コミット: `fix: say what the directory branch, doctor, and the privacy page left out`
+  - 結果: `node --test server/test/directory-branch.test.ts server/test/plugin.test.ts` → 直す前は `plugin.test.ts` が 2 件失敗、直した後は 73 件すべて成功
 
 ## 記録

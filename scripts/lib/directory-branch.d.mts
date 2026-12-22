@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 export const DIRECTORY_BRANCH: string;
-export const EXIT: { differs: number; unprotected: number };
+export const EXIT: { differs: number; unprotected: number; unprotectedAndDiffers: number };
+export function madeBy(git: (args: string[]) => string, commit: string): string;
 export function branchTip(git: (args: string[]) => string): { commit: string; tree: string } | null;
 export function missingRules(
   rules: { type: string; ruleset_id: number }[],

@@ -9,7 +9,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { DIRECTORY_BRANCH, EXIT, branchReport } from "../../scripts/lib/directory-branch.mjs";
+import { DIRECTORY_BRANCH, EXIT, branchReport, madeBy } from "../../scripts/lib/directory-branch.mjs";
 import { tempDir } from "./temp-dir.ts";
 
 const SCRIPT = path.resolve(import.meta.dirname, "..", "..", "scripts/directory-branch.mjs");
@@ -147,7 +147,7 @@ test("reads the branch itself, not another ref whose name ends the same", () => 
 });
 
 test("pushes nothing without the attestation, or while others than admins can push the branch", () => {
-  const { publish, tip } = setup();
+  const { publish, tip, origin, git, work } = setup();
   const unattested = publish("1.2.9", "a", { FAKE_NO_ATTESTATION: "1" });
   assert.equal(unattested.status, 1);
   assert.match(unattested.stderr, /could not verify/);
@@ -165,10 +165,22 @@ test("pushes nothing without the attestation, or while others than admins can pu
     [{ FAKE_RULESET: "{}" }, /creation, update, deletion/],
   ] as const) {
     const result = publish("1.2.9", "a", env);
-    assert.equal(result.status, EXIT.unprotected, result.stderr);
+    assert.equal(result.status, EXIT.unprotectedAndDiffers, result.stderr);
     assert.match(result.stderr, missing);
   }
   assert.equal(tip(), "");
+  assert.equal(publish("1.2.9", "a").status, 0);
+  const open = { FAKE_RULESET: "{}" };
+  assert.equal(publish("1.2.9", "a", open, ["--dry-run"]).status, EXIT.unprotected);
+  // What was pushed while the branch was open is named, on one line
+  const other = path.join(work, "other");
+  git("clone", "--quiet", "--branch", DIRECTORY_BRANCH, origin, other);
+  fs.writeFileSync(path.join(other, "dist/cli.js"), "changed");
+  git("-C", other, "-c", "user.name=some\u001b[8mone", "commit", "--quiet", "-am", "not a release");
+  git("-C", other, "push", "--quiet", "origin", DIRECTORY_BRANCH);
+  const changed = publish("1.2.9", "a", open, ["--dry-run"]);
+  assert.equal(changed.status, EXIT.unprotectedAndDiffers);
+  assert.match(changed.stderr, new RegExp(`on it is ${tip()} \\([^)]*: not a release\\)`));
 });
 
 test("an origin that cannot be read is a failure, not a missing branch", () => {
@@ -183,6 +195,11 @@ test("release:status names a branch that differs or is not protected, and one it
   assert.equal(branchReport(0).issue, null);
   assert.match(branchReport(EXIT.differs).issue ?? "", /directory-branch\.mjs$/);
   assert.match(branchReport(EXIT.unprotected).issue ?? "", /--dry-run/);
+  assert.match(branchReport(EXIT.unprotectedAndDiffers).line, /not protected, and not the files/);
+  assert.match(
+    madeBy(() => "a\u001b[8m\nb: \u2713 c", "x"),
+    /^a\?\[8m\?b: \? c$/,
+  );
   for (const status of [1, null]) {
     assert.equal(branchReport(status).issue, null);
     assert.match(branchReport(status).unknown ?? "", /cannot compare/);

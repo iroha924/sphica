@@ -10,20 +10,20 @@ Sphica keeps two kinds of data.
 
 **What was said and written:**
 
-- from your Claude Code and Codex sessions: your prompts, the agent's final reply for each turn, and in Claude Code the questions the agent asks you with AskUserQuestion with your answers
+- from your Claude Code and Codex sessions (in Codex, also the `codex exec` runs you start yourself): your prompts, the agent's final reply for each turn, and in Claude Code the questions the agent asks you with AskUserQuestion with your answers
 - from GitHub, when you run `/sphica:harvest` or `/sphica:glean`: pull request and issue text, comments and reviews, the code a review comment is on, commit messages, and who merged, each with the GitHub login and account id of the person, and their role in the repository when GitHub gives it
 - the file lines or notes you give `/sphica:glean`, and past sessions from Claude Code's and Codex's own logs when you run `sphica init --history`
 - the records your agent extracts from all of these: decisions, reasons, rejected options, what was built, and the work in progress. It extracts from sessions on its own unless you turn that off
 
 **What happened, without its text:**
 
-- the repositories you register: the host, owner, and name from their remote
-- your sessions: ids, start time, git branch, and the paths of changed files
+- the repositories you register: the host, owner, and name from their remote, or the name you give one without a remote and its folder on your machine
+- your sessions: ids, start time, git branch, and the paths of changed files. To find those, Sphica also keeps lists of the changed files git reports, in repositories you have not registered too
 - which records Sphica showed the agent on its own, when, and the file paths that led to it
 - the calls to Sphica's record tools: which tool, when, in which session, and whether a person or a program ran it
 - which GitHub account is yours: its id and login, stored by `sphica init` when `gh` is signed in
 
-Runs no person started (`claude -p`, subagents) leave nothing of the first kind, but can leave some of the second.
+Headless Claude Code runs (`claude -p`) and subagents are not recorded as sessions. They can still leave data of both kinds: what they save with Sphica's commands (harvest reads GitHub in a subagent, for example), and what happened in them.
 
 The text may contain other personal data, if you or the people you quote put it there.
 
@@ -42,13 +42,16 @@ What Sphica shows your agent becomes part of that session, so it is sent to the 
 Until you delete it, except:
 
 - Sessions in a repository you have not registered wait in a local queue, for up to 30 days and 1,000 records.
-- What Sphica showed in a session is dropped about 90 days after the last entry for that session, a little at a time as Sphica logs new ones. It stays longer if you stop using Sphica.
+- What Sphica showed in a session is dropped about 90 days after the last entry for that session, a little at a time as Sphica logs new ones.
+- The lists of changed files are dropped about 30 days after a session's last turn.
+
+Sphica drops these while it runs, so they stay longer if you stop using it. Recordings the database refused are set aside in the queue with no time limit; `sphica doctor` shows them.
 
 The calls to Sphica's record tools have no time limit, and those made in Claude Code are kept in a repository you have not registered too.
 
 ## Your choices
 
-- Remove messages and other sources: `/sphica:forget`. Records extracted from them keep their own text, and what happened (the second kind above) stays. [What forget leaves](data.md#secrets) lists the copies it does not reach.
+- Remove messages and other sources: `/sphica:forget`. Records extracted from them keep their own text, what happened (the second kind above) stays, and so does a fingerprint (SHA-256) of the removed text. [What forget leaves](data.md#secrets) lists the copies it does not reach.
 - Delete everything under `~/.sphica`, both kinds: `sphica uninstall`.
 - Turn off the automatic trace: see [Settings](settings.md).
 

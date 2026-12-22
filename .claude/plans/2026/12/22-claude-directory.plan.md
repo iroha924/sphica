@@ -10,7 +10,7 @@ approved_at: 2026-12-22
 
 ## 要点
 
-- 0.6.77 で、アイコン、表示名、プライバシーの説明へのリンクを Claude 用の `plugin.json` に足す
+- 0.6.78 で、アイコン、表示名、プライバシーの説明へのリンクを Claude 用の `plugin.json` に足す
 - `docs/privacy.md` と日本語版を公開し、README からリンクする
 - npm で公開済みの配布物をそのまま置くブランチ `claude-directory` を作る。公式ディレクトリはこのブランチを読む
 - リリースのたびに、Claude が手元で `node scripts/directory-branch.mjs` を 1 回流してブランチを進める。忘れたら `release:status` が知らせる
@@ -54,7 +54,7 @@ approved_at: 2026-12-22
 - `plugin/.claude-plugin/icon.png` に 1024 px の PNG を置く。元の SVG は `docs/assets/icon.svg` に置く
 - Claude 用の `plugin.json` に足す: `displayName: "Sphica"`、`icon: "./.claude-plugin/icon.png"`、`documentationUrl`（README）、`supportUrl`（issues）、`privacyPolicyUrl`（main の `docs/privacy.md`）
 - `server/test/tarball.test.ts` に検査を足す: アイコンが PNG の正方形で大きさの条件に合うこと、このリポジトリを指す `privacyPolicyUrl` の先のファイルが在ること
-- バージョンは `VERSION_SOURCES` の 4 か所を 0.6.77 にする
+- バージョンは `VERSION_SOURCES` の 4 か所を 0.6.78 にする
 
 ### プライバシーの説明
 
@@ -94,9 +94,9 @@ Codex とは比べていない。Claude が比べた案だけを書く。
 
 - A1: `caffeinate -i mise exec -- bun run verify` → 終了コード 0
 - A2: `mise exec -- bun run bundle && claude plugin validate ./plugin --profile directory --strict` → 指摘なし、終了コード 0
-- A3: `bun run release:plan -- --base v0.6.76` → `plugin`
+- A3: `bun run release:plan -- --base v0.6.77` → `plugin`
 - A4: 使い捨ての HOME と Claude Code 2.1.139 で導入して起動 `claude plugin install sphica@<手元のマーケットプレイス>` → 読み込んだ hook とスキルの数が、足した欄を外した場合と同じ
-- A5: 0.6.77 の公開後に `node scripts/directory-branch.mjs` → `claude-directory` ができ、木が npm の配布物と一致する
+- A5: 0.6.78 の公開後に `node scripts/directory-branch.mjs` → `claude-directory` ができ、木が npm の配布物と一致する
 - A6: 2 回目の `node scripts/directory-branch.mjs` → 何もせず終了コード 0
 - A7: `claude-directory` を使い捨ての場所に clone し、`claude plugin validate <clone> --profile directory --strict` → 指摘なし
 - A8: `bun run release:status` → 配布用ブランチの行が「same files as npm latest」で、残りの作業が無い
@@ -108,7 +108,7 @@ Codex とは比べていない。Claude が比べた案だけを書く。
 - 名前 `sphica` が取られている → A9 で分かる。別名にすると既存の利用者に響くので、持ち主に聞く
 - ディレクトリから入れた人は CLI を別に入れる必要があり、自動更新で CLI とずれる → README の導入の節が申請の説明文になるので、CLI が要ることはそこで伝わる。DB の世代が上がる版では、今と同じく更新の案内が出る
 - ブランチを進め忘れる → `release:status` が「remaining」に出す
-- アイコンは最初の保存で固定される → 0.6.77 の前にポータルで下書きを作らない
+- アイコンは最初の保存で固定される → 0.6.78 の前にポータルで下書きを作らない
 
 ## 未解決
 
@@ -122,3 +122,4 @@ Codex とは比べていない。Claude が比べた案だけを書く。
 - 2026-12-22 / `release:status` は、ブランチのバージョンではなく、中身が npm の latest と同じかを出す形に変えた / ブランチが名乗るバージョンは、push した人が書ける / Go は不要（範囲は同じ）
 - 2026-12-22 / 保護ルールが足りない間は、`scripts/directory-branch.mjs` が push を断るようにした / 手順書だけでは忘れられる / Go は不要（保護を入れることは Go 済み）
 - 2026-12-22 / S3 の判定をやめ、ブランチの木が npm の `latest` と違えば、前に何があっても `latest` を上に積む形にした。保護ルールは素通りできる人も確かめる。`doctor` のバージョンの扱いとプライバシーのページも直す / 前の中身を判定する作りから、3 回続けて穴が見つかった / 2026-12-22 に Go
+- 2026-12-22 / バージョンを 0.6.78 に変えた / `doctor` の安全の修正を 0.6.77（#436）として先に出した / 持ち主の Go あり（2026-12-22）
