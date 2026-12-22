@@ -131,9 +131,9 @@ You can turn the automatic trace off and name your own review commands: see [Set
 
 - **Where.** Sphica keeps everything in `~/.sphica` on your machine. Only repositories you register go into the database; sessions in others wait in a local queue, for up to 30 days and 1,000 records.
 - **Secrets.** Sphica masks only secrets with a recognizable shape, such as keys with known prefixes. **Anything else is stored as typed, so do not paste secrets into a session.** If one got in, `/sphica:forget` removes the message holding it, but a record that repeated it keeps its own text, so change the secret too.
-- **Network.** Sphica has no account, no hosted service, and no telemetry. It reads GitHub only through your own `gh`.
+- **Network.** Sphica has no account, no hosted service, and no telemetry. It reads GitHub only through your own `gh`. The records it shows your agent become part of the session, so they go to the provider of the model you use.
 
-[What gets recorded, in detail](https://github.com/iroha924/sphica/blob/main/docs/data.md) covers what is kept, what is skipped, what is masked, and what forget leaves.
+[What gets recorded, in detail](https://github.com/iroha924/sphica/blob/main/docs/data.md) covers what is kept, what is skipped, what is masked, and what forget leaves. The [privacy page](https://github.com/iroha924/sphica/blob/main/docs/privacy.md) sums up what is collected, why, and for how long.
 
 ## What Sphica can't do yet
 

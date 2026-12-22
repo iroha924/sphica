@@ -22,13 +22,14 @@ base: main
 
 アイコンとプライバシーの説明が、配布物と GitHub の両方に載る。
 
-- [ ] T01: プライバシーの説明を公開し、README からリンクする
+- [x] T01: プライバシーの説明を公開し、README からリンクする
   - 種別: 追加
   - 計画: S2
   - 依存: なし
   - 変更: `docs/privacy.md`, `docs/ja/privacy.md`, `README.md`, `README.ja.md`
   - 完了条件: `bun run check` → 終了コード 0
   - コミット: `docs: add a privacy page`
+  - 結果: `bun run check` → 終了コード 0
 - [ ] T02: アイコンと掲載用の欄を足し、0.6.77 にする
   - 種別: 追加
   - 計画: S1
