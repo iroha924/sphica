@@ -12,7 +12,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { Client, type ClientOptions, type ElicitResult, ProtocolError } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { claudeVersions } from "../../scripts/lib/claude-installs.mjs";
 import { SPHICA_TOOLS } from "../evals/cloud/canary-check.ts";
 import { inTransaction } from "../src/db.ts";
 import { sessionId } from "../src/knowledge.ts";
@@ -434,35 +433,40 @@ test("a server of a marketplace no longer installed is not compared with another
       running: [{ pid: 1, started: new Date(), root: from("official", "0.6.70").root, version: "0.6.70" }],
     }),
   );
-  assert.doesNotMatch(r.lines.join("\n"), /older than the installed/);
+  const text = stripVTControlCharacters(r.lines.join("\n"));
+  assert.doesNotMatch(text, /older than the installed/);
+  assert.match(text, /\u25cb MCP pid 1 [^\n]*\n +no install of its marketplace is listed/);
 });
 
-test("doctor says when the only install is turned off, and gives no check mark to a version it cannot read", () => {
+test("doctor gives no check mark to a version it cannot read", () => {
   const rows = (claude: Seen["claude"]) => {
     const r = report(seen({ claude }));
     const text = stripVTControlCharacters(r.lines.join("\n"));
     return { issues: r.issues, row: /[^\n]*Claude Code {2}[^\n]*\n[^\n]*/.exec(text)?.[0] ?? "" };
   };
   const at = plugin("off/plugins/cache/sphica/sphica/0.33.12", "0.33.12");
-  const off = rows({ ...at, enabled: false });
-  assert.match(off.row, /\u25b3 Claude Code[\s\S]*turned off in Claude Code/);
-  assert.ok(off.issues.includes("Claude Code"));
-  assert.doesNotMatch(rows({ ...at, enabled: true }).row, /turned off/);
   const odd = rows({ version: null, root: at.root });
   assert.match(odd.row, /\u25cb Claude Code +unknown/);
   assert.ok(!odd.issues.includes("Claude Code"));
 });
 
-test("release:status counts an install that is turned off only when no other is on", () => {
-  const at = (id: string, version: string, enabled?: boolean, scope = "user") => ({
-    id,
-    version,
-    enabled,
-    scope,
+test("with Codex caches of two marketplaces, doctor names what to remove instead of installing both", () => {
+  const at = (market: string, version: string) => ({
+    ...plugin(`both-codex/plugins/cache/${market}/sphica/${version}`, version),
+    market,
   });
-  assert.deepEqual(claudeVersions([at("sphica@a", "1", false), at("sphica@b", "2"), at("x@b", "3")]), ["2"]);
-  assert.deepEqual(claudeVersions([at("sphica@a", "1", false), at("sphica@b", "2", true, "project")]), ["1"]);
-  assert.deepEqual(claudeVersions([]), []);
+  const two = report(seen({ codex: [at("official", "0.10.19"), at("sphica", "0.10.19")] }));
+  assert.deepEqual(two.updates, []);
+  assert.match(
+    two.lines.join("\n"),
+    /codex plugin remove sphica@official[\s\S]*codex plugin remove sphica@sphica/,
+  );
+  // Versions of one marketplace are cleared by installing it again
+  const one = report(seen({ codex: [at("sphica", "0.10.18"), at("sphica", "0.10.19")] }));
+  assert.deepEqual(
+    one.updates.map((u) => u.command),
+    ["codex plugin marketplace upgrade sphica && codex plugin add sphica@sphica"],
+  );
 });
 
 test("removal steps cover every marketplace Sphica came from, and remove only Sphica's own", () => {
@@ -524,7 +528,7 @@ test("doctor and uninstall read the marketplace from claude's list and Codex's c
     assert.equal(s.claude && "market" in s.claude ? s.claude.market : undefined, "official");
     assert.deepEqual(
       s.claudeAlso?.map((i) => i.market),
-      ["second"],
+      ["second", "off"],
     );
     assert.equal(s.codex[0]?.market, "other");
   } finally {

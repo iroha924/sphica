@@ -54,17 +54,21 @@ try {
   const repo = run("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]);
   const api = (where) => JSON.parse(run("gh", ["api", `repos/${repo}/${where}`]));
   const missing = missingRules(api(`rules/branches/${DIRECTORY_BRANCH}`), (id) => api(`rulesets/${id}`));
+  if (missing.length) {
+    console.error(
+      `${DIRECTORY_BRANCH} needs a ruleset that only admins bypass, restricting ${missing.join(", ")}; nothing was pushed`,
+    );
+    process.exitCode = EXIT.unprotected;
+  }
   const tip = branchTip(git);
   const tree = treeOf(latest, repo);
   const differs = tip?.tree !== tree;
   const before = tip ? `${tip.commit} (${madeBy(git, tip.commit)})` : "nothing";
   if (missing.length) {
-    console.error(
-      `${DIRECTORY_BRANCH} needs a ruleset that only admins bypass, restricting ${missing.join(", ")}; nothing was pushed${
-        differs ? `. It does not hold the files of sphica ${latest}: on it is ${before}` : ""
-      }`,
-    );
-    process.exitCode = differs ? EXIT.unprotectedAndDiffers : EXIT.unprotected;
+    if (differs) {
+      console.error(`${DIRECTORY_BRANCH} does not hold the files of sphica ${latest}: on it is ${before}`);
+      process.exitCode = EXIT.unprotectedAndDiffers;
+    }
   } else if (!differs) {
     console.log(`${DIRECTORY_BRANCH} holds sphica ${latest}, the same files as npm`);
   } else if (values["dry-run"]) {
@@ -79,7 +83,8 @@ try {
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
+  // Others being able to push is worse than not knowing what is there, so that code stays
+  process.exitCode ||= 1;
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

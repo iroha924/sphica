@@ -4,11 +4,13 @@ English | [日本語](ja/data.md)
 
 ## Where
 
-The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, `~/.sphica/spool`, until they are written to it. Each machine has its own database; nothing is shared between machines.
+The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, `~/.sphica/spool`, until they are written to it. Each machine has its own database; nothing is shared between machines. Outside `~/.sphica`, Sphica keeps only empty marker files in the system's temporary directory, named by a hash; `/sphica:review` of a pull request also writes its diff to an ignored file in your repository.
 
 ## What
 
-Your prompts, the agent's final reply for each turn, and the paths of changed files. In Claude Code, also the questions the agent asks you with AskUserQuestion, and your answers. Each session also keeps when it started and its git branch. A registered repository is stored under the host, owner, and name of its remote. One without a remote is stored under the name you give it, and `~/.sphica/projects.json` keeps which folder that is. In Codex, the `codex exec` runs you start yourself are recorded too.
+From sessions: your prompts, the agent's final reply for each turn, and the paths of changed files. In Claude Code, also the questions the agent asks you with AskUserQuestion, and your answers. Each session also keeps when it started and its git branch. A registered repository is stored under the host, owner, and name of its remote. One without a remote is stored under the name you give it, and `~/.sphica/projects.json` keeps which folder that is. In Codex, the `codex exec` runs you start yourself are recorded too.
+
+The records extracted from these keep their own text. One about a place in your code also keeps the line where that place is (up to 200 characters, with recognizable secrets masked), and a record of a failed attempt can keep the command that failed.
 
 From GitHub, `/sphica:harvest` and `/sphica:glean` keep pull request and issue text, comments and reviews, the code a review comment is on, commit messages, and who merged. Each keeps the GitHub login and account id of the person, and their role in the repository when GitHub gives it. `sphica init` stores the id and login of your own GitHub account.
 
@@ -35,13 +37,15 @@ Each automatic delivery in a registered repository is logged by which records it
 
 Each call to Sphica's record tools is logged too: the tool, the time, the session and turn, and whether it was an interactive session, a headless run, or the Agent SDK. Claude Code's hook logs these calls in repositories you have not registered as well. This log has no time limit; `sphica uninstall` removes it with the rest.
 
-To tell which files a turn changed, Sphica keeps the output of `git status` (paths, sizes, times, not contents) under `~/.sphica/worktree` for about 30 days after a session's last turn, in repositories you have not registered too.
+To tell which files a turn changed, Sphica keeps the output of `git status` (paths, modes, and git's object ids), the commit, and the files' sizes and times, not their contents, under `~/.sphica/worktree` for about 30 days after a session's last turn, in repositories you have not registered too.
 
 The time limits on this page apply while Sphica runs: if you stop using it, what is there stays until `sphica uninstall`.
 
 ## Unregistered repositories
 
-Sessions in a repository you have not registered stay in the queue and are written after you register it. What waits is dropped after 30 days. When more than 1,000 records (messages and changed files, over all unregistered repositories) are waiting, the oldest go first, so one long session can lose its start: register the repository soon.
+Sessions in a repository you have not registered stay in the queue and are written after you register it. One without a remote is not recorded at all until you name it with `sphica init --name`. What waits is dropped after 30 days. When more than 1,000 records (messages and changed files, over all unregistered repositories) are waiting, the oldest go first, so one long session can lose its start: register the repository soon.
+
+Until the first `sphica init` there is no database, and everything waits in the queue under the same limits: 30 days, and the newest 1,000 records. This also holds when the database was deleted or moved away.
 
 A recording the database refuses goes to `~/.sphica/spool/rejected` with no time limit. `sphica doctor` shows how many there are and why.
 
@@ -59,7 +63,7 @@ In your prompts, pull request text, and the file lines `/sphica:glean` cites, on
 
 Forget does not reach every copy, so change the secret too. These stay:
 
-- A record that repeated it keeps its own text.
+- A record that repeated it keeps its own text, and one about a place in your code keeps its line.
 - A SHA-256 of the removed text stays, so that Sphica does not store the same text again.
 - When `/sphica:glean` withdrew a record on your word, the history of that record keeps the first 200 characters of what you said.
 - Copies outside the database: files still waiting in the queue or set aside by it, and the backups `sphica init` makes before it migrates the database. The confirmation says where the backups are; delete them yourself.
@@ -68,6 +72,8 @@ Forget does not reach every copy, so change the secret too. These stay:
 ## Network
 
 Sphica has no account, no hosted service, and no telemetry, and makes no network connections itself. `/sphica:harvest` and `/sphica:glean` run `gh api` with your credentials to read pull requests and issues, `sphica init` runs `gh api user` to read which GitHub account is yours, and `sphica doctor` runs `npm`, `claude`, and `codex` to check installed versions, and `sphica uninstall` runs `claude` to name the marketplace to remove Sphica from. `gh api` is always sent to github.com.
+
+When you agree to it, `/sphica:review` starts the other agent's CLI (`codex` from Claude Code, `claude` from Codex) with your own sign-in and gives it the change to review, so that change goes to that CLI's provider.
 
 ## Text written by others
 

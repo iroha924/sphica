@@ -223,8 +223,6 @@ export type Install = {
   version: string | null;
   packageVersion?: string | null;
   root: string;
-  /** Whether the host has the plugin on. Absent when it does not say */
-  enabled?: boolean;
   /** The marketplace the host installed it from. Absent for the repository and the CLI, and when marketOf refuses the name */
   market?: string;
 };
@@ -303,12 +301,13 @@ function claudeInstalls(claudeExe: string): Install[] {
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 30_000,
     }),
-  ) as { id: string; version?: string; installPath?: string; scope?: string; enabled?: boolean }[];
+  ) as { id: string; version?: string; installPath?: string; scope?: string }[];
   // The same id appears per scope. Only the user install is checked, matching the README install steps and `claude plugin update`
-  // (user scope by default). project / local installs only affect sessions elsewhere.
+  // (user scope by default). project / local installs only affect sessions elsewhere. `enabled` is not read: it answers for the
+  // directory doctor runs in, whose settings may be anyone's.
   return list.flatMap((p) =>
     p.id.startsWith("sphica@") && p.scope === "user" && p.installPath
-      ? [{ version: asVersion(p.version), root: p.installPath, market: marketOf(p.id), enabled: p.enabled }]
+      ? [{ version: asVersion(p.version), root: p.installPath, market: marketOf(p.id) }]
       : [],
   );
 }
@@ -389,10 +388,7 @@ export function observe(
   if (!claudeExe) claude = { unknown: "no claude.exe on PATH (an npm install puts claude.cmd there)" };
   else
     try {
-      const installs = claudeInstalls(claudeExe);
-      // One turned off runs nothing, so it is looked at only when no other is on
-      const on = installs.filter((i) => i.enabled !== false);
-      const [first, ...rest] = on.length ? on : installs.slice(0, 1);
+      const [first, ...rest] = claudeInstalls(claudeExe);
       claude = first ?? null;
       claudeAlso = rest;
     } catch {
@@ -739,9 +735,7 @@ export function report(
     for (const i of [s.claude, ...(s.claudeAlso ?? [])]) {
       const { note, update } = against(i);
       if (update) add(UPDATE.claude(i.market ?? UNNAMED));
-      const off =
-        i.enabled === false ? "turned off in Claude Code, so nothing of it runs. /plugin turns it on" : "";
-      row("Claude Code", i, [note ?? several, off].filter(Boolean).join(". ") || undefined);
+      row("Claude Code", i, note ?? several);
     }
   }
 
@@ -756,10 +750,14 @@ export function report(
     );
 
   if (s.codex.length === 0) say("none", "Codex", `not found (looked in ${short(s.codexCache)})`);
+  const apart = new Set(s.codex.map((x) => x.market)).size > 1;
   for (const x of s.codex) {
     // Reinstalling makes Codex delete the old version's cache (observed in codex-cli 0.153.4).
-    const { note, update } =
-      s.codex.length > 1
+    const { note, update } = apart
+      ? {
+          note: `installed from several marketplaces. Codex decides which one it uses. If this is not yours: codex plugin remove sphica@${x.market ?? UNNAMED}`,
+        }
+      : s.codex.length > 1
         ? { note: "multiple caches. Codex decides which one it uses", update: true }
         : against(x);
     if (update) add(UPDATE.codex(x.market ?? UNNAMED));
@@ -837,7 +835,14 @@ export function report(
       if (compareVersions(r.version, installed.version) < 0)
         note = `older than the installed ${installed.version}. Fix with ${again}`;
     }
-    row(label, { version: r.version, root: r.root }, note, aside);
+    const alone = !note && !installed && CACHED.test(r.root);
+    row(
+      label,
+      { version: r.version, root: r.root },
+      alone ? "no install of its marketplace is listed, so it was compared with none" : note,
+      aside,
+      alone ? "none" : undefined,
+    );
   }
 
   return { lines, issues, failures, updates: [...todo.values()] };

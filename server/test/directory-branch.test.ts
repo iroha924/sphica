@@ -151,6 +151,10 @@ test("pushes nothing without the attestation, or while others than admins can pu
   const unattested = publish("1.2.9", "a", { FAKE_NO_ATTESTATION: "1" });
   assert.equal(unattested.status, 1);
   assert.match(unattested.stderr, /could not verify/);
+  // A later failure does not hide that others can push the branch
+  const both = publish("1.2.9", "a", { FAKE_NO_ATTESTATION: "1", FAKE_RULESET: "{}" }, ["--dry-run"]);
+  assert.equal(both.status, EXIT.unprotected);
+  assert.match(both.stderr, /needs a ruleset[\s\S]*could not verify/);
   for (const [env, missing] of [
     [{ FAKE_RULES: "deletion,non_fast_forward" }, /restricting creation, update;/],
     // Write's role, an app, and a ruleset that does not say who bypasses it
@@ -180,7 +184,7 @@ test("pushes nothing without the attestation, or while others than admins can pu
   git("-C", other, "push", "--quiet", "origin", DIRECTORY_BRANCH);
   const changed = publish("1.2.9", "a", open, ["--dry-run"]);
   assert.equal(changed.status, EXIT.unprotectedAndDiffers);
-  assert.match(changed.stderr, new RegExp(`on it is ${tip()} \\([^)]*: not a release\\)`));
+  assert.match(changed.stderr, new RegExp(`on it is ${tip()} \\(by its author: "[^"]*: not a release"\\)`));
 });
 
 test("an origin that cannot be read is a failure, not a missing branch", () => {
@@ -198,7 +202,7 @@ test("release:status names a branch that differs or is not protected, and one it
   assert.match(branchReport(EXIT.unprotectedAndDiffers).line, /not protected, and not the files/);
   assert.match(
     madeBy(() => "a\u001b[8m\nb: \u2713 c", "x"),
-    /^a\?\[8m\?b: \? c$/,
+    /^by its author: "a\?\[8m\?b: \? c"$/,
   );
   for (const status of [1, null]) {
     assert.equal(branchReport(status).issue, null);

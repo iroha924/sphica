@@ -166,7 +166,7 @@ export function fit(body: string): {
 }
 
 /**
- * Prunes set-aside records. Without a limit they fill the disk — used without registering, unsendable
+ * Prunes records that wait. Without a limit they fill the disk — used without registering, unsendable
  * records pile up forever. Names start with the time they were stored (ms), so name order is oldest first.
  */
 function prune(held: string, removed: () => void = () => {}): void {
@@ -185,6 +185,15 @@ function prune(held: string, removed: () => void = () => {}): void {
   for (const f of new Set([...stale, ...over])) {
     fs.rmSync(path.join(held, f), { force: true });
     removed();
+  }
+}
+
+/** Whether the database is not there at all. One that cannot be looked at is not absent: its records wait for it */
+function absent(file: string): boolean {
+  try {
+    return fs.statSync(file, { throwIfNoEntry: false }) === undefined;
+  } catch {
+    return false;
   }
 }
 
@@ -322,7 +331,7 @@ export function answersOf(input: HookInput): { questions: string; answers: strin
 export function captureNotice(file: string = dbFile()): string | null {
   if (!fs.existsSync(file))
     return panel(
-      "sphica: no database, so conversations are not recorded",
+      `sphica: no database yet, so conversations wait in the queue for up to ${HOLD_DAYS} days`,
       [file],
       "Create it with sphica init",
     );
@@ -1231,6 +1240,8 @@ export async function flush(
       if (first) {
         // Expired held records are dropped before they could be sent. Records held during this send are not in the list.
         prune(held, () => removed++);
+        // Nothing can be sent until sphica init, which may never come
+        if (absent(file)) for (const waiting of [dir, callsDir()]) prune(waiting, () => removed++);
         for (const part of chunks(queued(held), BATCH)) {
           if (late()) break;
           await send(part);

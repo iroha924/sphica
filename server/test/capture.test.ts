@@ -20,6 +20,7 @@ import {
   fit,
   flush,
   HOLD_DAYS,
+  HOLD_MAX,
   isOwnerTurn,
   MAX_MESSAGE,
   type Observation,
@@ -1268,7 +1269,7 @@ test("without a database, session start reports it in the same box format", () =
   const missing = path.join(home, "無い.db");
   assert.equal(
     captureNotice(missing),
-    `✦ sphica: no database, so conversations are not recorded\n│ ${missing}\n╰─ Create it with sphica init`,
+    `✦ sphica: no database yet, so conversations wait in the queue for up to 30 days\n│ ${missing}\n╰─ Create it with sphica init`,
   );
 });
 
@@ -1760,6 +1761,40 @@ test("held records of a project registered later are sent, and expired ones are 
   } finally {
     await db.done();
   }
+});
+
+test("without a database the queue keeps only recent records, and one that exists but fails loses none", async () => {
+  const day = 24 * 60 * 60 * 1000;
+  const call = (i: number): Observation => ({
+    v: 1,
+    host: "claude-code",
+    session: "s-drain",
+    turn: null,
+    toolUse: `toolu_${i}`,
+    tool: "mcp__plugin_sphica_record__trace_begin",
+    owner: 1,
+    at: new Date().toISOString(),
+  });
+  const fill = () => {
+    reset();
+    const add = (t: number, i: number) => {
+      queue(spoolDir(), t, i, owned(registered, i));
+      fs.mkdirSync(callsDir(), { recursive: true });
+      fs.writeFileSync(path.join(callsDir(), `${t}-1-${i}.json`), JSON.stringify(call(i)));
+    };
+    add(Date.now() - (HOLD_DAYS + 1) * day, 0);
+    for (let i = 1; i <= HOLD_MAX + 5; i++) add(Date.now() - day + i, i);
+  };
+  fill();
+  await assert.rejects(flush(path.join(home, "none.db")), /No database/);
+  assert.deepEqual([left(spoolDir()), left(callsDir())], [HOLD_MAX, HOLD_MAX]);
+  assert.equal(readState().pruned?.count, 12);
+  const broken = path.join(home, "broken.db");
+  fs.writeFileSync(broken, "not a database");
+  fill();
+  await assert.rejects(flush(broken));
+  assert.deepEqual([left(spoolDir()), left(callsDir())], [HOLD_MAX + 6, HOLD_MAX + 6]);
+  reset();
 });
 
 test("a send stops between batches once its time budget is spent, after at least one batch of the queue", async () => {

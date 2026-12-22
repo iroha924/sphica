@@ -104,5 +104,14 @@ base: main
   - 完了条件: `node --test server/test/directory-branch.test.ts server/test/plugin.test.ts` → 全件成功
   - コミット: `fix: say what the directory branch, doctor, and the privacy page left out`
   - 結果: `node --test server/test/directory-branch.test.ts server/test/plugin.test.ts` → 直す前は `plugin.test.ts` が 2 件失敗、直した後は 73 件すべて成功
+- [x] T10: キューの上限を `init` の前にも働かせ、`doctor` を単純にし、プライバシーのページを実際の動きに合わせる
+  - 種別: 修正
+  - 計画: S1, S2, S3, S4
+  - 依存: T09（同じ箇所を直す）
+  - 変更: `server/src/capture.ts`, `server/test/capture.test.ts`, `server/src/plugin.ts`, `server/test/plugin.test.ts`, `scripts/directory-branch.mjs`, `scripts/lib/directory-branch.mjs`, `scripts/release-status.mjs`, `server/test/directory-branch.test.ts`, `docs/privacy.md`, `docs/ja/privacy.md`, `docs/data.md`, `docs/ja/data.md`
+  - red: `node --test server/test/capture.test.ts` → 直す前は、DB が無いときにキューが上限を超えて残る
+  - 完了条件: `node --test server/test/capture.test.ts server/test/plugin.test.ts server/test/directory-branch.test.ts` → 全件成功
+  - コミット: `fix(capture): bound the queue before sphica init`
+  - 結果: `node --test server/test/capture.test.ts server/test/plugin.test.ts server/test/directory-branch.test.ts` → 直す前は、キュー・`doctor`・ブランチのテストが失敗し、直した後は 147 件すべて成功
 
 ## 記録

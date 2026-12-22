@@ -6,7 +6,6 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { claudeVersions } from "./lib/claude-installs.mjs";
 import { branchReport } from "./lib/directory-branch.mjs";
 import { releaseVersions } from "./lib/release-scope.mjs";
 import { observe, settingsState } from "./lib/repo-settings.mjs";
@@ -77,7 +76,9 @@ let claudeObserved = false;
 try {
   const plugins = claudeText ? JSON.parse(claudeText) : [];
   claudeObserved = claudeText !== null;
-  claudeCaches = claudeVersions(plugins);
+  claudeCaches = plugins
+    .filter((entry) => entry.id?.startsWith("sphica@") && entry.scope === "user")
+    .map((entry) => entry.version ?? "unknown");
 } catch {
   claudeCaches = [];
 }

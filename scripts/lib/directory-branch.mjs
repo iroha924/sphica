@@ -40,9 +40,11 @@ export function missingRules(rules, rulesetOf) {
   return NEEDED.filter((type) => !rules.some((r) => r.type === type && guarding.has(r.ruleset_id)));
 }
 
-/** Who made a commit and what they called it, on one line and quoted: whoever pushed it chose both */
-export const madeBy = (git, commit) =>
-  git(["log", "-1", "--format=%an: %s", commit]).replace(/[^\p{L}\p{N}\p{P} -~]/gu, "?");
+/** Who made a commit and what they called it, on one line, short, and quoted: whoever pushed it chose both */
+export const madeBy = (git, commit) => {
+  const said = git(["log", "-1", "--format=%an: %s", commit]).replace(/[^\p{L}\p{N}\p{P} -~]/gu, "?");
+  return `by its author: ${JSON.stringify(said.slice(0, 120))}`;
+};
 
 /** release:status's line for the branch, from the exit code of a dry run (null when it was stopped) */
 export function branchReport(status) {
