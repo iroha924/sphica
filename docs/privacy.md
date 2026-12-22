@@ -6,20 +6,25 @@ Sphica keeps everything it records on your machine. The Sphica project receives 
 
 ## What Sphica collects
 
-In your interactive Claude Code and Codex sessions:
+In your Claude Code and Codex sessions (in Codex, also the `codex exec` runs you start yourself):
 
 - your prompts
 - the agent's final reply for each turn
 - the paths of changed files
 - in Claude Code, the questions the agent asks you with AskUserQuestion, and your answers
-- which records were shown to the agent
+- when the session started, and its git branch
+- which records Sphica showed the agent on its own
+
+From these, Sphica keeps the records your agent extracts: decisions, reasons, rejected options, and what was built. It does this on its own unless you turn it off.
+
+`sphica init` stores which GitHub account is yours: its id and login, when `gh` is signed in.
 
 When you ask for it, Sphica also stores:
 
-- pull request and issue text (`/sphica:harvest`, `/sphica:glean`) and the file lines `/sphica:glean` cites
+- pull request and issue text (`/sphica:harvest`, `/sphica:glean`) and the file lines `/sphica:glean` cites, with the GitHub login, account id, and role in the repository of whoever wrote the text
 - past sessions from Claude Code's and Codex's own logs (`sphica init --history`)
 
-These may contain personal data, if you or the people you quote put it there.
+The text may contain other personal data, if you or the people you quote put it there.
 
 ## What it is used for
 
@@ -27,7 +32,7 @@ To find earlier decisions and implementation, and to show the relevant ones to y
 
 ## Where it goes
 
-Data is stored under `~/.sphica`. Sphica makes no network connections itself. It runs `gh`, with your own sign-in, to read from GitHub.
+Data is stored under `~/.sphica`. Sphica makes no network connections itself. It runs `gh`, with your own sign-in, to read from GitHub, and `sphica doctor` runs `npm`, `claude`, and `codex` to check versions. `/sphica:export` writes records to a file when you ask.
 
 What Sphica shows your agent becomes part of that session, so it is sent to the provider of the model you use (such as Anthropic), under your agreement with them.
 
@@ -39,7 +44,7 @@ What Sphica shows your agent becomes part of that session, so it is sent to the 
 
 ## Your choices
 
-- Remove messages and other sources: `/sphica:forget`. [What forget leaves](data.md#secrets) lists the copies it does not reach.
+- Remove messages and other sources: `/sphica:forget`. Records extracted from them keep their own text. [What forget leaves](data.md#secrets) lists the copies it does not reach.
 - Delete everything under `~/.sphica`: `sphica uninstall`.
 - Turn off the automatic trace: see [Settings](settings.md).
 

@@ -59,5 +59,14 @@ base: main
   - 完了条件: `node --test server/test/directory-branch.test.ts` → 一致・不一致・読めないの 3 通りが期待どおり
   - コミット: `feat(release): report a stale directory branch`
   - 結果: `node --test server/test/directory-branch.test.ts` → 4 件成功（一致・不一致・読めない）。`bun run release:status` → ブランチが無い今は「none」と「remaining」に出る
+- [x] T05: レビューの指摘を直す（中身の比較、改行、プライバシーの漏れ）
+  - 種別: 修正
+  - 計画: S2, S3, S4
+  - 依存: T01（説明を直す）, T03（スクリプトを直す）, T04（知らせ方を直す）
+  - 変更: `scripts/directory-branch.mjs`, `scripts/lib/directory-branch.mjs`, `scripts/lib/directory-branch.d.mts`, `scripts/release-status.mjs`, `scripts/lib/release-finish.mjs`, `server/test/directory-branch.test.ts`, `docs/privacy.md`, `docs/ja/privacy.md`, `docs/data.md`, `docs/ja/data.md`, `.agents/skills/plugin-release/SKILL.md`
+  - red: `node --test server/test/directory-branch.test.ts` → 直す前は、改行の変換と、中身を変えられたブランチの見落としで失敗する
+  - 完了条件: `node --test server/test/directory-branch.test.ts` → 全件成功
+  - コミット: `fix(release): compare the directory branch's files with npm`
+  - 結果: `node --test server/test/directory-branch.test.ts` → 直す前は 4 件失敗、直した後は全件成功。本物の npm 0.6.76 への `--dry-run` は終了コード 2（ブランチがまだ無い）
 
 ## 記録

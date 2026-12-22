@@ -21,6 +21,7 @@ description: Ships changes to Sphica's MCP servers, CLI, capture and delivery ho
 
 **The source of truth is a single npm package**, and the Claude Code and Codex plugins point to it through the marketplace's `npm` source.
 Claude Code resolves the package with the npm client and unpacks the tarball into the plugin cache.
+Anthropic's plugin directory cannot read npm: it reads the branch `claude-directory`, which holds the published tarball's files (step 4 of "Confirming it arrived").
 
 - **No install scripts run, and no dependencies are installed.** The tarball must be self-contained
   (it ships one file each, bundled with `bun build`). The DB is `node:sqlite` (built into Node), so there are no native dependencies
@@ -183,9 +184,10 @@ in open sessions. `sphica doctor` shows "npm package versions" and "Plugin chann
    In sessions without an interactive terminal, MCP stays at the old version until the next session.
    In Codex, ask the owner to open `/hooks` and trust Sphica's hooks: Codex records trust per hook, so a hook added or changed by the update
    stays skipped until trusted (capture keeps running, which hides it)
-4. Run `node scripts/directory-branch.mjs`. It puts the tarball npm serves on the `claude-directory` branch, which Anthropic's plugin directory reads,
-   after checking its SBOM attestation. It pushes as a normal commit and never forces; running it again does nothing. `bun run release:status` names a branch
-   left behind. When it says the branch holds the same version with other files, stop and find out who pushed it
+4. Run `node scripts/directory-branch.mjs`. It puts the tarball npm serves on the `claude-directory` branch after checking its SBOM attestation. It pushes
+   as a normal commit and never forces; running it again does nothing. `bun run release:status` compares the branch's files with npm's, and names a branch
+   that is behind or was changed. When it says the branch holds other files than npm, stop and find out who pushed it. The branch does not follow
+   npm `latest` back to an older version: after such a rollback the directory keeps serving the bad version until a fixed, newer one is published
 5. In `sphica doctor`, check that the npm package matches between the repository and the global CLI, that the plugin channel matches between the repository
    and both hosts' caches, and that no reconnect instruction remains for the running MCP
 6. From a session after the update, call `status` and `search`, and check the contents of the changed MCP tools, Skills, and Agents. If capture

@@ -2,11 +2,11 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { branchReport, branchTip } from "./lib/directory-branch.mjs";
+import { branchReport } from "./lib/directory-branch.mjs";
 import { releaseVersions } from "./lib/release-scope.mjs";
 import { observe, settingsState } from "./lib/repo-settings.mjs";
 
@@ -58,21 +58,14 @@ try {
   tags = null;
 }
 const remoteTags = attempt("git", ["ls-remote", "--tags", "origin"]);
-let directoryVersion;
-try {
-  const tip = branchTip((args) =>
-    execFileSync("git", args, {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 30_000,
-    }).trim(),
-  );
-  directoryVersion = tip ? tip.version : null;
-} catch {
-  directoryVersion = undefined;
-}
-const directory = branchReport(directoryVersion, tags?.latest);
+// Two tarballs and their attestations at most, so it gets longer than one command does
+const directory = branchReport(
+  spawnSync(process.execPath, [path.join(root, "scripts/directory-branch.mjs"), "--dry-run"], {
+    cwd: root,
+    stdio: "ignore",
+    timeout: 120_000,
+  }).status,
+);
 const globalRoot = attempt("npm", ["root", "-g"]);
 const globalPackage = globalRoot
   ? manifestVersion(path.join(globalRoot, "sphica"), "package.json")

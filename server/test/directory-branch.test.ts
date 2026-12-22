@@ -9,7 +9,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { DIRECTORY_BRANCH, branchReport } from "../../scripts/lib/directory-branch.mjs";
+import { DIRECTORY_BRANCH, EXIT, branchReport } from "../../scripts/lib/directory-branch.mjs";
 import { tempDir } from "./temp-dir.ts";
 
 const SCRIPT = path.resolve(import.meta.dirname, "..", "..", "scripts/directory-branch.mjs");
@@ -17,21 +17,26 @@ const SCRIPT = path.resolve(import.meta.dirname, "..", "..", "scripts/directory-
 const FAKES = {
   npm: `
 const a = process.argv.slice(2);
-const version = process.env.FAKE_VERSION;
-if (a[0] === "view") console.log(JSON.stringify({ latest: version }));
-else {
+const registry = path.join(process.env.WORK, "registry.json");
+const bodies = fs.existsSync(registry) ? JSON.parse(fs.readFileSync(registry, "utf8")) : {};
+if (a[0] === "view") {
+  bodies[process.env.FAKE_VERSION] = process.env.FAKE_BODY;
+  fs.writeFileSync(registry, JSON.stringify(bodies));
+  console.log(JSON.stringify({ latest: process.env.FAKE_VERSION }));
+} else {
+  const version = a[1].slice("sphica@".length);
   const to = a[a.indexOf("--pack-destination") + 1];
   const from = fs.mkdtempSync(path.join(process.env.WORK, "pack-"));
   fs.mkdirSync(path.join(from, "package/dist"), { recursive: true });
   fs.writeFileSync(path.join(from, "package/package.json"), JSON.stringify({ version }));
-  fs.writeFileSync(path.join(from, "package/dist/cli.js"), process.env.FAKE_BODY + "\\r\\n");
+  fs.writeFileSync(path.join(from, "package/dist/cli.js"), bodies[version] + "\\r\\n");
   require("node:child_process").execFileSync("tar", ["czf", path.join(to, "s.tgz"), "-C", from, "package"]);
   console.log("s.tgz");
 }`,
   gh: `
 const a = process.argv.slice(2);
 if (a[0] === "repo") console.log("o/r");
-else process.exit(a.includes("refs/tags/v" + process.env.FAKE_VERSION) && !process.env.FAKE_NO_ATTESTATION ? 0 : 1);`,
+else process.exit(a.some((x) => x.startsWith("refs/tags/v")) && !process.env.FAKE_NO_ATTESTATION ? 0 : 1);`,
 };
 
 function setup() {
@@ -62,8 +67,10 @@ function setup() {
   git("init", "--quiet", clone);
   git("-C", clone, "remote", "add", "origin", origin);
   fs.writeFileSync(path.join(clone, "mine.txt"), "uncommitted");
-  // An ignore rule of the repository must not leave the build out
+  // Neither the repository's ignore rules nor its line-ending settings may change what goes on the branch
   fs.writeFileSync(path.join(clone, ".git/info/exclude"), "dist/\n");
+  fs.writeFileSync(path.join(clone, ".git/info/attributes"), "* text\n");
+  git("-C", clone, "config", "core.autocrlf", "true");
   const publish = (version: string, body: string, extra: Record<string, string> = {}, args: string[] = []) =>
     spawnSync(process.execPath, [SCRIPT, ...args], {
       cwd: clone,
@@ -72,13 +79,13 @@ function setup() {
     });
   const tip = () =>
     git("-C", origin, "for-each-ref", "--format=%(objectname)", `refs/heads/${DIRECTORY_BRANCH}`);
-  return { publish, tip, origin, clone, git };
+  return { publish, tip, origin, clone, git, work };
 }
 
 test("puts the published tarball on the branch, one commit per release, and leaves the checkout alone", () => {
   const { publish, tip, origin, clone, git } = setup();
   const dry = publish("1.2.9", "a", {}, ["--dry-run"]);
-  assert.equal(dry.status, 0, dry.stderr);
+  assert.equal(dry.status, EXIT.behind, dry.stderr);
   assert.equal(tip(), "", "a dry run pushes nothing");
 
   const first = publish("1.2.9", "a");
@@ -91,6 +98,7 @@ test("puts the published tarball on the branch, one commit per release, and leav
   );
   const created = tip();
 
+  assert.equal(publish("1.2.9", "a", {}, ["--dry-run"]).status, 0);
   const again = publish("1.2.9", "a");
   assert.equal(again.status, 0, again.stderr);
   assert.equal(tip(), created, "the same files make no commit");
@@ -109,15 +117,38 @@ test("refuses an older version, other files under a published version, and a tar
   const { publish, tip } = setup();
   assert.equal(publish("1.2.10", "b").status, 0);
   const before = tip();
-  for (const [result, message] of [
-    [publish("1.2.9", "a"), /newer than 1\.2\.9/],
-    [publish("1.2.10", "changed"), /already holds 1\.2\.10 with other files/],
-    [publish("1.2.11", "c", { FAKE_NO_ATTESTATION: "1" }), /no SBOM attestation/],
+  for (const [result, status, message] of [
+    [publish("1.2.9", "a"), EXIT.refused, /holds 1\.2\.10, newer than npm latest 1\.2\.9/],
+    [publish("1.2.10", "changed"), EXIT.refused, /holds other files than sphica 1\.2\.10 on npm/],
+    [publish("1.2.11", "c", { FAKE_NO_ATTESTATION: "1" }), 1, /could not verify/],
   ] as const) {
-    assert.equal(result.status, 1);
+    assert.equal(result.status, status, result.stderr);
     assert.match(result.stderr, message);
   }
   assert.equal(tip(), before);
+});
+
+test("refuses to build on a branch someone else changed, whatever version it names", () => {
+  for (const [file, text, message] of [
+    ["dist/cli.js", "changed", /holds other files than sphica 1\.2\.9 on npm/],
+    ["package.json", '{"version":"1.2.9\\u001b[2K\\nok"}', /names no release version/],
+  ] as const) {
+    const { publish, tip, origin, git, work } = setup();
+    assert.equal(publish("1.2.9", "a").status, 0);
+    const other = path.join(work, "other");
+    git("clone", "--quiet", "--branch", DIRECTORY_BRANCH, origin, other);
+    fs.writeFileSync(path.join(other, file), text);
+    git("-C", other, "commit", "--quiet", "-am", "x");
+    git("-C", other, "push", "--quiet", "origin", DIRECTORY_BRANCH);
+    const before = tip();
+    for (const version of ["1.2.9", "1.2.10"]) {
+      const result = publish(version, "a", {}, ["--dry-run"]);
+      assert.equal(result.status, EXIT.refused, result.stderr);
+      assert.match(result.stderr, message);
+      assert.equal(publish(version, "a").status, EXIT.refused);
+    }
+    assert.equal(tip(), before);
+  }
 });
 
 test("an origin that cannot be read is a failure, not a missing branch", () => {
@@ -128,11 +159,12 @@ test("an origin that cannot be read is a failure, not a missing branch", () => {
   assert.doesNotMatch(result.stdout, /holds sphica/);
 });
 
-test("release:status names a branch behind npm, and does not take an unread one for a missing one", () => {
-  assert.deepEqual(branchReport("1.2.3", "1.2.3"), { line: "1.2.3", issue: null, unknown: null });
-  for (const version of ["1.2.2", null])
-    assert.match(branchReport(version, "1.2.3").issue ?? "", /not at npm latest/);
-  const unread = branchReport(undefined, "1.2.3");
-  assert.equal(unread.issue, null);
-  assert.match(unread.unknown ?? "", /cannot observe/);
+test("release:status names a branch behind or changed, and reports one it could not compare as unknown", () => {
+  assert.deepEqual(branchReport(0), { line: "same as npm latest", issue: null, unknown: null });
+  assert.match(branchReport(EXIT.behind).issue ?? "", /directory-branch\.mjs$/);
+  assert.match(branchReport(EXIT.refused).issue ?? "", /--dry-run/);
+  for (const status of [1, null]) {
+    assert.equal(branchReport(status).issue, null);
+    assert.match(branchReport(status).unknown ?? "", /cannot compare/);
+  }
 });
