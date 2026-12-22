@@ -19,8 +19,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "plugin", "dist");
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: "inherit" });
 
-// **Do not add --minify.** The CLI's own argument error messages are chosen by the exception class's constructor.name,
-// so mangled class names fall back to stricli's default text.
+// Not minified, so that what ships can be read and compared with the source.
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
 // Metafiles stay outside plugin/ so they never ship.

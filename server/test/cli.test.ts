@@ -75,6 +75,16 @@ test("flags the command does not take and extra positional arguments fail by nam
     [["doctor", "--yes"], /Unknown flag: --yes/],
     [["uninstall", "--reindex"], /Unknown flag: --reindex/],
     [["doctor", "garbage"], /Extra argument: garbage/],
+    [["doctor", "--", "garbage"], /Extra argument: garbage/],
+    [["doctor", "-y"], /Unknown flag: -y/],
+    [["doctor", "--no-reindex"], /Unknown flag: --no-reindex/],
+    [["doctor", "--constructor"], /Unknown flag: --constructor/],
+    [["doctor", "--reindex=no"], /--reindex takes no value/],
+    [["uninstall", "--yes", "--yes"], /--yes can be given only once/],
+    [["init", "--name"], /--name needs a value/],
+    [["init", "--name="], /--name needs a value/],
+    // Taking --history as the name would register the project under it and import nothing
+    [["init", "--name", "--history"], /--name needs a value/],
   ] as const) {
     const r = run(...args);
     assert.notEqual(r.code, 0, `sphica ${args.join(" ")}: ${r.out}`);
@@ -180,7 +190,7 @@ test("a refused --name and the database's path cannot forge a line", () => {
 });
 
 test("no arguments and --help print usage listing init, doctor, and uninstall", () => {
-  for (const args of [[], ["--help"], ["-H"]]) {
+  for (const args of [[], ["--help"], ["-h"]]) {
     const r = run(...args);
     assert.equal(r.code, 0, `${args.join(" ")}: ${r.out}`);
     const commands = [...(r.out.split("Commands:")[1] ?? "").matchAll(/^ {2}(\S+) {2}/gm)].map((m) => m[1]);
@@ -188,8 +198,16 @@ test("no arguments and --help print usage listing init, doctor, and uninstall", 
   }
 });
 
-// uninstall deletes only ~/.sphica; the plugin, the marketplace, and the npm package are shown for the owner to remove
-test("uninstall refuses without --yes outside a terminal, then deletes ~/.sphica and shows the rest", () => {
+test("a command's --help lists its flags and runs nothing", () => {
+  const r = run("uninstall", "--yes", "--help");
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^ {2}--yes {2}\S/m);
+  assert.doesNotMatch(r.out, /\u2713 deleted|does not exist/);
+  assert.match(run("--version").out, /^\d+\.\d+\.\d+ {2}\S/);
+});
+
+// uninstall deletes only ~/.sphica; the plugin and the marketplace are shown for the owner to remove
+test("uninstall refuses without --yes, then deletes ~/.sphica and shows the rest", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-uninstall-"));
   try {
     runIn(home, "init");
@@ -202,11 +220,7 @@ test("uninstall refuses without --yes outside a terminal, then deletes ~/.sphica
     const done = runIn(home, "uninstall", "--yes");
     assert.equal(done.code, 0, done.out);
     assert.equal(fs.existsSync(data), false);
-    for (const want of [
-      /npm uninstall -g sphica/,
-      /claude plugin uninstall sphica@sphica/,
-      /codex plugin marketplace remove sphica/,
-    ])
+    for (const want of [/claude plugin uninstall sphica@sphica/, /codex plugin marketplace remove sphica/])
       assert.match(done.out, want, done.out);
     assert.match(runIn(home, "uninstall", "--yes").out, /does not exist/);
   } finally {

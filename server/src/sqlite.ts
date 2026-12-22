@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { constants as C, DatabaseSync } from "node:sqlite";
 import { outside } from "./panel.ts";
-import { packageVersionAt, ROOT } from "./plugin.ts";
+import { skill } from "./text.ts";
 
 /** Schema generation (the `sphica_generation` table). A database of another generation is refused without being changed. */
 const SCHEMA_GENERATION = 2;
@@ -33,8 +33,8 @@ export const sphicaHome = (): string => process.env.SPHICA_HOME || path.join(os.
 export const dbFile = (): string => process.env.SPHICA_DB || path.join(sphicaHome(), "sphica.db");
 
 /**
- * Whether Node has the APIs the permission boundary needs. **Never continue in a weaker state.** npm may only warn
- * about `engines`, so every entry point (MCP, recording, CLI) checks this (setAuthorizer is v24.10,
+ * Whether Node has the APIs the permission boundary needs. **Never continue in a weaker state.** Neither
+ * host checks `engines`, so every entry point (MCP, recording, CLI) checks this (setAuthorizer is v24.10,
  * enableDefensive is v24.12).
  */
 export function requireRuntime(): void {
@@ -43,10 +43,10 @@ export function requireRuntime(): void {
     throw new Error(`Sphica needs Node 24.15 or later (this is ${process.version}). Upgrade Node.`);
 }
 
-/** Never create a missing database silently (an empty file looks like "no records"). Only `sphica init` creates it. */
+/** Never create a missing database silently (an empty file looks like "no records"). Only init creates it. */
 export function requireFile(file: string): void {
   if (!fs.existsSync(file))
-    throw new Error(`No database at ${outside(file)}. Create it with \`sphica init\`.`);
+    throw new Error(`No database at ${outside(file)}. Create it with ${skill("init")}.`);
 }
 
 /**
@@ -66,7 +66,7 @@ export function prepare(raw: DatabaseSync, check: "generation" | "revision" | "n
   requireRevision(raw);
 }
 
-/** Also run by ingest and forget after each `begin immediate`: their connection can stay open while `sphica init` migrates the file. */
+/** Also run by ingest and forget after each `begin immediate`: their connection can stay open while init migrates the file. */
 export function requireRevision(raw: DatabaseSync): void {
   const got = (raw.prepare("pragma user_version").get() as { user_version: number } | undefined)
     ?.user_version;
@@ -75,16 +75,16 @@ export function requireRevision(raw: DatabaseSync): void {
 }
 
 /**
- * The database is at another revision than this Sphica. An older one is migrated by `sphica init` of **this** version: after a plugin
- * update the CLI installed with npm can still be the older one, whose init sees its own revision and migrates nothing.
+ * The database is at another revision than this Sphica. An older one is migrated by the init Skill of **this** version, which is the one
+ * the session that reads this message runs.
  */
 export class RevisionMismatch extends Error {
   constructor(got: number) {
     super(
       `The database schema is revision ${got}, but this Sphica expects revision ${SCHEMA_REVISION}. ` +
         (got < SCHEMA_REVISION
-          ? `Run \`npm i -g sphica@${packageVersionAt(ROOT) ?? "latest"}\`, then \`sphica init\` to migrate it (records are kept, and a backup is made first).`
-          : "Update sphica."),
+          ? `Run ${skill("init")} to migrate it (records are kept, and a backup is made first).`
+          : "Update the Sphica plugin."),
     );
   }
 }
@@ -110,11 +110,11 @@ export function generationOf(raw: DatabaseSync): number | null {
 function checkGeneration(raw: DatabaseSync): void {
   const got = generationOf(raw);
   if (got === SCHEMA_GENERATION) return;
-  if (got === null) throw new Error("The database has no sphica schema. Create it with `sphica init`.");
+  if (got === null) throw new Error(`The database has no sphica schema. Create it with ${skill("init")}.`);
   throw new Error(
     got < SCHEMA_GENERATION
-      ? "The database was made by Sphica 0.4 or earlier, and this Sphica cannot read it. Move it aside (it is left unchanged), then run `sphica init`."
-      : "The database was made by a newer Sphica. Update sphica.",
+      ? `The database was made by Sphica 0.4 or earlier, and this Sphica cannot read it. Move it aside (it is left unchanged), then run ${skill("init")}.`
+      : "The database was made by a newer Sphica. Update the Sphica plugin.",
   );
 }
 

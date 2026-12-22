@@ -63,7 +63,7 @@ bun run bundle      # build the MCP servers, CLI, and hook artifacts
 
 ### CLI output
 
-- Print CLI output with the parts in `server/src/cli/view.ts` (Clack in a terminal, indented text in pipes). Only the heading and the closing line start a line, so text from outside cannot forge lines <!-- invariant: view-parts -->
+- Print CLI output with the parts in `server/src/cli/view.ts` (indented text). Only the heading and the closing line start a line, so text from outside cannot forge lines <!-- invariant: view-parts -->
 
 ### Comments
 

@@ -351,7 +351,7 @@ function forgetAuthorizer(action: number, p1: string | null, p2: string | null):
 
 /**
  * Ingest and forget write (clearDeletedText aside) only inside a transaction whose `begin immediate` found this Sphica's revision: a
- * record server keeps its connection open while `sphica init` may migrate the database. Returns the authorizer's verdict for the
+ * record server keeps its connection open while init may migrate the database. Returns the authorizer's verdict for the
  * actions it decides, null for the rest. FTS5's own tables are left out: it writes them while committing, when no transaction shows.
  */
 function checkedWrites(
@@ -411,7 +411,7 @@ function checkedWrites(
 }
 
 /**
- * Opens a writing connection. Only owner's `sphica init` passes `create` (a missing database is never created silently).
+ * Opens a writing connection. Only owner's init passes `create` (a missing database is never created silently).
  * **The tokenizer function is always registered.** A connection without it writing to unit or source would fail the FTS trigger
  * with no such function (the index is never silently incomplete; fail-closed).
  */

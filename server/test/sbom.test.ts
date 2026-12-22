@@ -12,7 +12,7 @@ const notices = `# Third-party software included
 
 | package | version | license |
 |---|---|---|
-| @clack/prompts | 1.8.1 | MIT |
+| @acme/prompts | 1.8.1 | MIT |
 | ajv | 8.20.0 | MIT |
 | ajv | 8.20.0 | MIT |
 | zod | 4.6.5 | MIT |
@@ -30,7 +30,7 @@ test("passes when every bundled package is in the SBOM (scoped names included)",
     sbomProblems(
       notices,
       bom([
-        { group: "@clack", name: "prompts", version: "1.8.1" },
+        { group: "@acme", name: "prompts", version: "1.8.1" },
         { name: "ajv", version: "8.20.0" },
         { name: "zod", version: "4.6.5" },
       ]),
@@ -52,7 +52,7 @@ test("fails when a bundled package is missing from the SBOM or has a different v
   assert.deepEqual(
     got.map((f) => f.what),
     [
-      "the SBOM is missing @clack/prompts 1.8.1, which plugin/THIRD_PARTY_NOTICES.md lists as bundled",
+      "the SBOM is missing @acme/prompts 1.8.1, which plugin/THIRD_PARTY_NOTICES.md lists as bundled",
       "the SBOM is missing zod 4.6.5, which plugin/THIRD_PARTY_NOTICES.md lists as bundled",
       "the SBOM lists zod 4.6.4, which plugin/THIRD_PARTY_NOTICES.md does not list as bundled",
     ],
@@ -69,7 +69,7 @@ test("fails when the SBOM lists a package that is not bundled (a mismatched scop
   const got = sbomProblems(
     notices,
     bom([
-      { group: "@clack", name: "prompts", version: "1.8.1" },
+      { group: "@acme", name: "prompts", version: "1.8.1" },
       { name: "ajv", version: "8.20.0" },
       { name: "zod", version: "4.6.5" },
       { name: "typescript", version: "7.0.2" },
@@ -87,7 +87,7 @@ test("fails on a malformed row in the notices table instead of leaving it out of
   const got = sbomProblems(
     broken,
     bom([
-      { group: "@clack", name: "prompts", version: "1.8.1" },
+      { group: "@acme", name: "prompts", version: "1.8.1" },
       { name: "ajv", version: "8.20.0" },
       { name: "zod", version: "4.6.5" },
     ]),

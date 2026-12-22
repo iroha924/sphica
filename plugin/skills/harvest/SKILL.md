@@ -54,7 +54,7 @@ and only by saying so: "we rejected yarn", "let's keep SQLite". check refuses th
 
 - A contributor's suggestion (CONTRIBUTOR, NONE) is a proposal: `role: "proposes"`, and no adoption. It stays a candidate
 - A source marked `the owner` in context (`by <login> (CONTRIBUTOR, the owner)`) is the owner's own words, from the GitHub account
-  `sphica init` bound. It adopts like the owner's words anywhere, even where their association is CONTRIBUTOR
+  `/sphica:init` bound. It adopts like the owner's words anywhere, even where their association is CONTRIBUTOR
 - The merge only shows the code went in. It is evidence for an `implementation` (with the commit message, `role: "implements"`), never adoption
 - A resolved review thread is not agreement either
 - When the proposal changed after a reply (narrowed, widened, or replaced), quote the owner's or a maintainer's reply to the final version;

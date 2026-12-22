@@ -13,7 +13,6 @@ import type { DB } from "../src/db-types.ts";
 import { clearDeletedText, connectWriter, INGEST_TRIGGER_WRITES } from "../src/db-write.ts";
 import { inRolledBack, inTransaction, openReader, SCHEMA_REVISION } from "../src/db.ts";
 import { beginTrace, saveText } from "../src/extract.ts";
-import { packageVersionAt, ROOT } from "../src/plugin.ts";
 import { connectReader } from "../src/sqlite.ts";
 import { sha256 } from "../src/text.ts";
 import { at, hash, insert, message, project, run, session, type TempDb, tempDb } from "./temp-db.ts";
@@ -89,17 +88,17 @@ test("a database of an older generation, a newer revision, or no schema is refus
     `create table sphica_generation (generation integer); insert into sphica_generation values (2); pragma user_version = ${SCHEMA_REVISION + 1}`,
   );
   n.close();
-  assert.throws(() => connectReader(newer), /Update sphica/);
+  assert.throws(() => connectReader(newer), /Update the Sphica plugin/);
   const empty = path.join(dir, "empty.db");
   new DatabaseSync(empty).close();
-  assert.throws(() => connectReader(empty), /sphica init/);
+  assert.throws(() => connectReader(empty), /\/sphica:init/);
 });
 
 // An empty file would look like zero records. Only `sphica init` creates the database.
 test("a missing database is not created, and it stops", () => {
   const missing = path.join(os.tmpdir(), `sphica-missing-${process.pid}.db`);
-  assert.throws(() => connectReader(missing), /sphica init/);
-  assert.throws(() => connectWriter("capture", missing), /sphica init/);
+  assert.throws(() => connectReader(missing), /\/sphica:init/);
+  assert.throws(() => connectWriter("capture", missing), /\/sphica:init/);
   assert.equal(fs.existsSync(missing), false);
 });
 
@@ -837,9 +836,7 @@ test("the forget connection refuses a database of an older revision", () => {
   raw.close();
   assert.throws(
     () => connectWriter("forget", file),
-    new RegExp(
-      `Run \`npm i -g sphica@${packageVersionAt(ROOT)?.replaceAll(".", "\\.")}\`, then \`sphica init\` to migrate it`,
-    ),
+    /Run `\/sphica:init` \(`\$sphica:init` in Codex\) to migrate it/,
   );
   fs.rmSync(dir, { recursive: true, force: true });
 });

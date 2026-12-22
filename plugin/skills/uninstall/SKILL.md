@@ -35,4 +35,4 @@ allowed-tools: AskUserQuestion, mcp__plugin_sphica_sphica__status, mcp__plugin_s
    write to `~/.sphica` again from the next message on, so ask the user to run those commands now and then close open sessions
 
 When it fails because a file is in use (Windows keeps an open database from being deleted), part of the data may remain. Give the user the
-full command to run in a terminal after closing every Claude Code and Codex session, without `--yes` so that it asks there.
+full command to run in a terminal after closing every Claude Code and Codex session.

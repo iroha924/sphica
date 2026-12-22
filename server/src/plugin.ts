@@ -1,7 +1,7 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Versions of the npm package and the distributed plugin, and where each one runs from.
+// Versions of the installed plugin, and where each one runs from.
 //
 // Claude Code and Codex both copy the plugin to `<cache>/<marketplace>/sphica/<version>/`
 // and start MCP from there. Only Claude Code with a directory marketplace (observed in 2.1.268) and
@@ -18,14 +18,13 @@ import { caution, faint, type Mark, mark, outside, pad, width } from "./panel.ts
 import { readLimited } from "./read-limited.ts";
 
 const MANIFEST = path.join(".claude-plugin", "plugin.json");
-const PACKAGE = "package.json";
 /** The marketplace the README installs from */
 const MARKET = "sphica";
 /** Stands for a name marketOf refuses, so a command never names a marketplace Sphica did not come from */
 const UNNAMED = "<marketplace>";
 
 /**
- * A version as text safe to print and to paste after `npm i -g sphica@`. It comes from files of whatever directory doctor runs in, and
+ * A version as text safe to print. It comes from files of whatever directory doctor runs in, and
  * from other programs, so anything else is read as no version. Sphica publishes no prereleases.
  */
 const asVersion = (v: unknown): string | null =>
@@ -48,9 +47,6 @@ function manifestVersion(file: string): string | null {
 
 /** The version when root is a sphica package. null for a removed cache, another plugin, or a manifest that cannot be trusted as one. */
 export const versionAt = (root: string): string | null => manifestVersion(path.join(root, MANIFEST));
-
-/** The version when root is the sphica npm package, or null as in versionAt. It can move independently of the plugin channel version. */
-export const packageVersionAt = (root: string): string | null => manifestVersion(path.join(root, PACKAGE));
 
 /** One that cannot be read counts as different. installed bounds the read, since the other side may be any checkout's */
 function sameContents(file: string, installed: string): boolean {
@@ -98,13 +94,13 @@ export function compareVersions(a: string, b: string): number {
 const HOST_MARKS = new Set([".orphaned_at", ".in_use"]);
 
 /**
- * Files the bundle creates and npm ships but git does not track.
+ * Files the bundle creates and a release ships but git does not track.
  * **List files, not only directories** — forgetting the bundled notices made a healthy install show
  * "same version, different contents" (measured: comparing a package with itself differed only in THIRD_PARTY_NOTICES.md).
  */
 const GENERATED = /^(dist|db)\/|^THIRD_PARTY_NOTICES\.md$|^README\.md$/;
 
-/** Files the OS and editors create. Not tracked, and not packed by npm. */
+/** Files the OS and editors create. Not tracked, and not shipped. */
 const JUNK = /^\.DS_Store$|\.sw[a-p]$|~$/;
 
 /**
@@ -132,7 +128,7 @@ function distributed(root: string, tracked: boolean): Map<string, string> {
   if (tracked) {
     try {
       rels = listFiles(root, "tracked").filter((rel) => fs.existsSync(path.join(root, rel)));
-      // **Generated files are not tracked by git, but npm files ships them** (plugin/dist and plugin/db in .gitignore).
+      // **Generated files are not tracked by git, but a release ships them** (plugin/dist and plugin/db in .gitignore).
       // Comparing only tracked files would count everything installed but untracked as a difference and make a healthy install look broken.
       rels = [...rels, ...walk(root).filter((rel) => GENERATED.test(rel) && !JUNK.test(path.basename(rel)))];
     } catch {
@@ -221,7 +217,6 @@ const CACHED = /\/plugins\/cache\/[^/]+\/sphica\/[^/]+$/;
 
 export type Install = {
   version: string | null;
-  packageVersion?: string | null;
   root: string;
   /** The marketplace the host installed it from. Absent for the repository and the CLI, and when marketOf refuses the name */
   market?: string;
@@ -241,11 +236,6 @@ export type Seen = {
   /** The working tree's plugin/. Visible only when cwd or the CLI location is the sphica repository. */
   repository: Install | null;
   cli: Install;
-  /**
-   * The CLI installed with `npm i -g`. It can stay old apart from the running one (it updates separately from the plugin cache).
-   * null when not installed.
-   */
-  global: Install | null | Unknown;
   /** null when not installed. */
   claude: Install | null | Unknown;
   /** User installs from other marketplaces than `claude`'s */
@@ -261,19 +251,6 @@ export type Seen = {
 
 const unknown = (i: unknown): i is Unknown => typeof i === "object" && i !== null && "unknown" in i;
 
-/**
- * npm's own CLI script next to the running node, started through process.execPath: on Windows `npm` is a .cmd shim, which
- * execFile cannot start. null when node's layout has none there.
- */
-export function npmCli(execPath: string, platform: NodeJS.Platform): string | null {
-  const dir = path.dirname(execPath);
-  const at =
-    platform === "win32"
-      ? path.join(dir, "node_modules", "npm", "bin", "npm-cli.js")
-      : path.resolve(dir, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js");
-  return fs.existsSync(at) ? at : null;
-}
-
 /** The first `<name>.exe` on a Windows PATH. A .cmd of the same name is skipped: execFile cannot start it. */
 export function findExe(name: string, pathEnv: string, platform: NodeJS.Platform): string | null {
   const sep = platform === "win32" ? ";" : path.delimiter;
@@ -286,7 +263,6 @@ export function findExe(name: string, pathEnv: string, platform: NodeJS.Platform
 
 const install = (root: string): Install => ({
   version: versionAt(root),
-  packageVersion: packageVersionAt(root),
   root,
 });
 
@@ -459,29 +435,9 @@ export function observe(
       running = { unknown: "ps failed" };
     }
 
-  // **This is a separate path from the plugin cache.** `claude plugin update` does not update it, and on the day the database
-  // revision goes up, only the old CLI fails with "expects revision N".
-  let global: Seen["global"] = null;
-  const cli = npmCli(execPath, platform);
-  if (!cli && platform === "win32") global = { unknown: "no npm CLI next to node" };
-  else
-    try {
-      const [cmd, args] = cli ? [execPath, [cli, "root", "-g"]] : ["npm", ["root", "-g"]];
-      const out = execFileSync(cmd, args, {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 10_000,
-      });
-      const at = path.join(out.trim(), "sphica");
-      if (fs.existsSync(at)) global = install(at);
-    } catch {
-      global = { unknown: "npm root -g failed" };
-    }
-
   return {
     repository,
     cli: install(ROOT),
-    global,
     claude,
     claudeAlso,
     claudeVersion,
@@ -653,37 +609,17 @@ export function report(
       `${version}${i ? faint(outside(short(i.root))) : ""}${faint(aside)}${note ? `\n${indent}${caution(outside(note))}` : ""}`,
     );
   };
-  const packageInstall = (i: Install): Install => ({ version: i.packageVersion ?? null, root: i.root });
-  const packageBase = packageInstall(s.repository ?? s.cli);
-  const packageAgainst = (i: Install): { note?: string; update?: boolean } => {
-    const candidate = packageInstall(i);
-    if (!candidate.version || !packageBase.version) return {};
-    const c = compareVersions(candidate.version, packageBase.version);
-    if (c < 0)
-      return { note: `older than the repository npm package (${packageBase.version})`, update: true };
-    if (c > 0 && s.repository) {
-      return { note: `newer than the repository npm package (${packageBase.version}); the checkout is old` };
-    }
-    return {};
-  };
-
-  lines.push("npm package versions");
-  if (s.repository) row("repository", packageInstall(s.repository));
-  row("Running CLI", packageInstall(s.cli), packageAgainst(s.cli).note);
-  if (unknown(s.global)) say("none", "npm i -g CLI", `unknown (${s.global.unknown})`);
-  else if (s.global === null) say("none", "npm i -g CLI", "not installed");
-  else if (s.global && path.resolve(s.global.root) !== path.resolve(s.cli.root)) {
-    const { note, update } = packageAgainst(s.global);
-    if (update)
-      add({ who: "npm CLI", command: `npm i -g sphica@${packageBase.version ?? "<version>"}`, after: null });
-    row("npm i -g CLI", packageInstall(s.global), note);
-  }
-  lines.push("");
-  // **Usually there is no repository.** Users who installed from npm have no clone, and if comparison stopped there
-  // nobody would report the CLI and plugin drifting apart after separate updates
-  // (the CLI updates with `npm i -g`, the plugin with `claude plugin update`).
-  const base = s.repository ?? (s.cli.version ? s.cli : null);
-  const baseName = s.repository ? "repository" : "this CLI";
+  // **Usually there is no repository.** The two hosts are updated separately, so the newest install here shows which one is behind.
+  // The running one comes first: at equal versions it is the baseline whose contents the others are compared with
+  const base =
+    s.repository ??
+    [s.cli, ...(unknown(s.claude) || !s.claude ? [] : [s.claude, ...(s.claudeAlso ?? [])]), ...s.codex]
+      .filter((i) => i.version && fs.existsSync(i.root))
+      .reduce<Install | null>(
+        (best, i) => (best && compareVersions(i.version ?? "", best.version ?? "") <= 0 ? best : i),
+        null,
+      );
+  const baseName = s.repository ? "repository" : "the newest installed here";
 
   /**
    * Differences from the baseline, and whether a host update fixes them. At the same version the contents are compared too (so changes made without a version bump are caught).
@@ -696,13 +632,7 @@ export function report(
     if (!base?.version || !i.version) return {};
     const c = compareVersions(i.version, base.version);
     if (c < 0) return { note: `older than ${baseName} (${base.version})`, update: true };
-    if (c > 0) {
-      return {
-        note: s.repository
-          ? `newer than the repository (${base.version}); the repository checkout is old`
-          : `newer than this CLI (${base.version}). Match the CLI with \`npm i -g sphica@${i.version}\``,
-      };
-    }
+    if (c > 0) return { note: `newer than the repository (${base.version}); the repository checkout is old` };
     if (path.resolve(i.root) === path.resolve(base.root)) return {};
     // `tracked` is set only when the baseline is the repository's working tree. Comparing two installs has
     // no notion of tracking; the shipped files are on both sides as is.
@@ -720,11 +650,11 @@ export function report(
     };
   };
 
-  lines.push("Plugin channel versions");
+  lines.push("Plugin versions");
   if (s.repository) row("repository", s.repository);
-  else say("none", "repository", "not visible. Comparing against this CLI's version");
+  else say("none", "repository", "not visible. Comparing the installs with each other");
 
-  row("Plugin in this CLI", s.cli, against(s.cli).note);
+  row("Running from", s.cli, against(s.cli).note);
 
   if (unknown(s.claude)) say("none", "Claude Code", `unknown (${s.claude.unknown})`);
   else if (s.claude === null) say("none", "Claude Code", "not installed");
@@ -789,14 +719,6 @@ export function report(
         "Codex hooks",
         `${summary}; ${parts.map(([n, w]) => `${n} ${w}`).join(", ")}. ${steps.join("; ")}`,
       );
-    }
-  }
-
-  // The minimum without a visible repository: the same version with different contents on the two hosts. It does not claim which is older.
-  const x = s.codex.length === 1 ? s.codex[0] : undefined;
-  if (!base && s.claude && !unknown(s.claude) && x && s.claude.version === x.version) {
-    if (fs.existsSync(s.claude.root) && differingFiles(s.claude.root, x.root).length) {
-      say("warn", "Claude Code and Codex", "same version, different contents");
     }
   }
 

@@ -574,7 +574,7 @@ test("a review says why the git worker would not start, and keeps the slow-or-la
     const inTmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sphica-bridge-home-")));
     try {
       const why =
-        "Sphica's git worker would not start, because Sphica's git folder (.sphica/git under your home directory) overlaps the temp directory, which an agent can write (run sphica doctor in this work tree)";
+        "Sphica's git worker would not start, because Sphica's git folder (.sphica/git under your home directory) overlaps the temp directory, which an agent can write (run `/sphica:doctor` (`$sphica:doctor` in Codex) in this work tree)";
       await withHomeAt(inTmp, async () => {
         assert.deepEqual(await localChange(w.repo, ""), { problem: why });
         for (const reply of [

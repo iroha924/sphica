@@ -42,7 +42,7 @@ function heldBy(lock: string): string {
     process.kill(holder, 0);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ESRCH")
-      return `${lock} is held by process ${holder}, which is not running. If no sphica init is running, delete ${lock} and run this again.`;
+      return `${lock} is held by process ${holder}, which is not running. If no Sphica init is running, delete ${lock} and run this again.`;
   }
   return `${lock} is held by process ${holder}. Run this again when it finishes.`;
 }

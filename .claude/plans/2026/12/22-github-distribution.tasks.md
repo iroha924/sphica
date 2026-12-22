@@ -40,29 +40,32 @@ base: main
   - コミット: `feat(skills): run init, doctor, and uninstall as skills`
   - 結果: `mise exec -- bun run verify:ai` → 通過。`plugin/skills/init/SKILL.md` から `disable-model-invocation` を消すと「an agent can start it on its own」で落ちる
 
-- [ ] T03: 案内の文を Skill の名前に変える
+- [x] T03: 案内の文を Skill の名前に変える
   - 種別: 変更
   - 計画: S3
   - 依存: T02（案内する Skill が要る）
-  - 変更: `server/src/admin.ts`, `server/src/capture.ts`, `server/src/cli.ts`, `server/src/mcp.ts`, `server/src/mcp-record.ts`, `server/src/project.ts`, `server/src/read.ts`, `server/src/review-bridge.ts`, `server/src/sqlite.ts`, `server/src/file-lock.ts`, `scripts/check-tarball.mjs`, `server/test/`
-  - 完了条件: `git grep -nE "npm i -g|Run .sphica (init|doctor)" -- server/src` → 何も出ない
+  - 変更: `server/src/admin.ts`, `server/src/capture.ts`, `server/src/cli.ts`, `server/src/mcp.ts`, `server/src/mcp-record.ts`, `server/src/project.ts`, `server/src/read.ts`, `server/src/review-bridge.ts`, `server/src/sqlite.ts`, `server/src/file-lock.ts`, `server/src/text.ts`, `plugin/skills/forget/SKILL.md`, `plugin/skills/harvest/SKILL.md`, `scripts/check-tarball.mjs`, `server/test/`
+  - 完了条件: `git grep -nE "npm i -g|sphica (init|doctor)" -- server/src` → 端末に出す見出し（`sphica init` など）だけが出る
   - コミット: `feat(cli): point messages at the skills, not the npm command`
+  - 結果: `git grep -nE "npm i -g|sphica (init|doctor)" -- server/src` → `cli.ts` の見出し 4 行だけ
 
-- [ ] T16: CLI を小さく書き直し、ライブラリを 3 つ外す
+- [x] T16: CLI を小さく書き直し、ライブラリを 3 つ外す
   - 種別: 変更
   - 計画: S11
   - 依存: T03（同じファイルの案内の文を先に決める）
-  - 変更: `server/src/cli.ts`, `server/src/cli/view.ts`, `server/src/panel.ts`, `server/package.json`, `server/bun.lock`, `plugin/skills/uninstall/SKILL.md`, `scripts/check-pairs.mjs`, `scripts/bundle.mjs`, `server/test/cli.test.ts`, `server/test/admin.test.ts`, `server/test/view.test.ts`, `server/test/sbom.test.ts`
+  - 変更: `server/src/cli.ts`, `server/src/cli/view.ts`, `server/src/panel.ts`, `server/package.json`, `server/bun.lock`, `plugin/skills/uninstall/SKILL.md`, `scripts/check-pairs.mjs`, `scripts/bundle.mjs`, `CLAUDE.md`, `AGENTS.md`, `server/test/cli.test.ts`, `server/test/admin.test.ts`, `server/test/view.test.ts`, `server/test/sbom.test.ts`
   - 完了条件: `cd server && node --test test/cli.test.ts test/admin.test.ts test/view.test.ts test/sbom.test.ts` → 全部通る。`git grep -n "clack\|stricli\|fast-wrap-ansi" -- server scripts` に何も出ない
   - コミット: `refactor(cli): parse arguments with node and drop three libraries`
+  - 結果: `node --test test/*.test.ts` → 1,538 件通過、文言の直し残し 4 件。直した後の該当 5 ファイル → 227 件通過、失敗 0。`dist/cli.js` は 659,542 → 541,365 バイト。`git grep -n "clack\|stricli\|fast-wrap-ansi" -- server scripts` → 何も出ない
 
-- [ ] T04: doctor から npm を外す
+- [x] T04: doctor から npm を外す
   - 種別: 変更
   - 計画: S3
   - 依存: T03（同じ案内の関数を使う）
   - 変更: `server/src/plugin.ts`, `server/src/cli.ts`, `server/test/plugin.test.ts`, `server/test/cli.test.ts`
   - 完了条件: `cd server && node --test test/plugin.test.ts test/cli.test.ts` → 全部通る。`npm` が必ず失敗する PATH でも doctor の結果が変わらない
   - コミット: `feat(doctor): compare plugin installs only and stop running npm`
+  - 結果: `node --test test/plugin.test.ts test/cli.test.ts` → 全部通る。`node scripts/check-tarball.mjs sphica-0.7.0.tgz` → 63 ファイルで通過
 
 ## P2: 持ち主の承認 1 回で、GitHub だけに公開される
 
@@ -165,3 +168,5 @@ base: main
 - 2026-12-22 T01: 変更欄から `scripts/check-tarball.mjs` を外し（案内の文は T03 で変える）、入手先を固定している `check-ai-config.mjs` と、`bin` が無くなって不要になった実行権限の付与（`bundle.mjs`）、表示（`release-plan.mjs`）を足した
 - 2026-12-22 T02: README のコマンド表が Skill の一覧と対で検査されるため、T13 の予定だった README の書き換えと、`check-pairs.mjs` の CLI の表の検査の削除をここで行った
 - 2026-12-22 T16: 持ち主の指示で足した（plan の S11）
+- 2026-12-22 T03: 完了条件の grep を、見出しの `sphica init` を許す形に直した。T03・T16・T04 は同じ行を続けて書き換えるので 1 コミットにした
+- 2026-12-22 T04: リポジトリが見えないときの基準を「動いている CLI」から「入っている中で一番新しいもの」に変えた。CLI を別に更新する手順が無くなり、片方のホストが古いときに直し方を出せるようにするため

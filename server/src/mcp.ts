@@ -28,7 +28,7 @@ import { asOfLines, hitsReply, searchSources, searchUnits, sourcesReply } from "
 import { requireRuntime } from "./sqlite.ts";
 import { status } from "./status.ts";
 import { stopOnOverflow } from "./stdio-limit.ts";
-import { head, reason } from "./text.ts";
+import { head, reason, skill } from "./text.ts";
 import { timelineRefs } from "./timeline.ts";
 
 requireRuntime();
@@ -50,11 +50,11 @@ async function projectOf(
   meta: unknown,
 ): Promise<{ id: number; root: string; name: string } | string> {
   const place = identify(cwd || hostWorkspace(meta) || process.env.CLAUDE_PROJECT_DIR || process.cwd());
-  if (!place) return "This directory is not in a registered project (run `sphica init` there).";
+  if (!place) return `This directory is not in a registered project (run ${skill("init")} there).`;
   const id = await projectId(db, place.key);
   // The name comes from the remote spelling, which anyone can make arbitrarily long
   if (id === null)
-    return `${head(inline(place.name), 200)} is not registered with Sphica (run \`sphica init\` there).`;
+    return `${head(inline(place.name), 200)} is not registered with Sphica (run ${skill("init")} there).`;
   return { id, root: place.root, name: place.name };
 }
 

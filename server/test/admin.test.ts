@@ -13,7 +13,6 @@ import { fileURLToPath } from "node:url";
 import { bindOwner, dbInit, inspect, migrate, reindex } from "../src/admin.ts";
 import { connectWriter } from "../src/db-write.ts";
 import { SCHEMA_REVISION } from "../src/db.ts";
-import { packageVersionAt, ROOT } from "../src/plugin.ts";
 import { fakeGhPath } from "./fake-gh.ts";
 import { type Child, childEnv, runUntilSignal } from "./race.ts";
 import { at, hash } from "./temp-db.ts";
@@ -393,7 +392,7 @@ test("sphica init in a repository without a remote asks for --name and registers
   const repo = repoAt(tmp());
   const r = cli(home, "init", "--cwd", repo);
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /sphica init --name <name>/, r.out);
+  assert.match(r.out, /`\/sphica:init --name <name>` \(`\$sphica:init --name <name>` in Codex\)/, r.out);
   assert.deepEqual(projectKeys(home), []);
   const named = cli(home, "init", "--cwd", repo, "--name", "notes");
   assert.equal(named.code, 0, named.out);
@@ -612,9 +611,7 @@ test("sphica init migrates a revision 1 database in place and keeps its records"
   revision1(file);
   assert.throws(
     () => connectWriter("ingest", file),
-    new RegExp(
-      `Run \`npm i -g sphica@${packageVersionAt(ROOT)?.replaceAll(".", "\\.")}\`, then \`sphica init\` to migrate it`,
-    ),
+    /Run `\/sphica:init` \(`\$sphica:init` in Codex\) to migrate it/,
   );
   const said: string[] = [];
   const log = console.log;
@@ -817,7 +814,7 @@ test("sphica init that cannot take the write lock says no step was committed and
   assert.match(r.out, /Backed up: [\s\S]*No migration step was committed/, r.out);
   assert.match(r.out, /still at revision 1,/, r.out);
   assert.match(r.out, /the backup made for this run was removed/, r.out);
-  assert.match(r.out, /Run `sphica init` again when it has finished/, r.out);
+  assert.match(r.out, /Run `\/sphica:init` .* again when it has finished/, r.out);
   assert.doesNotMatch(r.out, /To go back to it/, r.out);
   assert.equal(revisionOf(file), 1);
   assert.deepEqual(backups(file), old, "failing again and again adds no backup and removes no older one");
@@ -845,7 +842,7 @@ test("a missing migration script says to reinstall, not to move the database or 
   assert.ok(error);
   assert.match(error.message, /no migration script for revision 2 /);
   assert.ok(error.message.includes(path.join(empty, "0002.sql")), error.message);
-  assert.match(error.message, /Reinstall sphica \(`npm i -g sphica@\d+\.\d+\.\d+`\)/);
+  assert.match(error.message, /Reinstall the Sphica plugin, then run `\/sphica:init`/);
   assert.match(error.message, /No migration step was committed/);
   assert.doesNotMatch(error.message, /Move the database aside|To go back to it|when it has finished/);
   assert.equal(revisionOf(file), 1);

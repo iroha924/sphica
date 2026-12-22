@@ -177,7 +177,7 @@ export function nameLocal(dir: string, name: string): Place {
       `${outside(place.root)} has a git remote, so its key is ${outside(place.key)}. Add it without --name.`,
     );
   const root = rootOf(dir);
-  // **Create the directory first.** `sphica init` creates ~/.sphica/, but a user may name a project before that.
+  // **Create the directory first.** init creates ~/.sphica/, but a user may name a project before that.
   // Writing without it fails with ENOENT, and the project cannot be named.
   fs.mkdirSync(path.dirname(localFile()), { recursive: true, mode: 0o700 });
   // Read under the lock: two inits that read before either writes would each drop the other's name. Readers take no lock, and the
@@ -190,7 +190,7 @@ export function nameLocal(dir: string, name: string): Place {
   return { key: `local:${name}`, root, name };
 }
 
-/** The project id, or null (only `sphica init` creates one). */
+/** The project id, or null (only init creates one). */
 export async function projectId(db: Reads, key: string): Promise<number | null> {
   const r = await db.selectFrom("project").select("id").where("key", "=", key).executeTakeFirst();
   return r?.id ?? null;
