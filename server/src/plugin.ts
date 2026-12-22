@@ -15,54 +15,48 @@ import { fileURLToPath } from "node:url";
 import { CODEX_TRUST_VERIFIED, type HookTrust, hookTrust, readHookStates } from "./codex-trust.ts";
 import { listFiles } from "./git.ts";
 import { caution, faint, inline, type Mark, mark, pad, width } from "./panel.ts";
+import { readLimited } from "./read-limited.ts";
 
 const MANIFEST = path.join(".claude-plugin", "plugin.json");
 const PACKAGE = "package.json";
 
 /**
  * A version as text safe to print and to paste after `npm i -g sphica@`. It comes from files of whatever directory doctor runs in, and
- * from other programs, so anything else is read as no version.
+ * from other programs, so anything else is read as no version. Sphica publishes no prereleases.
  */
 const asVersion = (v: unknown): string | null =>
-  typeof v === "string" && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(v) ? v : null;
+  typeof v === "string" && /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(v) ? v : null;
 
 /** Far above any manifest */
 const MANIFEST_MAX = 1024 * 1024;
 
-/** The size of a regular file, or null. A link is not followed: in a checkout it may lead to a device that never ends */
-function regularSize(file: string): number | null {
-  const st = fs.lstatSync(file, { throwIfNoEntry: false });
-  return st?.isFile() ? st.size : null;
-}
+/** A regular file's bytes, through a link too (some package managers link each file of an install) */
+const readThrough = (file: string, limit: number) => readLimited(fs.realpathSync(file), limit);
 
-function readManifest(file: string): { name?: unknown; version?: unknown } {
-  const size = regularSize(file);
-  if (size === null || size > MANIFEST_MAX) throw new Error("not a manifest");
-  return JSON.parse(fs.readFileSync(file, "utf8"));
-}
-
-function sameContents(p: string, q: string): boolean {
-  const size = regularSize(p);
-  return size !== null && size === regularSize(q) && fs.readFileSync(p).equals(fs.readFileSync(q));
-}
-
-/** The version when root is a sphica package. null for a removed cache or another plugin. */
-export function versionAt(root: string): string | null {
+function manifestVersion(file: string): string | null {
   try {
-    const m = readManifest(path.join(root, MANIFEST));
+    const m = JSON.parse(String(readThrough(file, MANIFEST_MAX))) as { name?: unknown; version?: unknown };
     return m.name === "sphica" ? asVersion(m.version) : null;
   } catch {
     return null;
   }
 }
 
-/** The version when root is the sphica npm package. It can move independently of the plugin channel version. */
-export function packageVersionAt(root: string): string | null {
+/** The version when root is a sphica package. null for a removed cache, another plugin, or a manifest that cannot be trusted as one. */
+export const versionAt = (root: string): string | null => manifestVersion(path.join(root, MANIFEST));
+
+/** The version when root is the sphica npm package, or null as in versionAt. It can move independently of the plugin channel version. */
+export const packageVersionAt = (root: string): string | null => manifestVersion(path.join(root, PACKAGE));
+
+/** One that cannot be read counts as different. installed bounds the read, since the other side may be any checkout's */
+function sameContents(file: string, installed: string): boolean {
   try {
-    const m = readManifest(path.join(root, PACKAGE));
-    return m.name === "sphica" ? asVersion(m.version) : null;
+    const limit = fs.statSync(installed).size;
+    const bytes = readThrough(file, limit);
+    const theirs = readThrough(installed, limit);
+    return bytes !== null && theirs !== null && bytes.equals(theirs);
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -109,14 +103,25 @@ const GENERATED = /^(dist|db)\/|^THIRD_PARTY_NOTICES\.md$|^README\.md$/;
 /** Files the OS and editors create. Not tracked, and not packed by npm. */
 const JUNK = /^\.DS_Store$|\.sw[a-p]$|~$/;
 
-/** Package files under root. Marker directories are not entered (they vanish if a session ends during the scan). */
+/**
+ * Package files under root, named with `/` as git names them. Marker directories are not entered (they vanish if a session ends during
+ * the scan). A directory that cannot be listed stands for its files: an error would carry its path, which a checkout chooses.
+ */
 function distributed(root: string, tracked: boolean): Map<string, string> {
-  const walk = (dir: string): string[] =>
-    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+  const name = (abs: string) => path.relative(root, abs).split(path.sep).join("/");
+  const walk = (dir: string): string[] => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return [name(dir)];
+    }
+    return entries.flatMap((e) => {
       if (dir === root && HOST_MARKS.has(e.name)) return [];
       const abs = path.join(dir, e.name);
-      return e.isDirectory() ? walk(abs) : e.isFile() ? [path.relative(root, abs)] : [];
+      return e.isDirectory() ? walk(abs) : e.isFile() ? [name(abs)] : [];
     });
+  };
   // The repository ships what git tracks plus what the bundle creates.
   // Ignored files and editor temporary files are not counted as differences.
   let rels: string[] | undefined;
@@ -553,8 +558,10 @@ export function report(
     if (m === "fail") failures.push(label);
     lines.push(`  ${mark(m)} ${pad(label, 19)}${text}`);
   };
-  // Paths, file names, and reasons come from outside: kept on one line, so none can pass for a row or a command of doctor's own
-  const say = (m: Mark, label: string, text: string) => put(m, label, inline(text));
+  // Paths, file names, and reasons come from outside: kept on one line, so none can pass for a row or a command of doctor's own. Runs of
+  // spaces become one, or a terminal wraps a padded path into lines that start where rows do
+  const outside = (text: string) => inline(text).replace(/\s+/g, " ");
+  const say = (m: Mark, label: string, text: string) => put(m, label, outside(text));
   // The reason goes on the next line aligned with the path column, not after the path (with a long path it wraps off the right edge)
   const row = (
     label: string,
@@ -568,7 +575,7 @@ export function report(
     put(
       m,
       label,
-      `${version}${i ? faint(inline(short(i.root))) : ""}${faint(aside)}${note ? `\n${indent}${caution(inline(note))}` : ""}`,
+      `${version}${i ? faint(outside(short(i.root))) : ""}${faint(aside)}${note ? `\n${indent}${caution(outside(note))}` : ""}`,
     );
   };
   const packageInstall = (i: Install): Install => ({ version: i.packageVersion ?? null, root: i.root });

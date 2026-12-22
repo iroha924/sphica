@@ -112,7 +112,9 @@ const TEXT: ApplicationText = {
     ),
   exceptionWhileParsingArguments: (e) =>
     failed(e instanceof ArgumentScannerError ? describeScannerError(e) : reason(e)),
-  exceptionWhileRunningCommand: (e) => failed(reason(e)),
+  // A file error quotes its path, and a checkout chooses names with line breaks in them
+  exceptionWhileRunningCommand: (e) =>
+    failed(e instanceof Error && "path" in e ? inline(reason(e)) : reason(e)),
   commandErrorResult: (e) => failed(e.message),
 };
 
