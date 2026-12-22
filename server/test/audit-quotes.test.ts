@@ -27,7 +27,7 @@ test("the audit lists rows resting on quoted words by kind, leaves sound rows ou
       root: null,
       sources: null,
     };
-    // Rows saved through the checks: an adoption, a reconsider condition, and a field definition, all in the owner's own words
+    // Rows saved through the checks: an adoption and a reconsider condition, both in the owner's own words
     await inTransaction(db.ingest, async (trx) => {
       const runId = await openRun(trx, {
         projectId: p,
@@ -37,16 +37,6 @@ test("the audit lists rows resting on quoted words by kind, leaves sound rows ou
         draftId: "d1",
       });
       const checked = await checkRecord(trx, t, {
-        field_defs: [
-          {
-            name: "tenant",
-            type: "text",
-            label: "Tenant",
-            description: "The tenant affected",
-            kinds: ["decision"],
-            quote: { source: `s${m}`, quote: "Track the tenant." },
-          },
-        ],
         units: [
           {
             key: "storage",
@@ -74,6 +64,20 @@ test("the audit lists rows resting on quoted words by kind, leaves sound rows ou
       });
       assert.deepEqual(checked.errors, []);
       await saveRecord(trx, t, runId, checked, []);
+    });
+    // A field definition from a release that could still save one
+    const track = locate(text, "Track the tenant.") ?? [0, 0];
+    insert(db, "field_def", {
+      project_id: p,
+      name: "tenant",
+      type: "text",
+      label: "Tenant",
+      description: "The tenant affected",
+      source_id: m,
+      span_start: track[0],
+      span_end: track[1],
+      run_id: run(db, p),
+      added_at: at("2026-09-27T00:00:00Z"),
     });
     const unit = Number(db.owner.prepare("select id from unit where key = 'trace:ext-s1/storage'").get()?.id);
     assert.deepEqual(await auditQuotes(db.reader), {

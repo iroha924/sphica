@@ -49,7 +49,7 @@ const REPAIR: Record<Finding["kind"], string> = {
   "anchor reason":
     "put the record back where it belongs with glean's anchor or replace_anchor. The retired anchor's row stays",
   "field definition":
-    "a definition cannot be changed or withdrawn: define the field again under another name, or forget the message, which removes the message and everything that quotes it",
+    "a definition cannot be changed or withdrawn, and no release since 0.8.0 adds one: forget the message, which removes the message and everything that quotes it, or leave it",
 };
 
 /** What can be said of the rows whose words cannot be checked: what to look at, and what cannot be undone. One line per kind that has rows. */

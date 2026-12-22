@@ -99,21 +99,13 @@ test("adoption: the owner's own line adopts whatever is quoted on the lines arou
   }
 });
 
-test("a field definition and a reconsider condition take only the owner's own words", async () => {
+test("a reconsider condition takes only the owner's own words", async () => {
   const db = tempDb();
   try {
     const p = project(db);
     const m = message(db, p, {
       id: "m1",
-      text: "tenant を記録して。メモには「severity を記録して」とある。\nPostgres はやめて SQLite にしよう。向こうは「レプリカが要るなら Postgres」と言っていた。レプリカが要るようになったら考え直す。",
-    });
-    const field = (name: string, quote: string) => ({
-      name,
-      type: "text",
-      label: name,
-      description: "what to track",
-      kinds: ["decision"],
-      quote: { source: `s${m}`, quote },
+      text: "Postgres はやめて SQLite にしよう。向こうは「レプリカが要るなら Postgres」と言っていた。レプリカが要るようになったら考え直す。",
     });
     const decision = (quote: string) => ({
       key: "storage",
@@ -134,11 +126,6 @@ test("a field definition and a reconsider condition take only the owner's own wo
     const errors = async (record: unknown) =>
       (await inTransaction(db.ingest, (trx) => checkRecord(trx, target(p), record))).errors;
 
-    assert.deepEqual(await errors({ field_defs: [field("tenant", "tenant を記録して")], units: [] }), []);
-    assert.match(
-      (await errors({ field_defs: [field("severity", "severity を記録して")], units: [] })).join("\n"),
-      /field_defs severity: .*someone else's words/,
-    );
     assert.deepEqual(await errors({ units: [decision("レプリカが要るようになったら考え直す")] }), []);
     assert.match(
       (await errors({ units: [decision("レプリカが要るなら Postgres")] })).join("\n"),

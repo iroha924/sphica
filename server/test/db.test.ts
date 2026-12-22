@@ -155,6 +155,16 @@ test("the ingest connection can write rows but cannot change the schema", () => 
     assert.match(attempt(ingest, ddl) ?? "", /not authorized/, ddl);
 });
 
+test("the ingest connection writes no custom field: the trial is over, and its tables only keep what earlier releases saved", () => {
+  const source = message(db, p, { id: "field-source", text: "Track the tenant." });
+  const r = run(db, p);
+  for (const write of [
+    `insert into field_def (project_id, name, type, label, description, source_id, span_start, span_end, run_id, added_at) values (${p}, 'tenant', 'text', 'Tenant', 'd', ${source}, 0, 5, ${r}, '${now}')`,
+    `insert into unit_field (unit_id, field_def_id, value, source_id, span_start, span_end, run_id, added_at) values (1, 1, 'acme', ${source}, 0, 5, ${r}, '${now}')`,
+  ])
+    assert.match(attempt(ingest, write) ?? "", /not authorized/, write);
+});
+
 test("the ingest connection writes a retired anchor's reason but never changes or removes one", () => {
   const r = run(db, p);
   const u = insert(db, "unit", {

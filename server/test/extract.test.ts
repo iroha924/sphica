@@ -3028,26 +3028,16 @@ test("trace: a closing part too long for a page goes on through the run's own cu
   const db: TempDb = tempDb();
   try {
     const p = project(db);
-    const said = message(db, p, { id: "m1", text: "Track these fields." });
-    const r = Number(
-      db.owner
-        .prepare(
-          "insert into extraction_run (project_id, origin, target, status, started_at) values (?, 'trace', 'session:s1', 'saved', '2026-09-10T00:00:00.000Z') returning id",
-        )
-        .get(p)?.id,
-    );
-    for (let i = 0; i < 60; i++)
-      insert(db, "field_def", {
-        project_id: p,
-        name: `field_${i}`,
-        type: "text",
-        label: `Field ${i}`,
-        description: "d".repeat(500),
-        source_id: said,
-        span_start: 0,
-        span_end: 5,
-        run_id: r,
-        added_at: "2026-09-10T00:00:00.000Z",
+    message(db, p, { id: "m1", text: "Move these files." });
+    const long = (i: number) => `src/${"d".repeat(500)}-${i}.ts`;
+    for (let i = 0; i < 120; i++)
+      insert(db, "edit_observation", {
+        session_id: "s1",
+        turn_id: "t1",
+        tool_event_id: `e${i}`,
+        path: long(i),
+        via: "tool",
+        observed_at: "2026-09-10T00:00:00.000Z",
       });
     const run = await beginTrace(db.ingest, p, "s1");
     const pages = [await contextText(db.ingest, run, p, null)];
@@ -3060,10 +3050,9 @@ test("trace: a closing part too long for a page goes on through the run's own cu
     assert.ok(pages.length >= 2, `${pages.length} pages`);
     for (const page of pages)
       assert.ok(Buffer.byteLength(framed(page)) <= READ_BUDGET, `a page of ${Buffer.byteLength(page)} bytes`);
-    // Nothing is left out: every definition is on one of the pages, whole
+    // Nothing is left out: every edit is on one of the pages, whole
     const all = pages.join("\n");
-    for (let i = 0; i < 60; i++)
-      assert.match(all, new RegExp(`^- field_${i} \\(text; every kind\\) Field ${i}: d{500}$`, "m"));
+    for (let i = 0; i < 120; i++) assert.ok(all.includes(`- ${long(i)} (tool, t1)`), `edit ${i}`);
     assert.doesNotMatch(all, /left out/);
     // A cursor of the closing part is this run's alone
     const other = await beginTrace(db.ingest, p, "s1");

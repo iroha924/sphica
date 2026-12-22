@@ -257,6 +257,62 @@ export function aiDecided(db: TempDb, p: number, key: string, text: string, anch
 }
 
 /**
+ * Inserts an active finding that carries a value of the project's `tenant` field, both quoting `source`: rows as releases before 0.8.0
+ * saved them. Nothing writes them now, and reading and forgetting still have to handle them.
+ */
+export function withTenant(
+  db: TempDb,
+  p: number,
+  v: { key: string; text: string; source: number; value: string; quote: [start: number, end: number] },
+): number {
+  const now = at("2026-09-27T00:00:00Z");
+  const r = run(db, p);
+  const cite = { source_id: v.source, run_id: r, added_at: now };
+  const field = insert(db, "field_def", {
+    project_id: p,
+    name: "tenant",
+    type: "text",
+    label: "Tenant",
+    description: "The tenant affected",
+    span_start: 0,
+    span_end: 5,
+    ...cite,
+  });
+  const unit = insert(db, "unit", {
+    project_id: p,
+    key: v.key,
+    kind: "finding",
+    text: v.text,
+    extraction: "supported",
+    run_id: r,
+    created_at: now,
+    content_hash: hash(v.text.length),
+  });
+  insert(db, "unit_evidence", { unit_id: unit, role: "states", span_start: 0, span_end: 5, ...cite });
+  insert(db, "unit_field", {
+    unit_id: unit,
+    field_def_id: field,
+    value: v.value,
+    span_start: v.quote[0],
+    span_end: v.quote[1],
+    ...cite,
+  });
+  for (const [from, to] of [
+    [null, "candidate"],
+    ["candidate", "active"],
+  ] as const)
+    insert(db, "unit_state", {
+      unit_id: unit,
+      from_state: from,
+      to_state: to,
+      at: now,
+      reason: "r",
+      run_id: r,
+    });
+  return unit;
+}
+
+/**
  * Inserts n active records adopted by the owner's words, in one transaction through prepared statements: far faster than the save path
  * when a test needs tens of thousands. Each goes candidate → active with its evidence and adoption, as the schema requires.
  */

@@ -168,8 +168,6 @@ const INGEST_INSERTS = new Set([
   "unit_anchor_retirement",
   "unit_command",
   "unit_alias",
-  "field_def",
-  "unit_field",
   "work",
   "artifact_link",
 ]);

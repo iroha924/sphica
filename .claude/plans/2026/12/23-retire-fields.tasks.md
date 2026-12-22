@@ -22,13 +22,14 @@ base: main
 
 新しい項目を保存できなくし、使えなくなるコマンドと説明を無くす。
 
-- [ ] T01: 項目の保存を止める
+- [x] T01: 項目の保存を止める
   - 種別: 削除
   - 計画: S1
   - 依存: なし
   - 変更: `server/src/record.ts`, `server/src/extract.ts`, `server/src/glean.ts`, `server/src/db-write.ts`, `server/src/knowledge.ts`, `scripts/check-pairs.mjs`, `scripts/check-architecture.mjs`, `plugin/skills/trace/SKILL.md`, `plugin/skills/harvest/SKILL.md`, `plugin/skills/glean/SKILL.md`, `server/evals/acceptance/cases.json`, `server/evals/acceptance/driver.ts`, `server/test/record.test.ts`, `server/test/db.test.ts`, `server/test/search.test.ts`, `server/test/forget.test.ts`, `plugin/package.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`, `.claude-plugin/marketplace.json`
   - 完了条件: `cd server && mise exec -- bun run test` → 失敗 0 件。`field_defs` か `fields` を含む保存が断られ何も書かれないこと、ingest が 2 つの表へ書けないこと、前からある値を read・search・forget が扱うことのテストを含む
   - コミット: `feat(record)!: stop saving custom fields on records (T01)`
+  - 結果: 全テスト 1550 件が通過（2026-12-23）。変更前のコードでは、保存できてしまう・ingest が書けてしまうという理由で新しいテスト 2 件が失敗
 
 - [ ] T02: fields のコマンドとツールを外し、文書を合わせる
   - 種別: 削除

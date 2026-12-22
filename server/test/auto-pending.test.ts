@@ -332,7 +332,7 @@ test("auto pending: an automatic run's record must quote a message it traces, no
   }
 });
 
-test("auto pending: an automatic run defines no field from context, and updates work only beside a record of its targets", async () => {
+test("auto pending: an automatic run updates work only beside a record of its targets", async () => {
   const db: TempDb = tempDb();
   try {
     const p = project(db);
@@ -342,27 +342,13 @@ test("auto pending: an automatic run defines no field from context, and updates 
     await saveText(db.ingest, first, p, null, { units: [] });
     message(db, p, { id: "m2", text: "Okay.", speaker: "assistant", sent: "2026-09-10T00:05:00Z" });
     const second = await beginTrace(db.ingest, p, "s1");
-    const read = await pages(db, second, p, true);
-    const old = refs(read[0] ?? "")[0];
-    const fields = {
-      units: [],
-      field_defs: [
-        {
-          name: "severity",
-          type: "text",
-          label: "Severity",
-          description: "How bad",
-          kinds: ["finding"],
-          quote: { source: `s${old}`, quote: "Track severity on every finding." },
-        },
-      ],
-    };
+    await pages(db, second, p, true);
     const work = {
       units: [],
       work: { key: "w", title: "Severity", goal: "g", current: "c", next: [], status: "active" },
     };
     const works = { units: [], work: [work.work, { ...work.work, key: "w2" }] };
-    for (const record of [fields, work, works]) {
+    for (const record of [work, works]) {
       const checked = await checkText(db.ingest, second, p, null, record);
       assert.equal(checked.ok, false, JSON.stringify(record).slice(0, 40));
       assert.match(checked.text, /automatic run/);
