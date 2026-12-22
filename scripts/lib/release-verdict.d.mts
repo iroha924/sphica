@@ -15,9 +15,8 @@ export function writeVerdict(o: {
   base: string;
   out: string;
   cwd: string;
-  get?: (url: string, init?: { signal?: AbortSignal }) => Promise<Response>;
   env?: Record<string, string | undefined>;
-}): Promise<WrittenVerdict>;
+}): WrittenVerdict;
 export interface Run {
   id: number;
   run_attempt: number;

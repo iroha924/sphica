@@ -98,13 +98,14 @@ base: main
   - コミット: `feat(release): finish by checking the plugin tag and attach the tarball`
   - 結果: `cd server && node --test test/release-finish.test.ts` → 12 件通過、失敗 0
 
-- [ ] T08: 依存だけの変更を、直前のタグと比べる
+- [x] T08: 依存だけの変更を、直前のタグと比べる
   - 種別: 変更
   - 計画: S5
   - 依存: T05（タグの中身を読む）
   - 変更: `scripts/lib/tarball-diff.mjs`, `scripts/lib/release-verdict.mjs`, `scripts/release-verdict.mjs`, `scripts/lib/tarball-diff.d.mts`, `scripts/lib/release-verdict.d.mts`, `scripts/check-mcp-version.mjs`, `server/test/tarball-diff.test.ts`, `server/test/release-verdict.test.ts`, `server/test/check-mcp-version.test.ts`, `server/test/release-plan.test.ts`
   - 完了条件: `cd server && node --test test/tarball-diff.test.ts test/release-verdict.test.ts` → 全部通る
   - コミット: `feat(release): compare dependency changes with the last plugin tag`
+  - 結果: `cd server && node --test test/tarball-diff.test.ts test/release-verdict.test.ts` → 5 件通過、失敗 0
 
 - [ ] T09: release.yml から npm を外す
   - 種別: 変更
@@ -174,3 +175,4 @@ base: main
 - 2026-12-22 T03: 完了条件の grep を、見出しの `sphica init` を許す形に直した。T03・T16・T04 は同じ行を続けて書き換えるので 1 コミットにした
 - 2026-12-22 T04: リポジトリが見えないときの基準を「動いている CLI」から「入っている中で一番新しいもの」に変えた。CLI を別に更新する手順が無くなり、片方のホストが古いときに直し方を出せるようにするため
 - 2026-12-22 T07: npm の来歴の代わりに、来歴の証明も `gh attestation verify` で確かめる
+- 2026-12-22 T08: 判定の JSON の `npm` を `release`（バージョンとタグのコミット）に変えたので、読む側のテストも直した。`main-version-check.mjs` と `check.yml` は変更が要らなかった

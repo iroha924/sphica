@@ -245,8 +245,8 @@ function main() {
     if (v.tree !== git("write-tree").trim()) return "the verdict is for another tree";
     // The base's release is what the tarball was compared with; a push to main reuses its pull request's verdict, whose base commit differs
     const released = sameName(ref) ? JSON.parse(at(ref, PACKAGE)).version : undefined;
-    if (v.npm?.version !== released)
-      return `the verdict compared with ${v.npm?.version ?? "no release"}, not the base's ${released ?? "release"}`;
+    if (v.release?.version !== released)
+      return `the verdict compared with ${v.release?.version ?? "no release"}, not the base's ${released ?? "release"}`;
     return null;
   }
 }

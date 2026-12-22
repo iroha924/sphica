@@ -8,6 +8,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { gitIn } from "./plugin-tag.mjs";
+import { pluginTag } from "./release-scope.mjs";
 import { verdictFor } from "./tarball-diff.mjs";
 
 const toolVersion = (program) => {
@@ -20,23 +22,23 @@ const toolVersion = (program) => {
 
 /**
  * Compares packed with the release named by plugin/package.json at base in the repository at cwd, writes the verdict to out, and
- * returns it. get is fetch, or a stand-in in tests; env gives the run (GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT).
+ * returns it. env gives the run (GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT).
  */
-export async function writeVerdict({ packed, base, out, cwd, get = fetch, env = process.env }) {
-  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-  const baseSha = git("rev-parse", `${base}^{commit}`);
-  const pkg = JSON.parse(git("show", `${baseSha}:plugin/package.json`));
+export function writeVerdict({ packed, base, out, cwd, env = process.env }) {
+  const git = gitIn(cwd);
+  const baseSha = git(["rev-parse", `${base}^{commit}`]);
+  const { version } = JSON.parse(git(["show", `${baseSha}:plugin/package.json`]));
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "release-verdict-"));
   let result;
   try {
-    result = await verdictFor({ packed, name: pkg.name, version: pkg.version, work, get });
+    result = verdictFor({ git, packed, version, work });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
   const verdict = {
     ...result,
-    checkout: git("rev-parse", "HEAD"),
-    tree: git("rev-parse", "HEAD^{tree}"),
+    checkout: git(["rev-parse", "HEAD"]),
+    tree: git(["rev-parse", "HEAD^{tree}"]),
     base: baseSha,
     tools: { node: process.version, bun: toolVersion("bun"), npm: toolVersion("npm") },
     run: { id: env.GITHUB_RUN_ID ?? null, attempt: env.GITHUB_RUN_ATTEMPT ?? null },
@@ -82,8 +84,8 @@ export function verdictMismatch(v, { run, attempt, tree, version }) {
   )
     return `the verdict is not from run ${run.id} attempt ${attempt}`;
   if (v.tree !== tree) return "the verdict is for another tree";
-  if (v.npm?.version !== version)
-    return `the verdict compared with ${v.npm?.version ?? "no release"}, not ${version}`;
+  if (v.release?.version !== version)
+    return `the verdict compared with ${v.release?.version ?? "no release"}, not ${version}`;
   return null;
 }
 
@@ -100,7 +102,7 @@ const plain = (text) =>
 
 /** The verdict as the one line the CI log and job summary show */
 export function verdictLine(v) {
-  const against = v.npm ? `${v.npm.name}@${v.npm.version}` : "the base release";
+  const against = v.release ? pluginTag(v.release.version) : "the base release";
   const paths = v.paths.length ? ` (${v.paths.map(plain).join(", ")})` : "";
   return `release verdict: ${v.verdict} against ${against}: ${plain(v.reason)}${paths}`;
 }

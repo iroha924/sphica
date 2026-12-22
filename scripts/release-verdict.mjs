@@ -17,7 +17,7 @@ if (!packed || !base || !out) {
   console.error("usage: node scripts/release-verdict.mjs --packed <tgz> --base <commit> --out <json>");
   process.exit(2);
 }
-const v = await writeVerdict({ packed, base, out, cwd: process.cwd() });
+const v = writeVerdict({ packed, base, out, cwd: process.cwd() });
 const line = verdictLine(v);
 console.log(line);
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
