@@ -130,7 +130,7 @@ function main() {
         what: found
           ? "markdownlint found packed Markdown that renders or links wrong"
           : `markdownlint-cli2 could not lint the packed Markdown (${linted.error?.message ?? `exit ${linted.status}`})`,
-        why: "npm and the hosts show the packed Markdown away from the repository",
+        why: "the hosts show the packed Markdown away from the repository",
         fix: found
           ? `fix each line below in ${PACKED_FROM}, then bundle and pack again`
           : "run `bun run setup` to install it, and fix what its output below names",

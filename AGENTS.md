@@ -46,9 +46,9 @@ bun run bundle      # build the MCP servers, CLI, and hook artifacts
 
 ### Package
 
-- A change that goes into the package bumps npm, the 3 plugin manifests, and the marketplace entry to the same version, in the same branch (PR) (`VERSION_SOURCES` in `scripts/lib/release-scope.mjs` lists them). A change to `README.md` alone needs no bump and ships with the next release <!-- invariant: version-sync -->
+- A change that goes into the package bumps `plugin/package.json`, both plugin manifests, and the tag the marketplace entry names to the same version, in the same branch (PR) (`VERSION_SOURCES` in `scripts/lib/release-scope.mjs` lists them). A change to `README.md` alone needs no bump and ships with the next release <!-- invariant: version-sync -->
 - Before editing the version, look at the kind `bun run release:plan -- --base <previous release commit>` reports <!-- invariant: release-plan -->
-- Before each release step, reopen the `plugin-release` Skill and run its commands exactly as written. The owner approves the `npm-release` environment, the only gate before npm; do not do it in the owner's place, on the page or through the API <!-- invariant: release-owner-steps -->
+- Before each release step, reopen the `plugin-release` Skill and run its commands exactly as written. The owner approves the `plugin-release` environment, the only gate before users; do not do it in the owner's place, on the page or through the API <!-- invariant: release-owner-steps -->
 - `plugin/dist` and `plugin/db` are untracked, so they do not show in `git diff`. Run `npm pack` and unpack it outside the repository to look <!-- invariant: pack-and-inspect -->
 - What we ship runs on Windows too. Do not depend on a POSIX shell, `0600`, a fixed `/tmp`, or execFile of `.cmd` <!-- invariant: windows -->
 - Validate external input at the system boundary. Do not write credentials to tracked files, command arguments, or logs <!-- invariant: boundary-validation -->

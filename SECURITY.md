@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release published to npm under the `latest` tag receives security fixes.
+Only the latest release, the one the marketplace on `main` names, receives security fixes.
 Older versions do not get backports, so please upgrade before reporting.
 
 ## Reporting a vulnerability
@@ -10,18 +10,18 @@ Older versions do not get backports, so please upgrade before reporting.
 **Do not open a public issue for a security report.** Use GitHub's private vulnerability reporting instead:
 
 1. Open <https://github.com/iroha924/sphica/security/advisories/new>.
-2. Describe the problem, the affected version (`sphica --version`), the steps to reproduce it, and the impact you observed.
+2. Describe the problem, the affected version (`/sphica:doctor` shows it), the steps to reproduce it, and the impact you observed.
 3. Submit the form. Only the maintainer is notified.
 
-Sphica is maintained by one person. Reports are handled on a best-effort basis. Issues that expose credentials, run commands, or compromise the published package are handled before any other work.
+Sphica is maintained by one person. Reports are handled on a best-effort basis. Issues that expose credentials, run commands, or compromise a release are handled before any other work.
 After a fix is released, a GitHub Security Advisory is published and the reporter is credited unless they ask not to be.
 
 ## Scope
 
 In scope:
 
-- The `sphica` npm package: the CLI, the MCP server, and the recording hooks
-- The Claude Code and Codex plugins published from this repository
+- The Claude Code and Codex plugin released from this repository: the MCP servers, the hooks, the CLI, and the Skills
+- The `sphica` package on npm: it is deprecated, 0.6.78 is its last version, and it gets no fixes. Report one that shows the same problem in the current release
 - The release pipeline in `.github/workflows/`
 
 Out of scope. Please report these to their own projects:
@@ -42,23 +42,34 @@ A way to make Sphica write outside those paths, or to make recorded text act as 
 In Japanese: [リリースを自分で確かめる](docs/ja/verify-release.md)
 
 Each release is built by GitHub Actions from a tag on the head of a pull request whose CI has passed.
-It is published only after the maintainer approves the release environment on GitHub, and it reaches npm through trusted publishing, with no stored token.
-The [npm page](https://www.npmjs.com/package/sphica#provenance) links to the workflow and the commit each release was built from.
+It is released only after the maintainer approves the release environment on GitHub, with no stored secret.
+Users install the files on the tag `plugin-v<version>`. The same files are attached to the [GitHub Release](https://github.com/iroha924/sphica/releases) of `v<version>` as `sphica-<version>.tgz`, and that file is signed.
 
-To check the signatures yourself, run this in an empty directory:
-
-```bash
-npm init -y && npm install sphica && npm audit signatures
-```
-
-It verifies npm's registry signature and the provenance attestation, which is signed through Sigstore, so there is no key to fetch.
-
-The attestation of the SBOM (the list of dependencies bundled into the package) can be checked for a tarball from `npm pack sphica@<version>`:
+To check the signature of the latest release yourself, run this in an empty directory with the GitHub CLI (`gh`):
 
 ```bash
-gh attestation verify sphica-<version>.tgz --repo iroha924/sphica --predicate-type https://cyclonedx.org/bom
+gh release download --repo iroha924/sphica --pattern "sphica-*.tgz"
+gh attestation verify sphica-*.tgz --repo iroha924/sphica
 ```
+
+It shows which workflow built the file and from which commit. The signature is made through Sigstore, so there is no key to fetch.
+
+The SBOM (the list of dependencies bundled into the plugin) has an attestation of its own:
+
+```bash
+gh attestation verify sphica-*.tgz --repo iroha924/sphica --predicate-type https://cyclonedx.org/bom
+```
+
+To check that the tag you installed from holds the same files, compare the two (`<version>` is the release's):
+
+```bash
+git clone --quiet --depth 1 --branch plugin-v<version> https://github.com/iroha924/sphica.git tag
+tar xzf sphica-<version>.tgz
+diff -r tag/plugin package && echo same
+```
+
+Releases up to 0.6.78 went to npm and have no `plugin-v` tag.
 
 ## Dependency updates
 
-Dependabot opens weekly pull requests to update the GitHub Actions used in CI, and Renovate opens monthly ones for the npm dependencies bundled into the package.
+Dependabot opens weekly pull requests to update the GitHub Actions used in CI, and Renovate opens monthly ones for the npm dependencies bundled into the plugin.

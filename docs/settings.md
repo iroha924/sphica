@@ -24,6 +24,6 @@ Codex plugins have no options page, so the settings are the environment variable
 
 ## Your GitHub account
 
-If `gh` is signed in, `sphica init` binds that GitHub account as yours, so your words adopt a decision even in someone else's repository where you are only a contributor (in pull requests harvested after binding).
+If `gh` is signed in, `/sphica:init` binds that GitHub account as yours, so your words adopt a decision even in someone else's repository where you are only a contributor (in pull requests harvested after binding).
 
-Only the first account is bound, and there is no command to change it: move the database aside and run init again. Without `gh`, init still sets up and says why nothing was bound; `sphica doctor` shows the bound account.
+Only the first account is bound, and there is no command to change it: move the database aside and run init again. Without `gh`, init still sets up and says why nothing was bound; `/sphica:doctor` shows the bound account.

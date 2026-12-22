@@ -6,7 +6,7 @@ Sphica is maintained by one person. This page says who decides what, and how a d
 
 | Role | Who | What they do |
 |---|---|---|
-| Maintainer | [@iroha924](https://github.com/iroha924) | Decides what goes in. Reviews and merges pull requests, cuts releases and approves each publish to npm, answers vulnerability reports, and enforces the [code of conduct](https://github.com/iroha924/sphica/blob/main/CODE_OF_CONDUCT.md). |
+| Maintainer | [@iroha924](https://github.com/iroha924) | Decides what goes in. Reviews and merges pull requests, cuts and approves releases, answers vulnerability reports, and enforces the [code of conduct](https://github.com/iroha924/sphica/blob/main/CODE_OF_CONDUCT.md). |
 | Contributor | Anyone who opens an issue or sends a pull request from a fork | Proposes changes and reports problems. Contributors have no write access to the repository. |
 | Collaborator | Nobody yet | People who keep contributing may be invited by the maintainer, one person at a time. What a collaborator may do is decided when the first one is invited, and written here then. |
 
@@ -23,8 +23,8 @@ Sphica is maintained by one person. This page says who decides what, and how a d
 
 If the maintainer dies, or can no longer look after the project, it can go on.
 
-- A person the maintainer chose holds a way into the maintainer's GitHub and npm accounts, to be used only then. With it they can do what the maintainer does: handle issues and pull requests, and cut and approve releases.
-- The same person is named as the account's successor in GitHub's settings, and has accepted. After the maintainer's death, GitHub lets a successor move the account's public repositories to an account of their own. A repository that has moved needs its release environment and npm's trusted publisher set up again before it can release.
+- A person the maintainer chose holds a way into the maintainer's GitHub account, to be used only then. With it they can do what the maintainer does: handle issues and pull requests, and cut and approve releases.
+- The same person is named as the account's successor in GitHub's settings, and has accepted. After the maintainer's death, GitHub lets a successor move the account's public repositories to an account of their own. A repository that has moved needs its release environment and the rules that protect its tags set up again before it can release.
 
 That person's name is not published here.
 

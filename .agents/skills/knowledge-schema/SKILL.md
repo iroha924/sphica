@@ -21,17 +21,17 @@ description: Changes Sphica's DB schema (db/schema.sql, SQLite), the record mode
 ## Source of truth and versions
 
 The DB is a single `node:sqlite` file (`~/.sphica/sphica.db`). The only source of truth is `db/schema.sql`. Do not add an ORM schema as a
-second source (Drizzle was rejected: it cannot express FTS5 virtual tables and triggers). `sphica init` applies schema.sql to a temporary file and renames it.
+second source (Drizzle was rejected: it cannot express FTS5 virtual tables and triggers). `/sphica:init` applies schema.sql to a temporary file and renames it.
 
 Two numbers version it:
 
 - **Generation** (`sphica_generation`, `SCHEMA_GENERATION` in `server/src/sqlite.ts`): the record model. 0.5.0 is generation 2. A database of
-  another generation is refused **without being changed**; the owner moves it aside and runs `sphica init` (0.4 records are not carried over)
+  another generation is refused **without being changed**; the owner moves it aside and runs `/sphica:init` (0.4 records are not carried over)
 - **Revision** (`pragma user_version` at the end of schema.sql, `SCHEMA_REVISION`): changes within a generation. Keep the two equal; the reader and
   ingest connections stop on a mismatch. Capture checks only the generation, so recording keeps working between a DB change and a plugin update
 
 **A revision change ships with a migration.** `db/migrations/<revision>.sql` (4 digits, `0002.sql` moves 1 → 2) holds the same statements as
-schema.sql's new state; `sphica init` runs each in one transaction with foreign keys off and checks `foreign_key_check` before committing
+schema.sql's new state; `/sphica:init` runs each in one transaction with foreign keys off and checks `foreign_key_check` before committing
 (`migrate()` in `server/src/admin.ts`). Rebuilding a table that other triggers name needs those triggers dropped first, or the rename fails.
 `server/test/migrate.test.ts` compares a migrated DB with a fresh one; keep the previous revision's schema in `server/test/fixtures/`.
 Keep the capture views' columns unchanged across a revision, since capture writes across the change
@@ -110,10 +110,10 @@ Four boundaries (the header of schema.sql):
 | Delivery hooks | reader, then capture | `server/src/deliver.ts`: reads units, logs through the `capture_delivery` view |
 | Record MCP server | ingest | `server/src/mcp-record.ts` → `extract.ts` → `record.ts` (units), `glean.ts` (changes), `github.ts` (sources); states and replacement rows through `reconcile.ts` |
 | Record tool hook (Claude Code) | capture | `observeRecordCall` in `server/src/capture.ts`, through the `capture_tool_call` view; what it could not write, by the next send from `spool/calls/` |
-| `sphica init` | owner, then ingest | `server/src/admin.ts` creates the DB; `cli.ts` registers the project |
-| `sphica init --history` | reader, then capture | `server/src/history.ts` reads the hosts' logs into the records capture queues (`messageOf` and `askedOf` build the same ids); `cli.ts` checks with reader which sessions are recorded, queues the rest with `spool`, sends them with `flush`, and counts with reader what was written. A session the database holds, or one still in the queue, is skipped whole |
-| `sphica doctor --reindex` | owner | `reindex()` in `admin.ts` |
-| `sphica init` on an older revision | owner | `migrate()` in `admin.ts` |
+| `/sphica:init` | owner, then ingest | `server/src/admin.ts` creates the DB; `cli.ts` registers the project |
+| `/sphica:init --history` | reader, then capture | `server/src/history.ts` reads the hosts' logs into the records capture queues (`messageOf` and `askedOf` build the same ids); `cli.ts` checks with reader which sessions are recorded, queues the rest with `spool`, sends them with `flush`, and counts with reader what was written. A session the database holds, or one still in the queue, is skipped whole |
+| `/sphica:doctor --reindex` | owner | `reindex()` in `admin.ts` |
+| `/sphica:init` on an older revision | owner | `migrate()` in `admin.ts` |
 | `/sphica:forget` | forget | the record server's `forget_apply` → `forget.ts`, only after the owner confirms |
 
 A new ingestion source writes through the record server's run-bound tools or capture, never a bulk import.
@@ -177,7 +177,7 @@ Both are contentless and filled by triggers calling `sphica_terms`, which is `te
 - `terms()` splits with Intl.Segmenter, drops hiragana-only words and English stop words, keeps identifiers whole, keeps a kanji word's kanji
   (conjugations meet), and makes English plurals singular. **The index and queries go through the same function**
 - **Changing `terms()` leaves existing indexes old.** Raise the revision and end its migration with the statements `reindex()` in `admin.ts` runs,
-  so `sphica init` rebuilds both indexes. `server/test/terms-golden.test.ts` pins the output for fixed inputs in `server/src/terms-golden.json`; it cannot stop only its expected values being updated. The file ships, and `sphica doctor` checks the running Node splits the same inputs the same way (an ICU difference)
+  so `/sphica:init` rebuilds both indexes. `server/test/terms-golden.test.ts` pins the output for fixed inputs in `server/src/terms-golden.json`; it cannot stop only its expected values being updated. The file ships, and `/sphica:doctor` checks the running Node splits the same inputs the same way (an ICU difference)
 - `queryTerms()` drops question framing (why, which, and their Japanese counterparts) from queries only. Search keeps a candidate only when it holds **more than half** of the
   question's content terms, and reports how many weaker matches it left out, so a question with no answer returns nothing
 - Always quote query terms (`ftsQuery`); unquoted, `AND`, `NEAR`, `:`, and `-` become operators

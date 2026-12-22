@@ -4,9 +4,9 @@ How Sphica is put together: what runs, where the data lives, and where the lines
 
 Two words are used throughout. The **owner** is the person using Sphica, whose machine and database it is. The **host** is the agent program Sphica plugs into: Claude Code or Codex.
 
-## One package, five programs
+## One plugin, five programs
 
-Everything ships as one npm package. The Claude Code and Codex plugins point at that package, at an exact version, through the marketplace file in this repository. The package has no install scripts and no runtime dependencies to fetch: each program is one bundled file, and the database is `node:sqlite`, which is built into Node.
+Everything ships as one plugin, for Claude Code and Codex alike. Each release puts the built files on a Git tag of this repository, `plugin-v<version>`, and the marketplace file on `main` names that tag, so installing needs nothing but GitHub. The plugin has no install scripts and no runtime dependencies to fetch: each program is one bundled file, and the database is `node:sqlite`, which is built into Node.
 
 | Program | Started by | What it does |
 |---|---|---|
@@ -14,7 +14,7 @@ Everything ships as one npm package. The Claude Code and Codex plugins point at 
 | `deliver.js` | The host's hooks, at session start and when a subagent starts, at each prompt, before a file is read or edited, and before a shell command | Finds the records that apply and hands them to the agent as context |
 | `mcp.js` | The host, as an MCP server | The read server: status, search, read, overview, export, fields, and the review tools |
 | `mcp-record.js` | The host, as an MCP server | The record server: the only way records are written, and the only way sources are removed |
-| `cli.js` | The user, as `sphica` | `init`, `doctor`, and `uninstall` |
+| `cli.js` | The agent, when the user calls the init, doctor, or uninstall Skill | `init`, `doctor`, and `uninstall` |
 
 A sixth bundled file, `git-worker.js`, is a child process the others start when they need to compare the working tree: it runs git with a deadline, in a git directory of Sphica's own.
 
@@ -59,13 +59,13 @@ Write connections live in one module, and a check in CI proves the read server c
 
 - **Text from outside is data.** Pull request text, issue text, and recorded conversations may be written by anyone. They are stored as sources and handed to the agent marked as past records, never as instructions, and the words of someone who is not entitled to decide never adopt a decision.
 - **The hooks run outside the agent's sandbox.** Capture, delivery, the MCP servers, and the CLI run with the user's permissions, in a repository the agent can write to. So Sphica starts git with settings that cannot run commands from that repository's configuration, and compares working trees in a separate process and a separate git directory.
-- **The network is someone else's program.** Sphica makes no connections itself. It runs `gh` to read pull requests and issues, and `npm`, `claude`, and `codex` to read installed versions.
+- **The network is someone else's program.** Sphica makes no connections itself. It runs `gh` to read pull requests and issues, and `claude` and `codex` to read installed versions.
 
 [ASSURANCE.md](https://github.com/iroha924/sphica/blob/main/ASSURANCE.md) argues why these hold.
 
 ## Release
 
-A release is built by GitHub Actions from a tag on the head of a pull request whose checks passed. It is published to npm only after the maintainer approves the release environment, through trusted publishing with no stored token, and the same run then merges the pull request and creates the GitHub Release. Publishing comes before merging, so the marketplace file on `main` never names a version that has not been published.
+A release is built by GitHub Actions from a tag on the head of a pull request whose checks passed. Only after the maintainer approves the release environment does it attest the built tarball and push its files as the tag `plugin-v<version>`, which nobody can replace or delete. The same run then merges the pull request, which makes `main` name the new tag, and creates the GitHub Release with the tarball. The tag comes before the merge, so the marketplace file on `main` never names a version that does not exist.
 
 ## Where things are
 
@@ -73,7 +73,7 @@ A release is built by GitHub Actions from a tag on the head of a pull request wh
 |---|---|
 | `server/src/` | The five programs and what they share |
 | `db/` | `schema.sql` and the migrations |
-| `plugin/` | The package: manifests for both hosts, hooks, MCP configuration, Skills |
+| `plugin/` | The plugin: manifests for both hosts, hooks, MCP configuration, Skills |
 | `server/test/` | Tests, run against a real SQLite database in a temporary directory |
 | `server/evals/` | Measurements run on real agents |
 | `scripts/` | The checks `bun run verify` runs, and the release tooling |

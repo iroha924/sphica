@@ -2,25 +2,29 @@
 
 English | [日本語](ja/troubleshooting.md)
 
-Run `sphica doctor` first. It shows which part is out of date or not working.
+Run `/sphica:doctor` first (`$sphica:doctor` in Codex). It shows which part is out of date or not working.
 
 ## Common cases
 
-- **`sphica: command not found`.** The plugin does not put the CLI on your PATH. Run `npm i -g sphica`.
-- **Nothing is recorded.** Check that `sphica doctor` lists the repository under Projects. In Codex, also check the "Codex hooks" line, or `/hooks`, for hooks that are not trusted; if Codex was started from inside another agent's shell, see [Settings](settings.md#codex).
-  - Claude Code older than 2.1.139 skips Sphica's hooks without a word, so nothing is captured or delivered. `sphica doctor` flags it.
+- **`/sphica:doctor` itself does not run.** Run the same check in a terminal, with the version you installed in place of `<version>`:
+  - Claude Code: `node ~/.claude/plugins/cache/sphica/sphica/<version>/dist/cli.js doctor`
+  - Codex: `node ~/.codex/plugins/cache/sphica/sphica/<version>/dist/cli.js doctor`
+- **Codex refuses to write `~/.sphica`.** Its sandbox allows writes only in the repository. Approve the command when Codex asks, or run the same `node` command in a terminal with `init` in place of `doctor`.
+- **You installed the `sphica` package from npm (0.6.78 or earlier).** Sphica no longer uses it, and nothing updates it. Remove it with `npm uninstall -g sphica`. The plugin moves to GitHub with your usual plugin update.
+- **Nothing is recorded.** Check that `/sphica:doctor` lists the repository under Projects. In Codex, also check the "Codex hooks" line, or `/hooks`, for hooks that are not trusted; if Codex was started from inside another agent's shell, see [Settings](settings.md#codex).
+  - Claude Code older than 2.1.139 skips Sphica's hooks without a word, so nothing is captured or delivered. `/sphica:doctor` flags it.
   - The "Codex hooks" line shows how many hooks are trusted (for Codex 0.160.0).
 - **The MCP servers report an older version.** Restart the session, or run `/reload-plugins` in Claude Code.
 - **A search finds nothing.** Search matches words. Try other words, the other language, an identifier, or fewer words. Ask the agent to check `status`: sessions not traced yet are searchable only as captured text.
-- **`doctor` says the full-text index is broken.** Run `sphica doctor --reindex`.
-- **A review says Sphica's git worker would not start, or `doctor` shows it under `Git worker`.** Sphica reads your working tree with git in a folder of its own, `.sphica/git` under your home directory, and refuses to when that folder overlaps the temp directory or the working tree itself (an agent in a sandbox can write there), or is a link. `sphica doctor`, run inside the repository, says which. Until it is fixed, the check before a review cannot read your local change.
+- **`doctor` says the full-text index is broken.** Run `/sphica:doctor --reindex`.
+- **A review says Sphica's git worker would not start, or `doctor` shows it under `Git worker`.** Sphica reads your working tree with git in a folder of its own, `.sphica/git` under your home directory, and refuses to when that folder overlaps the temp directory or the working tree itself (an agent in a sandbox can write there), or is a link. `/sphica:doctor`, run inside the repository, says which. Until it is fixed, the check before a review cannot read your local change.
 
 ## `doctor` options
 
 | Command | What it does |
 |---|---|
-| `sphica doctor --reindex` | Rebuild the full-text index when `doctor` says it is broken, and clear deleted text left in the database file |
-| `sphica doctor --audit-quotes` | List saved adoptions and reasons that rest on quoted words. It only reads: nothing is changed |
+| `/sphica:doctor --reindex` | Rebuild the full-text index when `doctor` says it is broken, and clear deleted text left in the database file |
+| `/sphica:doctor --audit-quotes` | List saved adoptions and reasons that rest on quoted words. It only reads: nothing is changed |
 
 ## Removing sphica-pane
 

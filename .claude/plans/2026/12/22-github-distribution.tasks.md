@@ -147,29 +147,32 @@ base: main
 
 英語と日本語を同じ変更で直す。
 
-- [ ] T13: README と利用者向けの文書を直す
+- [x] T13: README と利用者向けの文書を直す
   - 種別: 変更
   - 計画: S9
   - 依存: T02（Skill の名前）, T04（doctor の表示）
-  - 変更: `README.md`, `README.ja.md`, `docs/`, `.github/ISSUE_TEMPLATE/bug.md`
+  - 変更: `docs/`, `.github/ISSUE_TEMPLATE/bug.md`
   - 完了条件: `mise exec -- bun run markdown && mise exec -- bun run verify:ai` → 通り、README の入れ方に npm と `sphica` コマンドが無い
   - コミット: `docs: install, update, and remove Sphica without npm`
+  - 結果: `mise exec -- bun run markdown && mise exec -- bun run verify:ai` → 通る。`git grep -nE "sphica (init|doctor|uninstall)" -- "*.md"` は計画の外で 0 件
 
-- [ ] T14: 安全性と構成の文書を直す
+- [x] T14: 安全性と構成の文書を直す
   - 種別: 変更
   - 計画: S9, S10
   - 依存: T09（書く内容になる公開の手順）
   - 変更: `SECURITY.md`, `docs/ja/verify-release.md`, `ASSURANCE.md`, `ARCHITECTURE.md`, `GOVERNANCE.md`, `CONTRIBUTING.md`
   - 完了条件: `mise exec -- bun run verify:ai` → 通り、確かめ方の手順が `gh attestation verify` だけで終わる
   - コミット: `docs: describe how a GitHub release is built and checked`
+  - 結果: `mise exec -- bun run verify:ai` → 通る。確かめ方は `gh` と `git` だけで終わる
 
-- [ ] T15: 開発の決まりとリリースの Skill を直す
+- [x] T15: 開発の決まりとリリースの Skill を直す
   - 種別: 変更
   - 計画: S10
   - 依存: T09（手順の元）, T11（消した手順）
-  - 変更: `CLAUDE.md`, `AGENTS.md`, `.claude/rules/verification.md`, `.claude/agents/review-shipping.md`, `.agents/skills/plugin-release/SKILL.md`, `scripts/check-ai-config.mjs`
+  - 変更: `CLAUDE.md`, `AGENTS.md`, `.claude/rules/verification.md`, `.claude/agents/review-shipping.md`, `.agents/skills/plugin-release/SKILL.md`, `.agents/skills/knowledge-schema/SKILL.md`, `scripts/check-ai-config.mjs`, `scripts/release-plan.mjs`, `scripts/check-links.mjs`, `scripts/check-tarball.mjs`, `scripts/check-sql-live.mjs`
   - 完了条件: `mise exec -- bun run verify:ai && mise exec -- bun run rule-scopes` → 通る
   - コミット: `docs(release): rewrite the release rules for GitHub distribution`
+  - 結果: `mise exec -- bun run verify:ai && mise exec -- bun run rule-scopes` → 通る
 
 ## 記録
 - 2026-12-22 T01: 変更欄から `scripts/check-tarball.mjs` を外し（案内の文は T03 で変える）、入手先を固定している `check-ai-config.mjs` と、`bin` が無くなって不要になった実行権限の付与（`bundle.mjs`）、表示（`release-plan.mjs`）を足した
@@ -181,3 +184,5 @@ base: main
 - 2026-12-22 T08: 判定の JSON の `npm` を `release`（バージョンとタグのコミット）に変えたので、読む側のテストも直した。`main-version-check.mjs` と `check.yml` は変更が要らなかった
 - 2026-12-22 T09: T10 と同じファイルを書き換えるので 1 コミットにした。使う action は増えないので `actions.lock` は変わらない
 - 2026-12-22 T11: `plugin-v*` の付け替えと削除を誰にも許さない ruleset があるかを、release:plan と release:status の設定の検査に足した。`claude-directory` のときにあった検査を引き継ぐため
+- 2026-12-22 T13: README は T02 で済んでいた。以前 npm で入れた人向けの外し方を、troubleshooting に英日とも足した
+- 2026-12-22 T13〜T15: 文書をまとめて検索して直したので 1 コミットにした
