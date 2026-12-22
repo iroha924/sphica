@@ -43,13 +43,14 @@ base: main
 
 公開済みの配布物を、1 コマンドで `claude-directory` へ置ける。
 
-- [ ] T03: 公開済みの配布物を配布用ブランチへ置くスクリプトを足す
+- [x] T03: 公開済みの配布物を配布用ブランチへ置くスクリプトを足す
   - 種別: 追加
   - 計画: S3
   - 依存: なし
   - 変更: `scripts/directory-branch.mjs`, `scripts/lib/directory-branch.mjs`, `scripts/lib/directory-branch.d.mts`, `scripts/release-finish.mjs`, `scripts/lib/release-finish.mjs`, `scripts/lib/release-finish.d.mts`, `server/test/directory-branch.test.ts`
   - 完了条件: `node --test server/test/directory-branch.test.ts` → 使い捨ての bare リポジトリで、初回・更新・同じ中身・古い版・同じ版で違う中身の 5 通りが期待どおり
   - コミット: `feat(release): publish the npm tarball to a directory branch`
+  - 結果: `node --test server/test/directory-branch.test.ts` → 4 件成功（初回・更新・同じ中身・古い版・同じ版で違う中身・証明なし・origin が読めない）。途中で push の後に失敗と報告する不具合をこのテストが見つけ、直した。本物の npm 0.6.76 に `--dry-run` を流し、証明の確認まで通った
 - [ ] T04: ブランチの進め忘れを `release:status` で知らせ、手順に足す
   - 種別: 追加
   - 計画: S4
