@@ -4,24 +4,24 @@ What Sphica intends to do, and not do, over the next twelve months. It is a dire
 
 ## Intends to do
 
-**Toward 1.0**
+**Records**
 
-- Keep saved records right: checks that catch a record whose code location, evidence, or state has gone stale ([#209](https://github.com/iroha924/sphica/issues/209)).
-- Show records better: how delivered records are presented, ordered, and attributed ([#206](https://github.com/iroha924/sphica/issues/206)), and showing them again after a subagent compacts ([#244](https://github.com/iroha924/sphica/issues/244)).
-- Find the record a reworded request conflicts with ([#260](https://github.com/iroha924/sphica/issues/260)).
-
-**After that, as each proves worth it**
-
-- Search as of a date, and a timeline of how a decision changed ([#217](https://github.com/iroha924/sphica/issues/217)).
-- Import sessions from before Sphica was installed ([#215](https://github.com/iroha924/sphica/issues/215)).
-- A queue of decisions that wait for your word ([#214](https://github.com/iroha924/sphica/issues/214)).
-- Tell you about merged pull requests whose decisions were not yet taken into Sphica ([#221](https://github.com/iroha924/sphica/issues/221)).
-- Tie dead ends to the commands that hit them ([#218](https://github.com/iroha924/sphica/issues/218)).
+- Decide how far the agent may withdraw its own decisions and settle conflicts between them, once there are enough of them to measure ([#281](https://github.com/iroha924/sphica/issues/281)).
 
 **The project itself**
 
 - Take pull requests from outside contributors, and make the way they are taken in safer against text written to mislead the reviewer.
 - Keep working in both Claude Code and Codex, on macOS, Linux, and Windows.
+
+## Tried or considered, and not adopted
+
+Each issue has the reason. One can come back if that reason changes.
+
+- More checks on saved records ([#209](https://github.com/iroha924/sphica/issues/209)), and other ways to present and order delivered records ([#206](https://github.com/iroha924/sphica/issues/206)).
+- Showing records again after a subagent compacts ([#244](https://github.com/iroha924/sphica/issues/244)).
+- Finding the record a reworded request conflicts with ([#260](https://github.com/iroha924/sphica/issues/260)).
+- A queue of decisions that wait for your word ([#214](https://github.com/iroha924/sphica/issues/214)).
+- Telling you about merged pull requests not yet taken into Sphica ([#221](https://github.com/iroha924/sphica/issues/221)).
 
 ## Does not intend to do
 
