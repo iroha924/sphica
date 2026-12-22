@@ -342,6 +342,15 @@ jobs:
           grep -qx "# fail 0" git.tap
           # A file with no tests still counts as one pass, so one of its own tests must show passing
           grep -qE "^ok [0-9]+ - filters, diff drivers, and textconv" git.tap
+      # Users install from a tag with their own git, and Git for Windows rewrites line endings unless the tag's .gitattributes stops it
+      - name: The plugin tag keeps its bytes on Windows
+        working-directory: server
+        run: |
+          set -euo pipefail
+          node --import ./test/isolate-home.ts --test --test-reporter=tap --test-timeout=120000 test/plugin-tag.test.ts | tee tag.tap
+          grep -qx "# fail 0" tag.tap
+          # A file with no tests still counts as one pass, so the test this step is for must show passing
+          grep -qE "^ok [0-9]+ - a git that rewrites line endings installs" tag.tap
       # Prints how much a shell-form hook pays for starting PowerShell on each call; it never fails on the numbers
       - name: Measure hook launch directly and through PowerShell
         run: node scripts/measure-hook-launch.mjs
