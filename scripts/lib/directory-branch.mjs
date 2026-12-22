@@ -7,13 +7,7 @@
 export const DIRECTORY_BRANCH = "claude-directory";
 
 /** directory-branch's exit codes besides 0 (done, or nothing to do) and 1 (something could not be read or pushed) */
-export const EXIT = { behind: 2, refused: 3 };
-
-/** The branch is in a state this script may not push to: someone has to look first */
-export class Refused extends Error {}
-
-const RELEASE = /^\d+\.\d+\.\d+$/;
-export const isRelease = (version) => typeof version === "string" && RELEASE.test(version);
+export const EXIT = { differs: 2, unprotected: 3 };
 
 /** The branch on origin, or null when origin has none. Throws when origin cannot be read, so that is never taken for "none" */
 export function branchTip(git) {
@@ -24,57 +18,42 @@ export function branchTip(git) {
     .map((l) => l.split("\t"))
     .find(([, name]) => name === ref);
   if (!line) return null;
-  const commit = line[0];
   git(["fetch", "--quiet", "--no-tags", "origin", ref]);
-  let version = null;
-  try {
-    version = JSON.parse(git(["show", `${commit}:package.json`])).version;
-  } catch {
-    // Whoever pushed it left no readable package.json: needsUpdate refuses it
-  }
-  return { commit, tree: git(["rev-parse", `${commit}^{tree}`]), version };
+  return { commit: line[0], tree: git(["rev-parse", `${line[0]}^{tree}`]) };
 }
+
+const NEEDED = ["creation", "update", "deletion", "non_fast_forward"];
+// GitHub's id for the admin role, the only one that may bypass. The owner is this repository's only admin
+const ADMIN = 5;
+const adminOnly = (ruleset) =>
+  Array.isArray(ruleset?.bypass_actors) &&
+  ruleset.bypass_actors.every((a) => a.actor_type === "RepositoryRole" && a.actor_id === ADMIN);
 
 /**
- * Whether the branch needs the latest version. Its own version is only a claim, so nothing is decided from it until its files are
- * those of that version on npm (`published`: every version npm has, `treeOf`: the tree of one version's tarball).
+ * The rules the branch still needs: without them, a write token ships code past the npm-release approval. `rules` are the active rules on
+ * the branch, which do not say who bypasses them, so each counts only when its ruleset (`rulesetOf`) lets admins alone do so.
  */
-export function needsUpdate(latest, tip, published, treeOf) {
-  if (!tip) return true;
-  const { commit, version } = tip;
-  if (!isRelease(version) || !published.includes(version))
-    throw new Refused(`${DIRECTORY_BRANCH} names no version npm has; find out who pushed ${commit}`);
-  if (tip.tree !== treeOf(version))
-    throw new Refused(
-      `${DIRECTORY_BRANCH} holds other files than sphica ${version} on npm; find out who pushed ${commit}`,
-    );
-  if (version.localeCompare(latest, undefined, { numeric: true }) > 0)
-    throw new Refused(
-      `${DIRECTORY_BRANCH} holds ${version}, newer than npm latest ${latest}; publish a fixed newer version`,
-    );
-  return version !== latest;
-}
-
-/** The rules a branch must have before anything goes on it: without them, a write token ships code past the npm-release approval */
-export function missingRules(rules) {
-  const active = new Set(rules.map((r) => r.type));
-  return ["creation", "update", "deletion", "non_fast_forward"].filter((type) => !active.has(type));
+export function missingRules(rules, rulesetOf) {
+  const guarding = new Set(
+    [...new Set(rules.map((r) => r.ruleset_id))].filter((id) => adminOnly(rulesetOf(id))),
+  );
+  return NEEDED.filter((type) => !rules.some((r) => r.type === type && guarding.has(r.ruleset_id)));
 }
 
 /** release:status's line for the branch, from the exit code of a dry run (null when it was stopped) */
 export function branchReport(status) {
   const command = "node scripts/directory-branch.mjs";
-  if (status === 0) return { line: "same as npm latest", issue: null, unknown: null };
-  if (status === EXIT.behind)
+  if (status === 0) return { line: "same files as npm latest", issue: null, unknown: null };
+  if (status === EXIT.differs)
     return {
-      line: "not at npm latest",
-      issue: `the ${DIRECTORY_BRANCH} branch is not at npm latest: run ${command}`,
+      line: "not the files of npm latest",
+      issue: `the ${DIRECTORY_BRANCH} branch does not hold npm latest: run ${command}`,
       unknown: null,
     };
-  if (status === EXIT.refused)
+  if (status === EXIT.unprotected)
     return {
-      line: "needs a look",
-      issue: `the ${DIRECTORY_BRANCH} branch cannot be updated: ${command} --dry-run says why`,
+      line: "not protected",
+      issue: `others than the owner can push the ${DIRECTORY_BRANCH} branch: ${command} --dry-run names the missing rules`,
       unknown: null,
     };
   return { line: "unknown", issue: null, unknown: `cannot compare the ${DIRECTORY_BRANCH} branch with npm` };

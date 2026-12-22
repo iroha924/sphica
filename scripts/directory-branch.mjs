@@ -11,15 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import {
-  DIRECTORY_BRANCH,
-  EXIT,
-  Refused,
-  branchTip,
-  isRelease,
-  missingRules,
-  needsUpdate,
-} from "./lib/directory-branch.mjs";
+import { DIRECTORY_BRANCH, EXIT, branchTip, missingRules } from "./lib/directory-branch.mjs";
 import { attestationArgs } from "./lib/release-finish.mjs";
 
 const { values } = parseArgs({ options: { "dry-run": { type: "boolean", default: false } } });
@@ -59,37 +51,35 @@ function treeOf(version, repo) {
 
 try {
   const latest = JSON.parse(run("npm", ["view", "sphica", "dist-tags", "--json"])).latest;
-  if (!isRelease(latest)) throw new Error(`npm latest is not a release version: ${JSON.stringify(latest)}`);
-  // npm prints a lone version as a string, not a list
-  const published = [JSON.parse(run("npm", ["view", "sphica", "versions", "--json"]))].flat();
   const repo = run("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]);
+  const api = (where) => JSON.parse(run("gh", ["api", `repos/${repo}/${where}`]));
+  const missing = missingRules(api(`rules/branches/${DIRECTORY_BRANCH}`), (id) => api(`rulesets/${id}`));
   const tip = branchTip(git);
-  const update = needsUpdate(latest, tip, published, (version) => treeOf(version, repo));
-  const missing = missingRules(
-    JSON.parse(run("gh", ["api", `repos/${repo}/rules/branches/${DIRECTORY_BRANCH}`])),
-  );
-  if (missing.length)
-    throw new Refused(`no ruleset on ${DIRECTORY_BRANCH} restricts ${missing.join(", ")}; add it first`);
-  if (!update) {
+  const tree = treeOf(latest, repo);
+  if (missing.length) {
+    console.error(
+      `${DIRECTORY_BRANCH} needs a ruleset that only admins bypass, restricting ${missing.join(", ")}; nothing was pushed`,
+    );
+    process.exitCode = EXIT.unprotected;
+  } else if (tip?.tree === tree) {
     console.log(`${DIRECTORY_BRANCH} holds sphica ${latest}, the same files as npm`);
   } else if (values["dry-run"]) {
-    console.log(`would put sphica ${latest} on ${DIRECTORY_BRANCH} (dry run)`);
-    process.exitCode = EXIT.behind;
+    console.log(
+      `would put sphica ${latest} on ${DIRECTORY_BRANCH}, on top of ${tip?.commit ?? "nothing"} (dry run)`,
+    );
+    process.exitCode = EXIT.differs;
   } else {
+    // What was there is replaced whatever it was (an older release, a bad one, files someone else pushed), and stays in the history
     const parent = tip ? ["-p", tip.commit] : [];
-    const commit = git([
-      "commit-tree",
-      treeOf(latest, repo),
-      ...parent,
-      "-m",
-      `chore: publish sphica ${latest}`,
-    ]);
+    const commit = git(["commit-tree", tree, ...parent, "-m", `chore: publish sphica ${latest}`]);
     execFileSync("git", ["push", "origin", `${commit}:refs/heads/${DIRECTORY_BRANCH}`], { stdio: "inherit" });
-    console.log(`${DIRECTORY_BRANCH} holds sphica ${latest} (${commit})`);
+    console.log(
+      `${DIRECTORY_BRANCH} holds sphica ${latest} (${commit}), on top of ${tip?.commit ?? "nothing"}`,
+    );
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
-  process.exitCode = error instanceof Refused ? EXIT.refused : 1;
+  process.exitCode = 1;
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

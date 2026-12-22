@@ -71,15 +71,16 @@ const globalPackage = globalRoot
   ? manifestVersion(path.join(globalRoot, "sphica"), "package.json")
   : { status: "unknown", version: null };
 const claudeText = attempt("claude", ["plugin", "list", "--json"]);
-let claudeCache = null;
+let claudeCaches = [];
 let claudeObserved = false;
 try {
   const plugins = claudeText ? JSON.parse(claudeText) : [];
   claudeObserved = claudeText !== null;
-  claudeCache =
-    plugins.find((entry) => entry.id?.startsWith("sphica@") && entry.scope === "user")?.version ?? null;
+  claudeCaches = plugins
+    .filter((entry) => entry.id?.startsWith("sphica@") && entry.scope === "user" && entry.enabled !== false)
+    .map((entry) => entry.version ?? "unknown");
 } catch {
-  claudeCache = null;
+  claudeCaches = [];
 }
 const codexRoot = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), ".codex"), "plugins", "cache");
 const codexCaches = [];
@@ -127,7 +128,7 @@ console.log("plugin channel");
 console.log(`  marketplace: ${marketplace ?? "unknown"}`);
 console.log(`  Claude manifest: ${claudeManifest}`);
 console.log(`  Codex manifest: ${codexManifest}`);
-console.log(`  Claude cache: ${claudeObserved ? (claudeCache ?? "not found") : "unknown"}`);
+console.log(`  Claude cache: ${claudeObserved ? claudeCaches.join(", ") || "not found" : "unknown"}`);
 console.log(
   `  Codex cache: ${
     codexObserved
@@ -177,7 +178,7 @@ const channel = Object.entries(versions).filter(([name]) => name !== "package");
 if (new Set(channel.map(([, version]) => version)).size !== 1) {
   issues.push("plugin channel manifests and marketplace differ");
 }
-if (marketplace && claudeObserved && claudeCache !== marketplace) {
+if (marketplace && claudeObserved && (!claudeCaches.length || claudeCaches.some((v) => v !== marketplace))) {
   issues.push("Claude cache differs from marketplace");
 }
 if (marketplace && codexObserved && (codexCaches.length !== 1 || codexCaches[0] !== marketplace)) {

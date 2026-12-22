@@ -23,6 +23,13 @@ const MARKET = "sphica";
 /** Stands for a name marketOf refuses, so a command never names a marketplace Sphica did not come from */
 const UNNAMED = "<marketplace>";
 
+/**
+ * A version as text safe to print and to paste after `npm i -g sphica@`. It comes from files of whatever directory doctor runs in, and
+ * from other programs, so anything else is read as no version.
+ */
+const asVersion = (v: unknown): string | null =>
+  typeof v === "string" && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(v) ? v : null;
+
 /** The version when root is a sphica package. null for a removed cache or another plugin. */
 export function versionAt(root: string): string | null {
   try {
@@ -30,7 +37,7 @@ export function versionAt(root: string): string | null {
       name?: unknown;
       version?: unknown;
     };
-    return m.name === "sphica" && typeof m.version === "string" ? m.version : null;
+    return m.name === "sphica" ? asVersion(m.version) : null;
   } catch {
     return null;
   }
@@ -43,7 +50,7 @@ export function packageVersionAt(root: string): string | null {
       name?: unknown;
       version?: unknown;
     };
-    return m.name === "sphica" && typeof m.version === "string" ? m.version : null;
+    return m.name === "sphica" ? asVersion(m.version) : null;
   } catch {
     return null;
   }
@@ -197,6 +204,8 @@ export type Install = {
   version: string | null;
   packageVersion?: string | null;
   root: string;
+  /** Whether the host has the plugin on. Absent when it does not say */
+  enabled?: boolean;
   /** The marketplace the host installed it from. Absent for the repository and the CLI, and when marketOf refuses the name */
   market?: string;
 };
@@ -275,12 +284,12 @@ function claudeInstalls(claudeExe: string): Install[] {
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 30_000,
     }),
-  ) as { id: string; version?: string; installPath?: string; scope?: string }[];
+  ) as { id: string; version?: string; installPath?: string; scope?: string; enabled?: boolean }[];
   // The same id appears per scope. Only the user install is checked, matching the README install steps and `claude plugin update`
   // (user scope by default). project / local installs only affect sessions elsewhere.
   return list.flatMap((p) =>
     p.id.startsWith("sphica@") && p.scope === "user" && p.installPath
-      ? [{ version: p.version ?? null, root: p.installPath, market: marketOf(p.id) }]
+      ? [{ version: asVersion(p.version), root: p.installPath, market: marketOf(p.id), enabled: p.enabled }]
       : [],
   );
 }
@@ -361,7 +370,10 @@ export function observe(
   if (!claudeExe) claude = { unknown: "no claude.exe on PATH (an npm install puts claude.cmd there)" };
   else
     try {
-      const [first, ...rest] = claudeInstalls(claudeExe);
+      const installs = claudeInstalls(claudeExe);
+      // One turned off runs nothing, so it is looked at only when no other is on
+      const on = installs.filter((i) => i.enabled !== false);
+      const [first, ...rest] = on.length ? on : installs.slice(0, 1);
       claude = first ?? null;
       claudeAlso = rest;
     } catch {
@@ -415,7 +427,7 @@ export function observe(
         if (now === null && !cached) return [];
         // Shows the version at start. For removed or recreated caches, the directory name is that version. The working tree
         // changes after start, so when the bundle or manifest is newer than the start time, it cannot claim the current version.
-        let version = cwd.replaced || now === null ? (cached ? path.basename(root) : null) : now;
+        let version = cwd.replaced || now === null ? (cached ? asVersion(path.basename(root)) : null) : now;
         if (!cached && version !== null) {
           try {
             const touched = Math.max(
@@ -775,13 +787,15 @@ export function report(
       continue;
     }
     const codex = r.root.startsWith(`${s.codexCache}/`);
-    const installed = codex
-      ? s.codex.length === 1
-        ? s.codex[0]
-        : undefined
-      : s.claudeAlso?.length
-        ? undefined
-        : s.claude;
+    const candidates = codex
+      ? s.codex
+      : unknown(s.claude) || !s.claude
+        ? []
+        : [s.claude, ...(s.claudeAlso ?? [])];
+    // The install of the same marketplace: with several, only that one says whether this server is behind
+    const installed =
+      candidates.find((i) => path.dirname(i.root) === path.dirname(r.root ?? "")) ??
+      (candidates.length === 1 ? candidates[0] : undefined);
     const again = RELOAD[codex ? "codex" : "claude"];
     const state = rootState(r.root);
     let note: string | undefined;
@@ -793,7 +807,7 @@ export function report(
       note =
         "reads this location directly, not a distributed cache (a directory marketplace or --plugin-dir)";
     } else if (state === "orphaned") note = `a version Claude Code replaced on update. Fix with ${again}`;
-    else if (installed && !unknown(installed) && installed.version && r.version) {
+    else if (installed?.version && r.version) {
       if (compareVersions(r.version, installed.version) < 0)
         note = `older than the installed ${installed.version}. Fix with ${again}`;
     }

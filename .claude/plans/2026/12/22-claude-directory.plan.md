@@ -99,7 +99,7 @@ Codex とは比べていない。Claude が比べた案だけを書く。
 - A5: 0.6.77 の公開後に `node scripts/directory-branch.mjs` → `claude-directory` ができ、木が npm の配布物と一致する
 - A6: 2 回目の `node scripts/directory-branch.mjs` → 何もせず終了コード 0
 - A7: `claude-directory` を使い捨ての場所に clone し、`claude plugin validate <clone> --profile directory --strict` → 指摘なし
-- A8: `bun run release:status` → 配布用ブランチの行が「same as npm latest」で、残りの作業が無い
+- A8: `bun run release:status` → 配布用ブランチの行が「same files as npm latest」で、残りの作業が無い
 - A9: 持ち主がポータルで Validate を押す `https://claude.ai/directory/manage` → 「Blocking」が 0 件
 
 ## リスク
@@ -121,3 +121,4 @@ Codex とは比べていない。Claude が比べた案だけを書く。
 - 2026-12-22 / `claude-directory` ブランチの ruleset（作成・更新・削除・強制 push を管理者だけに限る）を、最初の push の直前に足すことにした / 保護が無いと、`npm-release` の承認なしに利用者へコードを配れる / 持ち主の Go あり（2026-12-22）
 - 2026-12-22 / `release:status` は、ブランチのバージョンではなく、中身が npm の latest と同じかを出す形に変えた / ブランチが名乗るバージョンは、push した人が書ける / Go は不要（範囲は同じ）
 - 2026-12-22 / 保護ルールが足りない間は、`scripts/directory-branch.mjs` が push を断るようにした / 手順書だけでは忘れられる / Go は不要（保護を入れることは Go 済み）
+- 2026-12-22 / S3 の判定をやめ、ブランチの木が npm の `latest` と違えば、前に何があっても `latest` を上に積む形にした。保護ルールは素通りできる人も確かめる。`doctor` のバージョンの扱いとプライバシーのページも直す / 前の中身を判定する作りから、3 回続けて穴が見つかった / 2026-12-22 に Go

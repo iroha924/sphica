@@ -86,5 +86,14 @@ base: main
   - 完了条件: `node --test server/test/directory-branch.test.ts` → 全件成功
   - コミット: `fix(release): trust the directory branch only by its files`
   - 結果: `node --test server/test/directory-branch.test.ts` → 直す前は 3 件失敗、直した後は全件成功。`server/test/plugin.test.ts` は直す前に 4 件失敗、直した後は全件成功。本物の GitHub への `--dry-run` は、保護ルールがまだ無いので終了コード 3 で断る
+- [x] T08: 3 回目のレビューの指摘を直す（ブランチの判定をやめる、`doctor` のバージョンの扱い、入手元が複数のとき、プライバシーのページ）
+  - 種別: 修正
+  - 計画: S1, S2, S3, S4
+  - 依存: T07（判定と入手元の扱いを直す）
+  - 変更: `scripts/directory-branch.mjs`, `scripts/lib/directory-branch.mjs`, `scripts/lib/directory-branch.d.mts`, `scripts/release-status.mjs`, `server/test/directory-branch.test.ts`, `server/src/plugin.ts`, `server/test/plugin.test.ts`, `docs/privacy.md`, `docs/ja/privacy.md`, `docs/data.md`, `docs/ja/data.md`, `.agents/skills/plugin-release/SKILL.md`
+  - red: `node --test server/test/plugin.test.ts` → 直す前は、バージョンの形でない文字列、使わない入手元、2 つの入手元で動く古いサーバーの 3 件で失敗する
+  - 完了条件: `node --test server/test/directory-branch.test.ts server/test/plugin.test.ts` → 全件成功
+  - コミット: `fix: put npm latest on the directory branch and read versions strictly`
+  - 結果: `node --test server/test/directory-branch.test.ts server/test/plugin.test.ts` → 直す前は `plugin.test.ts` が 3 件失敗、直した後は全件成功。本物の GitHub への `--dry-run` は、保護ルールがまだ無いので終了コード 3 で断る
 
 ## 記録

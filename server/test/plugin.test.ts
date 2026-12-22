@@ -284,6 +284,42 @@ test("a second Claude Code install that is old is named beside the current one",
   assert.match(stripVTControlCharacters(r.lines.join("\n")), /installed from several marketplaces/);
 });
 
+test("a version that is not one is never printed or put in a command", () => {
+  const bad = "99.0.0; echo PWNED";
+  const hostile = plugin("hostile/plugin", "99.0.0");
+  fs.writeFileSync(path.join(hostile.root, "package.json"), JSON.stringify({ name: "sphica", version: bad }));
+  assert.equal(packageVersionAt(hostile.root), null);
+  assert.equal(versionAt(plugin("hostile2/plugin", bad).root), null);
+  for (const good of ["0.6.77", "1.0.0-rc.1"])
+    assert.equal(versionAt(plugin(`v${good}/plugin`, good).root), good);
+  const cli = plugin("hostile-cli/plugin", "0.6.76");
+  const r = report(
+    seen({
+      repository: { ...hostile, packageVersion: packageVersionAt(hostile.root) },
+      cli,
+      global: plugin("hostile-global/sphica", "0.6.76"),
+    }),
+  );
+  assert.doesNotMatch([...r.lines, ...r.updates.map((u) => u.command)].join("\n"), /PWNED/);
+});
+
+test("with two Claude Code installs, a running server is compared with the install of its own marketplace", () => {
+  const from = (market: string, version: string) =>
+    plugin(`pair/plugins/cache/${market}/sphica/${version}`, version);
+  const old = from("official", "0.6.70");
+  const r = report(
+    seen({
+      claude: from("sphica", "0.6.77"),
+      claudeAlso: [from("official", "0.6.77")],
+      running: [{ pid: 1, started: new Date(), root: old.root, version: "0.6.70" }],
+    }),
+  );
+  assert.match(
+    stripVTControlCharacters(r.lines.join("\n")),
+    /MCP pid 1 [^\n]*\n +older than the installed 0\.6\.77/,
+  );
+});
+
 test("removal steps cover every marketplace Sphica came from, and remove only Sphica's own", () => {
   const at = (market: string) => ({ version: "0.10.19", root: "/x", market });
   assert.deepEqual(
@@ -318,6 +354,7 @@ test("doctor and uninstall read the marketplace from claude's list and Codex's c
     { id: "sphica@elsewhere", scope: "project", installPath: listed.root },
     { id: "sphica@official", scope: "user", version: "0.10.18", installPath: listed.root },
     { id: "sphica@second", scope: "user", version: "0.10.18", installPath: listed.root },
+    { id: "sphica@off", scope: "user", version: "0.10.17", installPath: listed.root, enabled: false },
   ];
   fs.writeFileSync(
     path.join(bin, "claude"),
@@ -334,6 +371,7 @@ test("doctor and uninstall read the marketplace from claude's list and Codex's c
       [
         "claude plugin uninstall sphica@official",
         "claude plugin uninstall sphica@second",
+        "claude plugin uninstall sphica@off",
         "codex plugin remove sphica@other",
       ],
     );

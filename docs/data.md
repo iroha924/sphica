@@ -8,11 +8,11 @@ The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, 
 
 ## What
 
-Your prompts, the agent's final reply for each turn, and the paths of changed files. In Claude Code, also the questions the agent asks you with AskUserQuestion, and your answers. Each session also keeps when it started and its git branch.
+Your prompts, the agent's final reply for each turn, and the paths of changed files. In Claude Code, also the questions the agent asks you with AskUserQuestion, and your answers. Each session also keeps when it started and its git branch. A registered repository is stored under the host, owner, and name of its remote.
 
 From GitHub, `/sphica:harvest` and `/sphica:glean` keep pull request and issue text, comments and reviews, the code a review comment is on, commit messages, and who merged. Each keeps the GitHub login and account id of the person, and their role in the repository when GitHub gives it. `sphica init` stores the id and login of your own GitHub account.
 
-Not kept:
+Not kept as messages or changed files (what Sphica showed in them, and their calls to its record tools, are logged as below):
 
 - Headless and Agent SDK runs (`claude -p`), runs another agent started from its shell, and subagents
 - Replies in the middle of a turn
@@ -31,7 +31,11 @@ A session is recorded only when Codex's own session log shows the messages come 
 
 ## What was shown
 
-Each automatic delivery is logged by which records it showed, not their text, with the path or paths that led to it. A session's log is dropped about 90 days after the last delivery in it, when Sphica next logs a delivery. Sphica also logs when the agent called its record tools.
+Each automatic delivery in a registered repository is logged by which records it showed, not their text, with the path or paths that led to it, also in headless runs and subagents, and at a session start or prompt where nothing was shown. A session's log is dropped about 90 days after its last entry: each new entry removes a few of those past it.
+
+Each call to Sphica's record tools is logged too: the tool, the time, the session and turn, and whether it was an interactive session, a headless run, or the Agent SDK. Claude Code's hook logs these calls in repositories you have not registered as well. This log has no time limit; `sphica uninstall` removes it with the rest.
+
+To tell which files a turn changed, Sphica keeps the output of `git status` (paths, sizes, times, not contents) under `~/.sphica/worktree` for about 30 days after a session's last turn.
 
 ## Unregistered repositories
 
