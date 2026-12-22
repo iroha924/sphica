@@ -188,10 +188,14 @@ function prune(held: string, removed: () => void = () => {}): void {
   }
 }
 
-/** Whether the database is not there at all. One that cannot be looked at is not absent: its records wait for it */
-function absent(file: string): boolean {
+/**
+ * Whether nothing is at the default path, where sphica init creates the database. Anywhere else, or behind a link, the volume may only
+ * be out of reach, and the records wait for it.
+ */
+function neverCreated(file: string): boolean {
+  if (file !== path.join(sphicaHome(), "sphica.db")) return false;
   try {
-    return fs.statSync(file, { throwIfNoEntry: false }) === undefined;
+    return fs.lstatSync(file, { throwIfNoEntry: false }) === undefined;
   } catch {
     return false;
   }
@@ -331,8 +335,10 @@ export function answersOf(input: HookInput): { questions: string; answers: strin
 export function captureNotice(file: string = dbFile()): string | null {
   if (!fs.existsSync(file))
     return panel(
-      `sphica: no database yet, so conversations wait in the queue for up to ${HOLD_DAYS} days`,
-      [file],
+      "sphica: no database, so conversations wait in the queue",
+      neverCreated(file)
+        ? [file, `They wait for up to ${HOLD_DAYS} days and ${HOLD_MAX.toLocaleString("en-US")} records`]
+        : [file],
       "Create it with sphica init",
     );
   const s = readState();
@@ -1241,7 +1247,7 @@ export async function flush(
         // Expired held records are dropped before they could be sent. Records held during this send are not in the list.
         prune(held, () => removed++);
         // Nothing can be sent until sphica init, which may never come
-        if (absent(file)) for (const waiting of [dir, callsDir()]) prune(waiting, () => removed++);
+        if (neverCreated(file)) prune(dir, () => removed++);
         for (const part of chunks(queued(held), BATCH)) {
           if (late()) break;
           await send(part);

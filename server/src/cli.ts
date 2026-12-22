@@ -345,7 +345,7 @@ async function doctor(cwd: string): Promise<void> {
     say(
       "none",
       "Last prune",
-      `${plural(q.pruned.count, "held recording")} expired at ${new Date(q.pruned.at).toLocaleString("sv-SE")}`,
+      `${plural(q.pruned.count, "waiting recording")} dropped at ${new Date(q.pruned.at).toLocaleString("sv-SE")}`,
     );
   if (q.dirs.calls.files)
     say(

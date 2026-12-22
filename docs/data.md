@@ -4,7 +4,9 @@ English | [日本語](ja/data.md)
 
 ## Where
 
-The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, `~/.sphica/spool`, until they are written to it. Each machine has its own database; nothing is shared between machines. Outside `~/.sphica`, Sphica keeps only empty marker files in the system's temporary directory, named by a hash; `/sphica:review` of a pull request also writes its diff to an ignored file in your repository.
+The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, `~/.sphica/spool`, until they are written to it. Each machine has its own database; nothing is shared between machines. `~/.sphica` also holds the backups `sphica init` makes before a migration (the newest 3).
+
+Outside `~/.sphica`, Sphica keeps empty marker files in the system's temporary directory, named by a hash, and passes the session's id on in the environment file Claude Code gives it. `/sphica:review` can also leave the diff, its prompts, and its results in ignored files in your repository or in the temporary directory.
 
 ## What
 
@@ -43,9 +45,9 @@ The time limits on this page apply while Sphica runs: if you stop using it, what
 
 ## Unregistered repositories
 
-Sessions in a repository you have not registered stay in the queue and are written after you register it. One without a remote is not recorded at all until you name it with `sphica init --name`. What waits is dropped after 30 days. When more than 1,000 records (messages and changed files, over all unregistered repositories) are waiting, the oldest go first, so one long session can lose its start: register the repository soon.
+Sessions in a repository you have not registered stay in the queue and are written after you register it. The sessions of one without a remote are not recorded until you name it with `sphica init --name`. What waits is dropped after 30 days. When more than 1,000 records (messages and changed files, over all unregistered repositories) are waiting, the oldest go first, so one long session can lose its start: register the repository soon.
 
-Until the first `sphica init` there is no database, and everything waits in the queue under the same limits: 30 days, and the newest 1,000 records. This also holds when the database was deleted or moved away.
+Until the first `sphica init` there is no database, and the sessions of every repository wait in the queue under the same limits: 30 days, and the newest 1,000 records. This also holds after you delete `~/.sphica/sphica.db` or move it away.
 
 A recording the database refuses goes to `~/.sphica/spool/rejected` with no time limit. `sphica doctor` shows how many there are and why.
 
@@ -59,21 +61,23 @@ In your prompts, pull request text, and the file lines `/sphica:glean` cites, on
 - authorization headers
 - `mysql -p`
 
+The text of a record is not masked: it is what your agent wrote.
+
 **Anything else is stored as typed, so do not paste secrets into a session.** If one got in, remove the source holding it with `/sphica:forget` (`$sphica:forget` in Codex). It asks you to confirm in a dialog, so it works only in an interactive session: in a headless run (`claude -p`, `codex exec`) nothing is removed.
 
 Forget does not reach every copy, so change the secret too. These stay:
 
 - A record that repeated it keeps its own text, and one about a place in your code keeps its line.
 - A SHA-256 of the removed text stays, so that Sphica does not store the same text again.
-- When `/sphica:glean` withdrew a record on your word, the history of that record keeps the first 200 characters of what you said.
+- When `/sphica:glean` withdrew a record on your word, the history of that record keeps the start of what you said (up to 200 bytes). When it settled a conflict between two records on your word, up to 400 bytes stay.
 - Copies outside the database: files still waiting in the queue or set aside by it, and the backups `sphica init` makes before it migrates the database. The confirmation says where the backups are; delete them yourself.
 - The hosts' own logs, Claude Code's transcripts under `~/.claude/projects` and Codex's rollouts under `~/.codex/sessions`, and any file `/sphica:export` wrote.
 
 ## Network
 
-Sphica has no account, no hosted service, and no telemetry, and makes no network connections itself. `/sphica:harvest` and `/sphica:glean` run `gh api` with your credentials to read pull requests and issues, `sphica init` runs `gh api user` to read which GitHub account is yours, and `sphica doctor` runs `npm`, `claude`, and `codex` to check installed versions, and `sphica uninstall` runs `claude` to name the marketplace to remove Sphica from. `gh api` is always sent to github.com.
+Sphica has no account, no hosted service, and no telemetry, and makes no network connections itself. `/sphica:harvest` and `/sphica:glean` run `gh api` with your credentials to read pull requests and issues, `sphica init` runs `gh api user` to read which GitHub account is yours, and `sphica doctor` runs `npm`, `claude`, and `codex` to check installed versions, and `sphica uninstall` runs `claude` to name the marketplace to remove Sphica from. `gh api` is always sent to github.com. `/sphica:review` runs `gh pr view` and `gh pr diff` when you give it a pull request.
 
-When you agree to it, `/sphica:review` starts the other agent's CLI (`codex` from Claude Code, `claude` from Codex) with your own sign-in and gives it the change to review, so that change goes to that CLI's provider.
+When you agree to it, `/sphica:review` starts the other agent's CLI (`codex` from Claude Code, `claude` from Codex) with your own sign-in and gives it the change to review. That change, the files the other agent reads around it, the findings it checks, and the Sphica records it looks up go to that CLI's provider.
 
 ## Text written by others
 

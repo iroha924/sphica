@@ -839,7 +839,7 @@ export function report(
     row(
       label,
       { version: r.version, root: r.root },
-      alone ? "no install of its marketplace is listed, so it was compared with none" : note,
+      alone ? "not compared with an install" : note,
       aside,
       alone ? "none" : undefined,
     );

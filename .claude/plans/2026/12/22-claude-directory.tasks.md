@@ -113,5 +113,14 @@ base: main
   - 完了条件: `node --test server/test/capture.test.ts server/test/plugin.test.ts server/test/directory-branch.test.ts` → 全件成功
   - コミット: `fix(capture): bound the queue before sphica init`
   - 結果: `node --test server/test/capture.test.ts server/test/plugin.test.ts server/test/directory-branch.test.ts` → 直す前は、キュー・`doctor`・ブランチのテストが失敗し、直した後は 147 件すべて成功
+- [x] T11: キューを捨てる条件を狭め、`calls/` を残し、説明の足りない点を足す
+  - 種別: 修正
+  - 計画: S1, S2, S4
+  - 依存: T10（同じ箇所を直す）
+  - 変更: `server/src/capture.ts`, `server/src/cli.ts`, `server/src/plugin.ts`, `server/test/capture.test.ts`, `server/test/cli.test.ts`, `server/test/plugin.test.ts`, `docs/privacy.md`, `docs/ja/privacy.md`, `docs/data.md`, `docs/ja/data.md`, `README.md`
+  - red: `node --test server/test/capture.test.ts` → 直す前は、つながっていない場所の DB でもキューが消える
+  - 完了条件: `node --test server/test/capture.test.ts server/test/cli.test.ts server/test/plugin.test.ts` → 全件成功
+  - コミット: `fix(capture): drop queued records only when no database was made`
+  - 結果: `node --test server/test/capture.test.ts server/test/cli.test.ts server/test/plugin.test.ts` → 直す前は 4 件が失敗し、直した後はすべて成功
 
 ## 記録

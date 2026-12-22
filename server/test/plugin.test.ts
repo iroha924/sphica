@@ -435,7 +435,7 @@ test("a server of a marketplace no longer installed is not compared with another
   );
   const text = stripVTControlCharacters(r.lines.join("\n"));
   assert.doesNotMatch(text, /older than the installed/);
-  assert.match(text, /\u25cb MCP pid 1 [^\n]*\n +no install of its marketplace is listed/);
+  assert.match(text, /\u25cb MCP pid 1 [^\n]*\n +not compared with an install/);
 });
 
 test("doctor gives no check mark to a version it cannot read", () => {

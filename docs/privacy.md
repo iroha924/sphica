@@ -35,7 +35,7 @@ To find earlier decisions and implementation, and to show the relevant ones to y
 
 Data is stored under `~/.sphica`. Sphica makes no network connections itself. It runs `gh`, with your own sign-in, to read from GitHub, and `sphica doctor` runs `npm`, `claude`, and `codex` to check versions. `sphica uninstall` runs `claude` to see where Sphica was installed from. `/sphica:export` writes records to a file when you ask.
 
-What Sphica shows your agent becomes part of that session, so it is sent to the provider of the model you use (such as Anthropic), under your agreement with them. `/sphica:review` can also have the other agent's model review your change, after asking you: the change then goes to that model's provider too (OpenAI from Claude Code, Anthropic from Codex).
+What Sphica shows your agent becomes part of that session, so it is sent to the provider of the model you use (such as Anthropic), under your agreement with them. `/sphica:review` can also have the other agent's model review your change, after asking you: the change, the files it reads around it, the findings to check, and any Sphica records it looks up then go to that model's provider too (OpenAI from Claude Code, Anthropic from Codex). Claude Code and Codex use the same database, so what you said in one can be shown in the other.
 
 ## How long it is kept
 
@@ -55,7 +55,7 @@ The calls to Sphica's record tools have no time limit, and those made in Claude 
 - Delete everything under `~/.sphica`, both kinds: `sphica uninstall`.
 - Turn off the automatic trace: see [Settings](settings.md).
 
-Sphica masks only secrets with a recognizable shape. Do not paste secrets into a session.
+Sphica masks only secrets with a recognizable shape, and not in the text of a record your agent writes. Do not paste secrets into a session.
 
 ## Contact
 
