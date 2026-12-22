@@ -70,14 +70,16 @@ export const plain = (s: string): string =>
  */
 export const inline = (s: string): string => plain(s).replace(/[\n\t]+/g, " ");
 
+/** Scripts and punctuation whose drawn width terminals and our wrapping agree on. A wider character counted as narrow would wrap at column 0 */
+const DRAWN =
+  /(?![\p{Mc}\p{So}])[ -~\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u00a2-\u00a5\u00a7\u00ab\u00b7\u00bb\u2010-\u2027\u20a0-\u20bf\u3001-\u3003\u3008-\u3011\u3014-\u301f\u30fb\u30fc\uff01-\uff5e\uff70]|[\u0300-\u036f]/u;
+
 /**
- * A path or name from outside, for a line of the CLI's own: letters, digits, punctuation, ASCII, and single spaces. Anything else becomes
- * `?`: marks and frames could pass for ours, and blanks or joined emoji let a terminal wrap the text to where our lines start.
+ * A path or name from outside, for a line of the CLI's own. Anything but DRAWN becomes `?`: marks and frames could pass for ours, and
+ * blanks or miscounted characters let a terminal wrap the text to where our lines start. Composed first, since macOS may name a file decomposed
  */
 export const outside = (s: string): string =>
-  inline(s)
-    .replace(/\s+/g, " ")
-    .replace(/[^\p{L}\p{M}\p{N}\p{P} -~]|\p{Default_Ignorable_Code_Point}/gu, "?");
+  [...inline(s).normalize("NFC").replace(/\s+/g, " ")].map((c) => (DRAWN.test(c) ? c : "?")).join("");
 
 /**
  * An approximation of terminal display width. Characters above U+00FF count as 2 columns, so full-width text is right and extended Latin and symbols are overcounted

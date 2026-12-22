@@ -150,7 +150,11 @@ test("a padded path cannot line up with doctor's rows when a terminal wraps it",
   }
   // Decomposed, as macOS names it
   const ja = path.join(tmp, "\u30d5\u30a9\u30eb\u30bf\u3099 (1)");
-  assert.ok(report(seen({ claude: { version: "0.10.19", root: ja } })).lines.some((l) => l.includes(ja)));
+  assert.ok(
+    report(seen({ claude: { version: "0.10.19", root: ja } })).lines.some((l) =>
+      l.includes(ja.normalize("NFC")),
+    ),
+  );
 });
 
 test("doctor compares only regular files, and what it cannot read counts as different", (t) => {

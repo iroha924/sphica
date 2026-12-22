@@ -16,7 +16,7 @@ import { indent } from "./cli/view.ts";
 import { clearDeletedText, connectWriter } from "./db-write.ts";
 import { dbFile, iso, SCHEMA_REVISION, sqliteCode } from "./db.ts";
 import { withFileLock } from "./file-lock.ts";
-import { inline } from "./panel.ts";
+import { outside } from "./panel.ts";
 import { packageVersionAt, ROOT } from "./plugin.ts";
 import { settleForMigration } from "./reconcile.ts";
 import { generationOf } from "./sqlite.ts";
@@ -106,6 +106,9 @@ function taken(raw: DatabaseSync, table: string): Row[] {
   return rows;
 }
 
+/** The migration scripts join names with arrows of our own, so only the text between them is filtered */
+const between = (text: string): string => text.split("→").map(outside).join("→");
+
 /** One line per row under its rule. The text comes from the database, so each row stays on its own line. */
 function listed(rows: Row[]): string {
   const rules = new Map<string, Row[]>();
@@ -116,8 +119,8 @@ function listed(rows: Row[]): string {
   }
   return [...rules]
     .flatMap(([rule, of]) => [
-      `${inline(String(rule))}: ${plural(of.length, "row")}`,
-      ...of.map((r) => `  ${inline(String(r.item))}${r.action ? ` → ${inline(String(r.action))}` : ""}`),
+      `${outside(String(rule))}: ${plural(of.length, "row")}`,
+      ...of.map((r) => `  ${between(String(r.item))}${r.action ? ` → ${between(String(r.action))}` : ""}`),
     ])
     .join("\n");
 }

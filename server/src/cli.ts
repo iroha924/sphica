@@ -55,7 +55,7 @@ import { dbFile, inTransaction, type Reads, SCHEMA_REVISION } from "./db.ts";
 import { refusalText, workerPlace } from "./git.ts";
 import { ghUser } from "./github.ts";
 import { readLogs, unrecorded, written } from "./history.ts";
-import { inline, type Mark, mark, outside, pad, plain, width } from "./panel.ts";
+import { type Mark, mark, outside, pad, plain, width } from "./panel.ts";
 import { observe, packageVersionAt, ROOT, report, UPDATE_NOTE } from "./plugin.ts";
 import { checkLocalName, identify, nameLocal, repositoryRoot } from "./project.ts";
 import { splitLine } from "./split-check.ts";
@@ -75,15 +75,15 @@ const failed = (body: string): string => failure(heading, plain(body));
 const describeScannerError = (e: ArgumentScannerError): string =>
   formatMessageForArgumentScannerError(e, {
     FlagNotFoundError: (x) =>
-      `Unknown flag: --${inline(x.input)}${x.corrections.length ? ` (did you mean ${x.corrections.map((c) => `--${c}`).join(" / ")}?)` : ""}`,
-    AliasNotFoundError: (x) => `Unknown short flag: -${inline(x.input)}`,
+      `Unknown flag: --${outside(x.input)}${x.corrections.length ? ` (did you mean ${x.corrections.map((c) => `--${c}`).join(" / ")}?)` : ""}`,
+    AliasNotFoundError: (x) => `Unknown short flag: -${outside(x.input)}`,
     // This cannot tell flags from positional arguments, so **the message thrown by parse names itself**.
     ArgumentParseError: (x) => reason(x.exception),
     EnumValidationError: (x) =>
-      `--${x.externalFlagName} must be ${x.values.join(" or ")}: ${inline(x.input)}`,
-    UnexpectedFlagError: (x) => `--${x.externalFlagName} can be given only once: ${inline(x.input)}`,
+      `--${x.externalFlagName} must be ${x.values.join(" or ")}: ${outside(x.input)}`,
+    UnexpectedFlagError: (x) => `--${x.externalFlagName} can be given only once: ${outside(x.input)}`,
     UnexpectedPositionalError: (x) =>
-      `Extra argument: ${inline(x.input)} (this command takes ${x.expectedCount})`,
+      `Extra argument: ${outside(x.input)} (this command takes ${x.expectedCount})`,
     UnsatisfiedFlagError: (x) => `--${x.externalFlagName} needs a value`,
     UnsatisfiedPositionalError: (x) => `Specify ${x.placeholder}`,
     InvalidNegatedFlagSyntaxError: (x) => `--no-${x.externalFlagName} takes no value`,
@@ -112,7 +112,7 @@ const TEXT: ApplicationText = {
   },
   noCommandRegisteredForInput: ({ input, corrections }) =>
     failed(
-      `Unknown command: ${inline(input)}${corrections.length ? ` (did you mean ${corrections.join(" / ")}?)` : ""}\n\nRun --help for usage`,
+      `Unknown command: ${outside(input)}${corrections.length ? ` (did you mean ${corrections.join(" / ")}?)` : ""}\n\nRun --help for usage`,
     ),
   exceptionWhileParsingArguments: (e) =>
     failed(e instanceof ArgumentScannerError ? describeScannerError(e) : reason(e)),
@@ -182,7 +182,7 @@ async function adoptionStops(
   const keys = new Map<string, Set<string>>();
   for (const c of [...calls, ...turnless]) keys.set(c.name, (keys.get(c.name) ?? new Set()).add(c.key));
   const named = (p: { name: string; key: string }) =>
-    inline((keys.get(p.name)?.size ?? 0) > 1 ? `${p.name} (${p.key})` : p.name);
+    outside((keys.get(p.name)?.size ?? 0) > 1 ? `${p.name} (${p.key})` : p.name);
   for (const group of groups.values()) {
     const [first] = group;
     if (!first) continue;
@@ -287,7 +287,7 @@ async function doctor(cwd: string): Promise<void> {
   }
   const s = readState();
   if (s.unreadable)
-    say("fail", "Recording", `the queue cannot be read (${inline(s.unreadable)}) at ${inline(spoolDir())}`);
+    say("fail", "Recording", `the queue cannot be read (${outside(s.unreadable)}) at ${outside(spoolDir())}`);
   else
     say(
       s.stuck ? "fail" : "ok",
@@ -313,7 +313,7 @@ async function doctor(cwd: string): Promise<void> {
   const reasons = (r: Record<string, number>) =>
     Object.entries(r)
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([why, n]) => `${inline(why)} ${n}`)
+      .map(([why, n]) => `${outside(why)} ${n}`)
       .join(", ");
   for (const [k, d] of Object.entries(q.dirs) as [
     keyof typeof dirOf,
@@ -321,25 +321,25 @@ async function doctor(cwd: string): Promise<void> {
   ][]) {
     // The queue's own line says so already
     if (d.code && k !== "queue")
-      say("fail", "Queue directory", `${inline(dirOf[k])} cannot be read (${inline(d.code)})`);
+      say("fail", "Queue directory", `${outside(dirOf[k])} cannot be read (${outside(d.code)})`);
     if (d.temp.count)
       say(
         "warn",
         "Left-behind files",
-        `${plural(d.temp.count, "temporary file")} older than a minute in ${inline(dirOf[k])} (oldest ${minutes(d.temp.oldestMs)}, ${d.temp.bytes} bytes): written but never put in the queue`,
+        `${plural(d.temp.count, "temporary file")} older than a minute in ${outside(dirOf[k])} (oldest ${minutes(d.temp.oldestMs)}, ${d.temp.bytes} bytes): written but never put in the queue`,
       );
   }
   if (q.dirs.rejected.files)
     say(
       "warn",
       "Rejected records",
-      `${plural(q.dirs.rejected.files, "record")} in ${inline(rejectedDir())}: ${reasons(q.rejected)}. Fix them, then move them back to ${inline(spoolDir())} to resend`,
+      `${plural(q.dirs.rejected.files, "record")} in ${outside(rejectedDir())}: ${reasons(q.rejected)}. Fix them, then move them back to ${outside(spoolDir())} to resend`,
     );
   if (q.held.length)
     say(
       "none",
       "Held recordings",
-      `for projects not registered, in ${inline(unregisteredDir())}: ${q.held.map((h) => `${outside(h.project)} ${h.count} (oldest ${minutes(h.oldestMs)})`).join(" / ")}. Register a project with sphica init to send its recordings`,
+      `for projects not registered, in ${outside(unregisteredDir())}: ${q.held.map((h) => `${outside(h.project)} ${h.count} (oldest ${minutes(h.oldestMs)})`).join(" / ")}. Register a project with sphica init to send its recordings`,
     );
   if (q.pruned)
     say(
@@ -351,13 +351,13 @@ async function doctor(cwd: string): Promise<void> {
     say(
       "none",
       "Observations to resend",
-      `${plural(q.dirs.calls.files, "record tool observation")} ${q.dirs.calls.files === 1 ? "waits" : "wait"} in ${inline(callsDir())} for the next send`,
+      `${plural(q.dirs.calls.files, "record tool observation")} ${q.dirs.calls.files === 1 ? "waits" : "wait"} in ${outside(callsDir())} for the next send`,
     );
   if (q.dirs.callsRejected.files)
     say(
       "warn",
       "Observations not sent",
-      `${plural(q.dirs.callsRejected.files, "file")} in ${inline(callsRejectedDir())}: ${reasons(q.callsRejected)}`,
+      `${plural(q.dirs.callsRejected.files, "file")} in ${outside(callsRejectedDir())}: ${reasons(q.callsRejected)}`,
     );
   if (usable) {
     try {
@@ -373,7 +373,7 @@ async function doctor(cwd: string): Promise<void> {
           owners.length ? "ok" : "none",
           "GitHub owner",
           owners.length
-            ? owners.map((o) => `${inline(o.login ?? "?")} (id ${inline(o.external_id)})`).join(" / ")
+            ? owners.map((o) => `${outside(o.login ?? "?")} (id ${outside(o.external_id)})`).join(" / ")
             : "none. Bind it with sphica init while gh is signed in",
         );
         // Two keys holding the same words are allowed (a rewrite is saved as a successor); several live ones are usually a record saved twice
@@ -412,11 +412,11 @@ async function doctor(cwd: string): Promise<void> {
           .orderBy("p.name")
           .execute();
         if (rows.length) console.log(section("Projects", true));
-        const column = Math.max(...rows.map((x) => width(inline(x.name)))) + 2;
+        const column = Math.max(...rows.map((x) => width(outside(x.name)))) + 2;
         for (const x of rows)
           console.log(
             indent(
-              `  ${mark("none")} ${pad(inline(x.name), column)}${plural(Number(x.records ?? 0), "record")}${
+              `  ${mark("none")} ${pad(outside(x.name), column)}${plural(Number(x.records ?? 0), "record")}${
                 x.extracted ? ` / last extraction ${new Date(x.extracted).toLocaleString("sv-SE")}` : ""
               }`,
             ),
@@ -469,14 +469,14 @@ async function bindGitHub(): Promise<void> {
     line("warn", `GitHub account not bound: ${GH_WHY[user.reason]}`);
     return;
   }
-  const who = `${inline(user.login)} (id ${user.id})`;
+  const who = `${outside(user.login)} (id ${user.id})`;
   const b = bindOwner(user);
   if (b.kind === "bound") line("ok", `GitHub account ${who} bound as the owner`);
   else if (b.kind === "already") line("none", `GitHub account ${who} already bound`);
   else if (b.kind === "other")
     line(
       "warn",
-      `gh is signed in as ${who}, but ${inline(b.login ?? "?")} (id ${inline(b.id)}) is bound as the owner; not added`,
+      `gh is signed in as ${who}, but ${outside(b.login ?? "?")} (id ${outside(b.id)}) is bound as the owner; not added`,
     );
   else line("none", `GitHub account not bound: the database is revision ${b.revision}`);
 }

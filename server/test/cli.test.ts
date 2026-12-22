@@ -128,6 +128,26 @@ test("a directory name cannot forge a line of init or of an error", () => {
   }
 });
 
+// init stores a name as the remote gives it, and doctor shows it in every directory afterwards
+test("a stored project name cannot forge a row of doctor", () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sphica-stored-")));
+  try {
+    const repo = path.join(home, "r");
+    execFileSync("git", ["init", "-q", repo]);
+    const forged = `x${"\u2800".repeat(66)}\u2713\u2800FORGED`;
+    execFileSync("git", ["-C", repo, "remote", "add", "origin", `git@h.example:a/${forged}`]);
+    const init = runIn(home, "init", "--cwd", repo);
+    assert.match(init.out, /registered/);
+    const doctor = runIn(home, "doctor");
+    for (const { out } of [init, doctor]) {
+      assert.match(out, /\?FORGED/);
+      assert.doesNotMatch(out, /\u2713\u2800?FORGED|\u2800/);
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("no arguments and --help print usage listing init, doctor, and uninstall", () => {
   for (const args of [[], ["--help"], ["-H"]]) {
     const r = run(...args);
