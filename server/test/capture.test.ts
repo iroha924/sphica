@@ -1269,7 +1269,7 @@ test("without a database, session start reports it in the same box format", () =
   const missing = path.join(home, "無い.db");
   assert.equal(
     captureNotice(missing),
-    `✦ sphica: no database, so conversations wait in the queue\n│ ${missing}\n╰─ Create it with sphica init`,
+    `✦ sphica: no database yet\n│ ${missing}\n│ Conversations in repositories with a remote wait in the queue\n╰─ Create it with sphica init`,
   );
 });
 
@@ -1785,7 +1785,10 @@ test("before sphica init the queue keeps only recent records, and a database out
     // Record tool calls are never dropped: they are what lifts a stop on the AI's decisions
     assert.deepEqual([left(spoolDir()), left(callsDir())], [HOLD_MAX, all]);
     assert.equal(readState().pruned?.count, 6);
-    assert.match(captureNotice(own) ?? "", /up to 30 days and 1,000 records/);
+    assert.match(
+      captureNotice(own) ?? "",
+      /repositories with a remote wait in the queue for up to 30 days and 1,000 records/,
+    );
     // SPHICA_DB on a volume that is not there, and a file in the place of a directory
     fs.writeFileSync(path.join(home, "file"), "");
     for (const other of [

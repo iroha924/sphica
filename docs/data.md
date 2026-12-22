@@ -47,7 +47,7 @@ The time limits on this page apply while Sphica runs: if you stop using it, what
 
 Sessions in a repository you have not registered stay in the queue and are written after you register it. The sessions of one without a remote are not recorded until you name it with `sphica init --name`. What waits is dropped after 30 days. When more than 1,000 records (messages and changed files, over all unregistered repositories) are waiting, the oldest go first, so one long session can lose its start: register the repository soon.
 
-Until the first `sphica init` there is no database, and the sessions of every repository wait in the queue under the same limits: 30 days, and the newest 1,000 records. This also holds after you delete `~/.sphica/sphica.db` or move it away.
+Until the first `sphica init` there is no database, and the sessions of every repository with a remote wait in the queue under the same limits: 30 days, and the newest 1,000 records. After you delete `~/.sphica/sphica.db` or move it away, new sessions wait the same way, apart from those of unregistered repositories already waiting.
 
 A recording the database refuses goes to `~/.sphica/spool/rejected` with no time limit. `sphica doctor` shows how many there are and why.
 

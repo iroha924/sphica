@@ -335,10 +335,12 @@ export function answersOf(input: HookInput): { questions: string; answers: strin
 export function captureNotice(file: string = dbFile()): string | null {
   if (!fs.existsSync(file))
     return panel(
-      "sphica: no database, so conversations wait in the queue",
-      neverCreated(file)
-        ? [file, `They wait for up to ${HOLD_DAYS} days and ${HOLD_MAX.toLocaleString("en-US")} records`]
-        : [file],
+      "sphica: no database yet",
+      // Without a remote or a name given at init, a directory has no project to queue for
+      [
+        file,
+        `Conversations in repositories with a remote wait in the queue${neverCreated(file) ? ` for up to ${HOLD_DAYS} days and ${HOLD_MAX.toLocaleString("en-US")} records` : ""}`,
+      ],
       "Create it with sphica init",
     );
   const s = readState();

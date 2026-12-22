@@ -122,5 +122,14 @@ base: main
   - 完了条件: `node --test server/test/capture.test.ts server/test/cli.test.ts server/test/plugin.test.ts` → 全件成功
   - コミット: `fix(capture): drop queued records only when no database was made`
   - 結果: `node --test server/test/capture.test.ts server/test/cli.test.ts server/test/plugin.test.ts` → 直す前は 4 件が失敗し、直した後はすべて成功
+- [x] T12: DB が無いときの案内と説明を、remote の無いリポジトリでも正しい文にする
+  - 種別: 修正
+  - 計画: S1
+  - 依存: T11（同じ文を直す）
+  - 変更: `server/src/capture.ts`, `server/test/capture.test.ts`, `docs/data.md`, `docs/ja/data.md`
+  - red: `node --test server/test/capture.test.ts` → 直す前は、remote の無いリポジトリでもキューで待つと案内する
+  - 完了条件: `node --test server/test/capture.test.ts` → 全件成功
+  - コミット: `fix(capture): say which conversations wait without a database`
+  - 結果: `node --test server/test/capture.test.ts` → 直す前は 2 件が失敗し、直した後は 74 件すべて成功
 
 ## 記録
