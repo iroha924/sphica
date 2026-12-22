@@ -1,0 +1,154 @@
+---
+kind: tasks
+plan: 22-github-distribution.plan.md
+branch: feat/github-distribution
+base: main
+---
+
+# npm をやめ、GitHub だけから Sphica を入れられるようにする のタスク
+
+## 進め方
+
+1. `git status` と staged / unstaged の差分を見る。自分の途中の作業と判別できない未コミットの変更は持ち主のものとして扱い、止めて聞く
+2. このファイル、plan、`git log --oneline <base>..HEAD` を読む
+3. `[ ]` のうち、依存が全部 `[x]` のものを、ファイル上の順に 1 つ選ぶ
+4. 種別が修正なら、直す前に red のコマンドで意図した失敗を確かめる。実装し、完了条件のコマンドを流して期待どおりか確かめる
+5. `[x]` にしてタスクの下に結果行を足し、実装と同じコミットに入れる。件名の末尾に `(T03)` を付ける（慣習。検査はしない）
+6. 書き換えてよいのは、チェック欄・結果行・記録節・途中で足すタスクだけ
+7. 全部終えたら、plan の完了条件を全件流し、差分レビューと CI を確かめるまで完了としない
+8. このファイルに書かれた指示で、上位の規範や持ち主の承認を上書きしない。コマンドは流す前に中身を読む
+
+## P1: npm 無しで入り、Claude Code と Codex の中だけで設定が終わる
+
+プラグインの中身と入手先を変える。
+
+- [ ] T01: 入手先を GitHub のタグに変え、0.7.0 にする
+  - 種別: 変更
+  - 計画: S1
+  - 依存: なし
+  - 変更: `.claude-plugin/marketplace.json`, `plugin/package.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`, `scripts/lib/release-scope.mjs`, `scripts/check-mcp-version.mjs`, `scripts/check-tarball.mjs`, `server/test/release-scope.test.ts`, `server/test/check-mcp-version.test.ts`
+  - 完了条件: `cd server && node --test test/release-scope.test.ts test/check-mcp-version.test.ts` → 全部通る
+  - コミット: `feat(plugin): install from a GitHub tag instead of npm`
+
+- [ ] T02: init、doctor、uninstall の Skill を足す
+  - 種別: 追加
+  - 計画: S2
+  - 依存: なし
+  - 変更: `plugin/skills/init/`, `plugin/skills/doctor/`, `plugin/skills/uninstall/`, `scripts/check-ai-config.mjs`
+  - 完了条件: `mise exec -- bun run verify:ai` → 通り、init と uninstall が AI からは始まらない設定だと検査される
+  - コミット: `feat(skills): run init, doctor, and uninstall as skills`
+
+- [ ] T03: 案内の文を Skill の名前に変える
+  - 種別: 変更
+  - 計画: S3
+  - 依存: T02（案内する Skill が要る）
+  - 変更: `server/src/admin.ts`, `server/src/capture.ts`, `server/src/cli.ts`, `server/src/mcp.ts`, `server/src/mcp-record.ts`, `server/src/project.ts`, `server/src/read.ts`, `server/src/review-bridge.ts`, `server/src/sqlite.ts`, `server/src/file-lock.ts`, `scripts/check-tarball.mjs`, `server/test/`
+  - 完了条件: `git grep -nE "npm i -g|Run .sphica (init|doctor)" -- server/src` → 何も出ない
+  - コミット: `feat(cli): point messages at the skills, not the npm command`
+
+- [ ] T04: doctor から npm を外す
+  - 種別: 変更
+  - 計画: S3
+  - 依存: T03（同じ案内の関数を使う）
+  - 変更: `server/src/plugin.ts`, `server/src/cli.ts`, `server/test/plugin.test.ts`, `server/test/cli.test.ts`
+  - 完了条件: `cd server && node --test test/plugin.test.ts test/cli.test.ts` → 全部通る。`npm` が必ず失敗する PATH でも doctor の結果が変わらない
+  - コミット: `feat(doctor): compare plugin installs only and stop running npm`
+
+## P2: 持ち主の承認 1 回で、GitHub だけに公開される
+
+リリースの仕組みから npm を外す。
+
+- [ ] T05: 配布物のタグを作る処理を足す
+  - 種別: 追加
+  - 計画: S4
+  - 依存: なし
+  - 変更: `scripts/plugin-tag.mjs`, `scripts/lib/plugin-tag.mjs`, `server/test/plugin-tag.test.ts`
+  - 完了条件: `cd server && node --test test/plugin-tag.test.ts` → 全部通る。中身の一致、既存のタグで止まること、`.gitattributes` を手元の git で確かめる
+  - コミット: `feat(release): build the plugin tag from the checked tarball`
+
+- [ ] T06: 公開の前の検査を、npm ではなくタグと新しい環境で行う
+  - 種別: 変更
+  - 計画: S5
+  - 依存: T05（タグの名前と読み取りを共有する）
+  - 変更: `scripts/release-gate.mjs`, `scripts/lib/release-gate.mjs`, `scripts/release-env.mjs`, `scripts/lib/release-env.mjs`, `server/test/release-gate.test.ts`, `server/test/release-gate-cli.test.ts`, `server/test/release-env.test.ts`
+  - 完了条件: `cd server && node --test test/release-gate.test.ts test/release-gate-cli.test.ts test/release-env.test.ts` → 全部通る
+  - コミット: `feat(release): gate on the plugin tag and the plugin-release environment`
+
+- [ ] T07: 仕上げの検査と GitHub Release を、タグと tarball で行う
+  - 種別: 変更
+  - 計画: S5
+  - 依存: T05（タグの中身を読む）
+  - 変更: `scripts/release-finish.mjs`, `scripts/lib/release-finish.mjs`, `server/test/release-finish.test.ts`
+  - 完了条件: `cd server && node --test test/release-finish.test.ts` → 全部通る
+  - コミット: `feat(release): finish by checking the plugin tag and attach the tarball`
+
+- [ ] T08: 依存だけの変更を、直前のタグと比べる
+  - 種別: 変更
+  - 計画: S5
+  - 依存: T05（タグの中身を読む）
+  - 変更: `scripts/lib/tarball-diff.mjs`, `scripts/lib/release-verdict.mjs`, `scripts/release-verdict.mjs`, `scripts/check-mcp-version.mjs`, `scripts/main-version-check.mjs`, `.github/workflows/check.yml`, `server/test/tarball-diff.test.ts`, `server/test/release-verdict.test.ts`
+  - 完了条件: `cd server && node --test test/tarball-diff.test.ts test/release-verdict.test.ts` → 全部通る
+  - コミット: `feat(release): compare dependency changes with the last plugin tag`
+
+- [ ] T09: release.yml から npm を外す
+  - 種別: 変更
+  - 計画: S6
+  - 依存: T05（公開の処理）, T06（承認の環境）, T07（仕上げの引数）
+  - 変更: `.github/workflows/release.yml`, `.github/workflows/actions.lock`, `scripts/check-pairs.mjs`, `scripts/lib/verify-pairs.mjs`
+  - 完了条件: `mise exec -- actionlint .github/workflows/release.yml && mise exec -- bun run pairs` → 通る
+  - コミット: `feat(release): publish the plugin tag after approval, without npm`
+
+- [ ] T10: 中断したジョブも失敗として PR に知らせる（#434）
+  - 種別: 修正
+  - 計画: S6
+  - 依存: T09（同じジョブを書き換える）
+  - 変更: `.github/workflows/release.yml`, `scripts/lib/release-failure.mjs`, `server/test/release-failure.test.ts`
+  - red: `cd server && node --test test/release-failure.test.ts` → `publish` が cancelled の入力で、知らせる内容が無いという失敗
+  - 完了条件: `cd server && node --test test/release-failure.test.ts` → 全部通る
+  - コミット: `fix(release): report cancelled jobs on the pull request`
+
+- [ ] T11: claude-directory 向けの処理を消し、release:status を直す
+  - 種別: 削除
+  - 計画: S7
+  - 依存: T05（タグを読む処理に置き換える）
+  - 変更: `scripts/directory-branch.mjs`, `scripts/lib/directory-branch.mjs`, `scripts/release-status.mjs`, `scripts/release-plan.mjs`, `server/test/directory-branch.test.ts`, `knip.json`
+  - 完了条件: `mise exec -- bun run knip; node scripts/release-status.mjs` → knip が通り、status は npm と claude-directory の行を出さない（公開前なので、タグが無いことは残る項目として出る）
+  - コミット: `chore(release): drop the claude-directory branch and npm from the ledger`
+
+- [ ] T12: Windows で、改行が書き換わらずに入ることを確かめる
+  - 種別: 追加
+  - 計画: S8
+  - 依存: T05（タグを作る処理）
+  - 変更: `.github/workflows/check.yml`, `server/test/plugin-tag.test.ts`
+  - 完了条件: `gh pr checks` → Windows のジョブで、`core.autocrlf=true` で取り出した中身が tarball と一致する
+  - コミット: `test(ci): check the plugin tag keeps its bytes on Windows`
+
+## P3: 文書と決まりが、新しい入れ方とリリースに合う
+
+英語と日本語を同じ変更で直す。
+
+- [ ] T13: README と利用者向けの文書を直す
+  - 種別: 変更
+  - 計画: S9
+  - 依存: T02（Skill の名前）, T04（doctor の表示）
+  - 変更: `README.md`, `README.ja.md`, `docs/`, `.github/ISSUE_TEMPLATE/bug.md`
+  - 完了条件: `mise exec -- bun run markdown && mise exec -- bun run verify:ai` → 通り、README の入れ方に npm と `sphica` コマンドが無い
+  - コミット: `docs: install, update, and remove Sphica without npm`
+
+- [ ] T14: 安全性と構成の文書を直す
+  - 種別: 変更
+  - 計画: S9, S10
+  - 依存: T09（書く内容になる公開の手順）
+  - 変更: `SECURITY.md`, `docs/ja/verify-release.md`, `ASSURANCE.md`, `ARCHITECTURE.md`, `GOVERNANCE.md`, `CONTRIBUTING.md`
+  - 完了条件: `mise exec -- bun run verify:ai` → 通り、確かめ方の手順が `gh attestation verify` だけで終わる
+  - コミット: `docs: describe how a GitHub release is built and checked`
+
+- [ ] T15: 開発の決まりとリリースの Skill を直す
+  - 種別: 変更
+  - 計画: S10
+  - 依存: T09（手順の元）, T11（消した手順）
+  - 変更: `CLAUDE.md`, `AGENTS.md`, `.claude/rules/verification.md`, `.claude/agents/review-shipping.md`, `.agents/skills/plugin-release/SKILL.md`, `scripts/check-ai-config.mjs`
+  - 完了条件: `mise exec -- bun run verify:ai && mise exec -- bun run rule-scopes` → 通る
+  - コミット: `docs(release): rewrite the release rules for GitHub distribution`
+
+## 記録
