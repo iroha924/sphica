@@ -66,7 +66,7 @@ function backUp(raw: DatabaseSync, file: string, from: number): string {
   } catch (e) {
     for (const f of [partial, `${partial}-wal`, `${partial}-shm`]) fs.rmSync(f, { force: true });
     throw new Error(
-      `Could not back up ${file} before migrating it, so nothing was migrated (${(e as Error).message}). Check free space in ${backupDir(file)}.`,
+      `Could not back up ${outside(file)} before migrating it, so nothing was migrated (${(e as Error).message}). Check free space in ${outside(backupDir(file))}.`,
     );
   }
   return done;
@@ -226,7 +226,7 @@ export function migrate(file: string = dbFile(), dir: string = MIGRATIONS()): nu
     const from = versionOf(raw);
     if (from >= SCHEMA_REVISION) return from;
     const backup = backUp(raw, file, from);
-    say(`Backed up: ${backup} (revision ${from})`);
+    say(`Backed up: ${outside(backup)} (revision ${from})`);
     try {
       for (let r = from + 1; r <= SCHEMA_REVISION; r++) {
         const script = MIGRATION(dir, r);
@@ -271,7 +271,7 @@ export function migrate(file: string = dbFile(), dir: string = MIGRATIONS()): nu
         try {
           fs.rmSync(backup, { force: true });
         } catch {
-          left = `the backup made for this run is still at ${backup}; delete it yourself`;
+          left = `the backup made for this run is still at ${outside(backup)}; delete it yourself`;
         }
         const retry =
           sqliteCode(e) === SQLITE_BUSY
@@ -287,7 +287,7 @@ export function migrate(file: string = dbFile(), dir: string = MIGRATIONS()): nu
           ? "The committed revision could not be confirmed after the failure"
           : `The database is now at revision ${now} (this run, or another \`sphica init\` running at the same time, migrated it that far)`;
       throw new Error(
-        `${said}. ${state}. The database before migrating is at ${backup} (anything recorded after it was made is not in it). To go back to it, close every session using Sphica, move ${base}, ${base}-wal, and ${base}-shm in ${path.dirname(file)} aside, then copy the backup to ${file}.${list}`,
+        `${said}. ${state}. The database before migrating is at ${outside(backup)} (anything recorded after it was made is not in it). To go back to it, close every session using Sphica, move ${outside(base)}, ${outside(base)}-wal, and ${outside(base)}-shm in ${outside(path.dirname(file))} aside, then copy the backup to ${outside(file)}.${list}`,
       );
     }
     optimize(raw);
@@ -313,17 +313,17 @@ export function dbInit(file: string = dbFile()): void {
     }
     if (generation === null)
       throw new Error(
-        `${file} is not a Sphica database (no schema). Move it to another name, then run this again.`,
+        `${outside(file)} is not a Sphica database (no schema). Move it to another name, then run this again.`,
       );
     const got = withOwner(file, versionOf);
-    if (got === SCHEMA_REVISION) say(`Already exists: ${file} (revision ${got})`);
+    if (got === SCHEMA_REVISION) say(`Already exists: ${outside(file)} (revision ${got})`);
     else if (got > SCHEMA_REVISION)
       say(
-        `Already exists: ${file} (revision ${got}, made by a newer Sphica; this one expects ${SCHEMA_REVISION}. Update sphica.)`,
+        `Already exists: ${outside(file)} (revision ${got}, made by a newer Sphica; this one expects ${SCHEMA_REVISION}. Update sphica.)`,
       );
     else {
       migrate(file);
-      say(`Migrated: ${file} (revision ${got} → ${SCHEMA_REVISION})`);
+      say(`Migrated: ${outside(file)} (revision ${got} → ${SCHEMA_REVISION})`);
     }
     return;
   }
@@ -349,7 +349,9 @@ export function dbInit(file: string = dbFile()): void {
     // its database under one lock, checking again inside it: the later of two concurrent inits stops instead of replacing the first one's.
     // Copying is not used: stopping midway leaves a partial database.
     const taken = () =>
-      new Error(`${file} already exists (another sphica init created it first). Run this again to check it.`);
+      new Error(
+        `${outside(file)} already exists (another sphica init created it first). Run this again to check it.`,
+      );
     withFileLock(`${file}.init.lock`, () => {
       if (fs.existsSync(file)) throw taken();
       try {
@@ -362,7 +364,7 @@ export function dbInit(file: string = dbFile()): void {
   } finally {
     for (const f of [tmp, `${tmp}-wal`, `${tmp}-shm`]) fs.rmSync(f, { force: true });
   }
-  say(`Created: ${file} (revision ${SCHEMA_REVISION})`);
+  say(`Created: ${outside(file)} (revision ${SCHEMA_REVISION})`);
 }
 
 export type Binding =

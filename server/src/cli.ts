@@ -260,12 +260,12 @@ async function doctor(cwd: string): Promise<void> {
   const file = dbFile();
   let usable = false;
   if (!runtime) say("none", "DB", "cannot check until Node is upgraded");
-  else if (!fs.existsSync(file)) say("fail", "DB", `missing (${file}). Create it with sphica init`);
+  else if (!fs.existsSync(file)) say("fail", "DB", `missing (${outside(file)}). Create it with sphica init`);
   else {
     try {
       const x = inspect(file);
       usable = x.revision === SCHEMA_REVISION;
-      say("ok", "DB", `${file} (${(x.bytes / 1024 / 1024).toFixed(1)} MB)`);
+      say("ok", "DB", `${outside(file)} (${(x.bytes / 1024 / 1024).toFixed(1)} MB)`);
       say(
         usable ? "ok" : "fail",
         "Schema version",
@@ -293,7 +293,7 @@ async function doctor(cwd: string): Promise<void> {
       s.stuck ? "fail" : "ok",
       "Recording",
       `${s.pending} pending${s.flushedAt ? ` / last sent ${new Date(s.flushedAt).toLocaleString("sv-SE")}` : ""}${
-        s.stuck ? ` / failed: ${plain(s.stuck)} (sent again after the next turn)` : ""
+        s.stuck ? ` / failed: ${outside(s.stuck)} (sent again after the next turn)` : ""
       }`,
     );
   const q = queueReport();
@@ -607,24 +607,26 @@ async function uninstall(yes: boolean): Promise<void> {
       throw new Error(
         "SPHICA_HOME is set; uninstall deletes only ~/.sphica. Unset SPHICA_HOME and run it again",
       );
-    if (!fs.existsSync(home)) console.log(indent(`${mark("none")} ${home} does not exist`));
+    if (!fs.existsSync(home)) console.log(indent(`${mark("none")} ${outside(home)} does not exist`));
     else {
       if (!yes) {
         if (!process.stdin.isTTY)
           throw new Error(
-            `This deletes ${home} and every record in it. Run sphica uninstall --yes to go ahead`,
+            `This deletes ${outside(home)} and every record in it. Run sphica uninstall --yes to go ahead`,
           );
         const answer = await confirm({
-          message: `Delete ${home} and every record in it? This cannot be undone`,
+          message: `Delete ${outside(home)} and every record in it? This cannot be undone`,
         });
         if (isCancel(answer) || !answer) return "cancelled";
       }
       fs.rmSync(home, { recursive: true, force: true });
-      console.log(indent(`${mark("ok")} deleted ${home}`));
+      console.log(indent(`${mark("ok")} deleted ${outside(home)}`));
     }
     if (where.length > 1)
       console.log(
-        indent(`${mark("warn")} SPHICA_DB points outside it (${where[1]}); delete that file yourself`),
+        indent(
+          `${mark("warn")} SPHICA_DB points outside it (${outside(where[1] ?? "")}); delete that file yourself`,
+        ),
       );
     console.log(
       steps(

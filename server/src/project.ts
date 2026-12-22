@@ -161,7 +161,7 @@ export function writePlace(workspace: string, cwd: string | undefined): Place | 
 /** Rejects a name a project without a remote cannot take (before anything is written) */
 export function checkLocalName(name: string): void {
   if (!LOCAL_KEY.test(name))
-    throw new Error(`Use only lowercase letters, digits, and . _ - in the name: ${name}`);
+    throw new Error(`Use only lowercase letters, digits, and . _ - in the name: ${outside(name)}`);
 }
 
 /** The top of the git repository dir is in, or null outside git */

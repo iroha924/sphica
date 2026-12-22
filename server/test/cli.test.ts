@@ -3,7 +3,7 @@
 
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -142,6 +142,37 @@ test("a stored project name cannot forge a row of doctor", () => {
     for (const { out } of [init, doctor]) {
       assert.match(out, /\?FORGED/);
       assert.doesNotMatch(out, /\u2713\u2800?FORGED|\u2800/);
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a refused --name and the database's path cannot forge a line", () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sphica-paths-")));
+  const forged = "x\n  \u2713 FORGED \ua000";
+  const withDb = (db: string, ...args: string[]) => {
+    const r = spawnSync(process.execPath, [CLI, ...args], {
+      encoding: "utf8",
+      env: { ...tmpEnv(), PATH: signedOut, HOME: home, USERPROFILE: home, SPHICA_DB: db },
+      timeout: 30_000,
+    });
+    return r.stdout + r.stderr;
+  };
+  try {
+    const db = path.join(home, process.platform === "win32" ? "x \ua000 FORGED" : forged);
+    const plainDb = path.join(home, "plain.db");
+    for (const out of [
+      withDb(plainDb, "init", "--cwd", home, "--name", forged),
+      withDb(db, "doctor"),
+      withDb(db, "doctor", "--audit-quotes"),
+      withDb(db, "init", "--cwd", home),
+      withDb(db, "init", "--cwd", home),
+      withDb(db, "doctor"),
+      withDb(db, "uninstall", "--yes"),
+    ]) {
+      assert.match(out, /FORGED/, out);
+      assert.doesNotMatch(out, /\u2713 FORGED|\ua000|^\s*\S? ?FORGED/m, out);
     }
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
