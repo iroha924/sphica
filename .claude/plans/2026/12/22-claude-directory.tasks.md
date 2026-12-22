@@ -51,12 +51,13 @@ base: main
   - 完了条件: `node --test server/test/directory-branch.test.ts` → 使い捨ての bare リポジトリで、初回・更新・同じ中身・古い版・同じ版で違う中身の 5 通りが期待どおり
   - コミット: `feat(release): publish the npm tarball to a directory branch`
   - 結果: `node --test server/test/directory-branch.test.ts` → 4 件成功（初回・更新・同じ中身・古い版・同じ版で違う中身・証明なし・origin が読めない）。途中で push の後に失敗と報告する不具合をこのテストが見つけ、直した。本物の npm 0.6.76 に `--dry-run` を流し、証明の確認まで通った
-- [ ] T04: ブランチの進め忘れを `release:status` で知らせ、手順に足す
+- [x] T04: ブランチの進め忘れを `release:status` で知らせ、手順に足す
   - 種別: 追加
   - 計画: S4
   - 依存: T03（読むブランチの名前と版の取り出しが要る）
   - 変更: `scripts/release-status.mjs`, `scripts/lib/directory-branch.mjs`, `server/test/directory-branch.test.ts`, `.agents/skills/plugin-release/SKILL.md`
   - 完了条件: `node --test server/test/directory-branch.test.ts` → 一致・不一致・読めないの 3 通りが期待どおり
   - コミット: `feat(release): report a stale directory branch`
+  - 結果: `node --test server/test/directory-branch.test.ts` → 4 件成功（一致・不一致・読めない）。`bun run release:status` → ブランチが無い今は「none」と「remaining」に出る
 
 ## 記録

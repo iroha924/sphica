@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { branchReport, branchTip } from "./lib/directory-branch.mjs";
 import { releaseVersions } from "./lib/release-scope.mjs";
 import { observe, settingsState } from "./lib/repo-settings.mjs";
 
@@ -57,6 +58,21 @@ try {
   tags = null;
 }
 const remoteTags = attempt("git", ["ls-remote", "--tags", "origin"]);
+let directoryVersion;
+try {
+  const tip = branchTip((args) =>
+    execFileSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 30_000,
+    }).trim(),
+  );
+  directoryVersion = tip ? tip.version : null;
+} catch {
+  directoryVersion = undefined;
+}
+const directory = branchReport(directoryVersion, tags?.latest);
 const globalRoot = attempt("npm", ["root", "-g"]);
 const globalPackage = globalRoot
   ? manifestVersion(path.join(globalRoot, "sphica"), "package.json")
@@ -131,6 +147,8 @@ console.log(
   }`,
 );
 
+console.log(`  Claude directory branch: ${directory.line}`);
+
 // Only an admin can read these, so they are checked here with the owner's gh rather than in release.yml
 const repo = attempt("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]);
 const gh = (args) =>
@@ -175,6 +193,8 @@ if (marketplace && codexObserved && (codexCaches.length !== 1 || codexCaches[0] 
 if (marketplace && tags?.latest && marketplace.localeCompare(tags.latest, undefined, { numeric: true }) > 0) {
   issues.push("plugin channel is ahead of npm latest");
 }
+if (directory.issue) issues.push(directory.issue);
+if (directory.unknown) unknowns.push(directory.unknown);
 if (tags === null) unknowns.push("cannot observe npm dist-tags");
 if (remoteTags === null) unknowns.push("cannot observe remote tags");
 if (globalPackage.status === "unknown") unknowns.push("cannot observe the npm i -g CLI");
