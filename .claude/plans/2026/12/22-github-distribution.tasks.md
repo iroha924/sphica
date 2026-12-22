@@ -89,13 +89,14 @@ base: main
   - コミット: `feat(release): gate on the plugin tag and the plugin-release environment`
   - 結果: `cd server && node --test test/release-gate.test.ts test/release-gate-cli.test.ts test/release-env.test.ts` → 23 件通過、失敗 0
 
-- [ ] T07: 仕上げの検査と GitHub Release を、タグと tarball で行う
+- [x] T07: 仕上げの検査と GitHub Release を、タグと tarball で行う
   - 種別: 変更
   - 計画: S5
   - 依存: T05（タグの中身を読む）
   - 変更: `scripts/release-finish.mjs`, `scripts/lib/release-finish.mjs`, `scripts/lib/release-finish.d.mts`, `server/test/release-finish.test.ts`
   - 完了条件: `cd server && node --test test/release-finish.test.ts` → 全部通る
   - コミット: `feat(release): finish by checking the plugin tag and attach the tarball`
+  - 結果: `cd server && node --test test/release-finish.test.ts` → 12 件通過、失敗 0
 
 - [ ] T08: 依存だけの変更を、直前のタグと比べる
   - 種別: 変更
@@ -172,3 +173,4 @@ base: main
 - 2026-12-22 T16: 持ち主の指示で足した（plan の S11）
 - 2026-12-22 T03: 完了条件の grep を、見出しの `sphica init` を許す形に直した。T03・T16・T04 は同じ行を続けて書き換えるので 1 コミットにした
 - 2026-12-22 T04: リポジトリが見えないときの基準を「動いている CLI」から「入っている中で一番新しいもの」に変えた。CLI を別に更新する手順が無くなり、片方のホストが古いときに直し方を出せるようにするため
+- 2026-12-22 T07: npm の来歴の代わりに、来歴の証明も `gh attestation verify` で確かめる

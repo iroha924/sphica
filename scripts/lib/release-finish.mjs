@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Pure parts of release-finish: reading the Release notes out of a PR body, finding the merge commit of a released tag,
-// and the attestation a released tarball must have.
+// and the attestations a released tarball must have.
 
 /** The body of the PR's `## Release notes` section without HTML comments, or null when it is missing or empty. */
 export function releaseNotes(body) {
@@ -51,15 +51,21 @@ export function releaseMerge(log, tagCommit) {
   return null;
 }
 
-/** gh's arguments that verify a tarball's SBOM attestation came from release.yml at the tag */
-export const attestationArgs = (tgz, repo, tag) => [
+/** What a release attests about its tarball: the packages in it, and the run that built it */
+export const ATTESTED = {
+  SBOM: "https://cyclonedx.org/bom",
+  provenance: "https://slsa.dev/provenance/v1",
+};
+
+/** gh's arguments that verify a tarball's attestation of one kind (ATTESTED) came from release.yml at the tag */
+export const attestationArgs = (tgz, repo, tag, predicate) => [
   "attestation",
   "verify",
   tgz,
   "--repo",
   repo,
   "--predicate-type",
-  "https://cyclonedx.org/bom",
+  predicate,
   "--signer-workflow",
   `${repo}/.github/workflows/release.yml`,
   "--source-ref",

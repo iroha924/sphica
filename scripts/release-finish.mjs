@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 // Checks a merged release and creates its GitHub Release from the notes recorded before approval (release.yml's finish job).
-// --notes-digest --pull <N> prints that record in prepare; --dry-run checks the latest published release and writes nothing.
+// --notes-digest --pull <N> prints that record in prepare; --dry-run checks the latest release and writes nothing.
 // The arguments and checks are in .agents/skills/plugin-release/SKILL.md (Shipping steps 5 and 8). Needs GH_TOKEN and GITHUB_REPOSITORY.
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -12,7 +12,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { attestationArgs, releaseMerge, releaseNotes } from "./lib/release-finish.mjs";
+import { fetchPluginTag, gitIn, pluginTags, treeOf } from "./lib/plugin-tag.mjs";
+import { ATTESTED, attestationArgs, releaseMerge, releaseNotes } from "./lib/release-finish.mjs";
+import { pluginTag, VERSION_SOURCES } from "./lib/release-scope.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -20,6 +22,7 @@ const { values } = parseArgs({
     commit: { type: "string" },
     merge: { type: "string" },
     pull: { type: "string" },
+    tgz: { type: "string" },
     "approved-notes": { type: "string" },
     "dry-run": { type: "boolean", default: false },
     "notes-digest": { type: "boolean", default: false },
@@ -29,6 +32,7 @@ const dryRun = values["dry-run"];
 const repo = process.env.GITHUB_REPOSITORY;
 if (!repo) throw new Error("pass GITHUB_REPOSITORY");
 const run = (command, args) => execFileSync(command, args, { encoding: "utf8" }).trim();
+const git = gitIn(process.cwd());
 const succeeds = (command, args) => spawnSync(command, args, { stdio: "ignore" }).status === 0;
 class Stop extends Error {}
 const fail = (message) => {
@@ -57,10 +61,18 @@ try {
   process.exitCode = 1;
 }
 
-function finish({ tag, commit, merge, pull }) {
+function finish({ tag, commit, merge, pull, tgz }) {
   if (dryRun) {
-    // The latest published release and its merge on main stand in for the release this run would finish
-    tag = `v${run("npm", ["view", "sphica", "version"])}`;
+    // The latest release and its merge on main stand in for the release this run would finish
+    const newest = pluginTags(git).sort((a, b) =>
+      b.version.localeCompare(a.version, undefined, { numeric: true }),
+    )[0];
+    // Only 0.7.0, the first release from GitHub, has none before it. Remove this case in the next pull request
+    if (!newest) {
+      console.log("no plugin tag yet, so there is no release to check (dry run)");
+      return;
+    }
+    tag = `v${newest.version}`;
     commit = run("git", ["rev-parse", `${tag}^{commit}`]);
     run("git", ["fetch", "--quiet", "origin", "main"]);
     merge = releaseMerge(run("git", ["log", "FETCH_HEAD", "--merges", "--format=%H %P"]), commit);
@@ -76,6 +88,7 @@ function finish({ tag, commit, merge, pull }) {
   const approved = values["approved-notes"];
   if (!dryRun && !/^[0-9a-f]{64}$/.test(approved ?? ""))
     fail("pass --approved-notes as the sha256 prepare recorded");
+  if (!dryRun && !tgz) fail("pass --tgz <the tarball publish attested>");
   const version = tag.slice(1);
 
   // 1. The tag, the PR, and the merge all name the same commit, and the merge brought in exactly its tree
@@ -97,18 +110,26 @@ function finish({ tag, commit, merge, pull }) {
   if (run("git", ["rev-parse", `${merge}^2`]) !== commit) fail(`${merge} does not merge ${tag} (${commit})`);
   if (!succeeds("git", ["diff", "--quiet", commit, merge])) fail(`the tree of ${merge} differs from ${tag}`);
 
-  if (!dryRun) waitForNpm(version);
-
-  // 2. npm serves the bytes the publish job attested, which it had compared with prepare's SHA-512 first
+  // 2. The tarball is the one the publish job attested, and the tag users install from holds its files
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-release-finish-"));
   try {
-    const tgz = run("npm", ["pack", `sphica@${version}`, "--silent", "--pack-destination", dir]);
-    const attested = succeeds("gh", attestationArgs(path.join(dir, tgz), repo, tag));
-    if (!attested) fail(`the npm tarball of ${version} has no SBOM attestation from release.yml at ${tag}`);
+    if (dryRun) {
+      tgz = path.join(dir, `sphica-${version}.tgz`);
+      run("gh", ["release", "download", tag, "--repo", repo, "--pattern", path.basename(tgz), "--dir", dir]);
+    }
+    for (const [kind, predicate] of Object.entries(ATTESTED)) {
+      if (!succeeds("gh", attestationArgs(tgz, repo, tag, predicate)))
+        fail(`the tarball of ${version} has no ${kind} attestation from release.yml at ${tag}`);
+    }
+    const plugin = fetchPluginTag(git, version);
+    if (!plugin) fail(`${pluginTag(version)} is not on origin`);
+    if (git(["rev-parse", `${plugin}^{tree}`]) !== treeOf(git, tgz, path.join(dir, "tag")))
+      fail(`${pluginTag(version)} does not hold the files of the attested tarball`);
 
-    // 3. The approval made it the default install
-    const latest = JSON.parse(run("npm", ["view", "sphica", "dist-tags", "--json"])).latest;
-    if (latest !== version) fail(`npm latest is ${latest}, not ${version}`);
+    // 3. The merge made it what users install
+    const { file, pick } = VERSION_SOURCES.marketplace;
+    const live = pick(JSON.parse(git(["show", `${merge}:${file}`])));
+    if (live !== version) fail(`the marketplace on main names ${live ?? "no version"}, not ${version}`);
 
     // 4. The owner reviewed the notes in the PR body; a release without them goes back to the owner
     const notes = releaseNotes(pr.body);
@@ -120,7 +141,9 @@ function finish({ tag, commit, merge, pull }) {
     }
 
     if (dryRun) {
-      console.log(`${tag}: tree, attestation, npm latest, and Release notes check out (dry run)`);
+      console.log(
+        `${tag}: tree, attestations, plugin tag, marketplace, and Release notes check out (dry run)`,
+      );
       return;
     }
 
@@ -132,6 +155,7 @@ function finish({ tag, commit, merge, pull }) {
         "release",
         "create",
         tag,
+        tgz,
         "--repo",
         repo,
         "--verify-tag",
@@ -164,26 +188,20 @@ function finish({ tag, commit, merge, pull }) {
         `Closed by #${pull}, released in ${tag}.`,
       ]);
     }
-    const url = JSON.parse(run("gh", ["release", "view", tag, "--repo", repo, "--json", "url"])).url;
+    const { url, isDraft } = JSON.parse(
+      run("gh", ["release", "view", tag, "--repo", repo, "--json", "url,isDraft"]),
+    );
+    // gh publishes a release only after its file is uploaded, so a draft is one an earlier run was stopped in
+    if (isDraft)
+      fail(`the GitHub Release of ${tag} is a draft: delete the draft, not the tag, and rerun finish`);
     const commentFile = path.join(dir, "comment.md");
     fs.writeFileSync(
       commentFile,
-      `${tag} is released: npm latest is ${version}, the merged tree matches the tag, and the tarball's SBOM attestation verifies.\n\nGitHub Release: ${url}\n`,
+      `${tag} is released: the marketplace on main names ${pluginTag(version)}, that tag holds the files of the tarball, and the tarball's SBOM and provenance attestations verify.\n\nGitHub Release: ${url}\n`,
     );
     run("gh", ["pr", "comment", pull, "--repo", repo, "--body-file", commentFile]);
     console.log(`${tag}: released (${url})`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-}
-
-// npm accepts a publish and serves it minutes later (2 min 15 s for 0.5.4, about 6 min for 0.5.5 and 0.5.6).
-// Wait up to 12 minutes, within finish's 20-minute timeout
-function waitForNpm(version) {
-  const seconds = Number(process.env.RELEASE_FINISH_WAIT_SECONDS ?? 20);
-  for (let attempt = 0; attempt < 36; attempt++) {
-    if (attempt > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
-    if (succeeds("npm", ["view", `sphica@${version}`, "version"])) return;
-  }
-  fail(`npm does not serve sphica@${version} yet; wait a few minutes and rerun finish`);
 }

@@ -1,11 +1,12 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// release-finish as release.yml runs it, with fake git, gh, and npm first on PATH (no network), plus its pure parts.
+// release-finish as release.yml runs it, with fake git and gh first on PATH (no network), plus its pure parts. What the plugin tag
+// holds is tested with real git in plugin-tag.test.ts.
 
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -26,31 +27,21 @@ const FAKES = {
 const a = process.argv.slice(2);
 fs.appendFileSync(process.env.CALLS, "git " + a.join(" ") + "\\n");
 if (a[0] === "rev-parse" && a[1].endsWith("^2")) console.log(process.env.FAKE_SECOND || "${COMMIT}");
+else if (a[0] === "rev-parse" && a[1].endsWith("^{tree}")) console.log(process.env.FAKE_TREE || "tree");
+else if (a[0] === "write-tree") console.log("tree");
+else if (a[0] === "show") console.log(JSON.stringify({ plugins: [{ name: "sphica", source: { ref: process.env.FAKE_MARKETPLACE || "plugin-v1.2.3" } }] }));
+else if (a[0] === "ls-remote" && a[2].startsWith("refs/tags/plugin-v")) { if (!process.env.FAKE_NO_PLUGIN_TAG) console.log("${"e".repeat(40)}\trefs/tags/plugin-v1.2.2\\n${"e".repeat(40)}\trefs/tags/plugin-v1.2.3"); }
 else if (a[0] === "rev-parse") console.log(process.env.FAKE_TAG_COMMIT || "${COMMIT}");
 else if (a[0] === "diff") process.exit(process.env.FAKE_DIFF ? 1 : 0);
 else if (a[0] === "ls-remote") console.log((process.env.FAKE_REMOTE_TAG || "${COMMIT}") + "\trefs/tags/v1.2.3");
 else if (a[0] === "log") console.log("${MERGE} ${"c".repeat(40)} ${COMMIT}");
 `,
-  npm: `
-const a = process.argv.slice(2);
-fs.appendFileSync(process.env.CALLS, "npm " + a.join(" ") + "\\n");
-if (a[0] === "pack") { fs.writeFileSync(path.join(a[a.indexOf("--pack-destination") + 1], "sphica-1.2.3.tgz"), ""); console.log("sphica-1.2.3.tgz"); }
-else if (a[0] === "view" && a[1] === "sphica@1.2.3") {
-  // npm accepts a publish and serves it a few minutes later; FAKE_APPEAR_AFTER is how many of these calls see nothing yet
-  const seen = path.join(path.dirname(process.env.CALLS), "seen");
-  const count = fs.existsSync(seen) ? Number(fs.readFileSync(seen, "utf8")) : 0;
-  fs.writeFileSync(seen, String(count + 1));
-  if (count < Number(process.env.FAKE_APPEAR_AFTER || 0)) { process.stderr.write("npm error code E404\\n"); process.exit(1); }
-  console.log("1.2.3");
-}
-else if (a.includes("dist-tags")) console.log(JSON.stringify({ latest: process.env.FAKE_LATEST || "1.2.3" }));
-else if (a[0] === "view") console.log("1.2.3");
-`,
   gh: `
 const a = process.argv.slice(2);
 fs.appendFileSync(process.env.CALLS, "gh " + a.join(" ") + "\\n");
 const created = path.join(path.dirname(process.env.CALLS), "created");
-if (a[0] === "attestation") process.exit(process.env.FAKE_NO_ATTESTATION ? 1 : 0);
+if (a[0] === "attestation") process.exit(process.env.FAKE_NO_ATTESTATION && a.some((x) => x.includes(process.env.FAKE_NO_ATTESTATION)) ? 1 : 0);
+else if (a[0] === "release" && a[1] === "download") fs.copyFileSync(process.env.TGZ, path.join(a[a.indexOf("--dir") + 1], a[a.indexOf("--pattern") + 1]));
 else if (a[0] === "api" && a[1].includes("/commits/")) console.log(JSON.stringify([{ number: 6, head: { sha: "${"d".repeat(40)}" } }, { number: 7, head: { sha: "${COMMIT}" } }]));
 else if (a[0] === "api") console.log(JSON.stringify({ body: process.env.FAKE_BODY ?? ${JSON.stringify(BODY)}, head: { sha: process.env.FAKE_HEAD || "${COMMIT}" }, base: { ref: process.env.FAKE_BASE || "main" }, merged: !process.env.FAKE_NOT_MERGED, merge_commit_sha: process.env.FAKE_PR_MERGE || "${MERGE}" }));
 // Like the live API, closingIssuesReferences carries no state; issue view gives it
@@ -59,10 +50,13 @@ else if (a[0] === "issue" && a[1] === "view") console.log(JSON.stringify({ state
 else if (a[0] === "release" && a[1] === "create") fs.writeFileSync(created, "");
 else if (a[0] === "release" && a[1] === "view") {
   if (!process.env.FAKE_RELEASE_EXISTS && !fs.existsSync(created)) process.exit(1);
-  if (a.includes("--json")) console.log(JSON.stringify({ url: "https://github.com/o/r/releases/tag/v1.2.3" }));
+  if (a.includes("--json")) console.log(JSON.stringify({ url: "https://github.com/o/r/releases/tag/v1.2.3", isDraft: Boolean(process.env.FAKE_DRAFT) }));
 }
 `,
 };
+
+// Stands for the tarball finish() makes
+const TGZ = "<tgz>";
 
 function finish(args: string[], env: Record<string, string> = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-release-finish-"));
@@ -84,7 +78,11 @@ function finish(args: string[], env: Record<string, string> = {}) {
     }
     const calls = path.join(dir, "calls");
     fs.writeFileSync(calls, "");
-    const result = spawnSync(process.execPath, [SCRIPT, ...args], {
+    fs.mkdirSync(path.join(dir, "package"));
+    const tgz = path.join(dir, "sphica-1.2.3.tgz");
+    execFileSync("tar", ["czf", tgz, "-C", dir, "package"]);
+    const result = spawnSync(process.execPath, [SCRIPT, ...args.map((a) => (a === TGZ ? tgz : a))], {
+      cwd: dir,
       encoding: "utf8",
       env: {
         ...tmpEnv(),
@@ -94,7 +92,7 @@ function finish(args: string[], env: Record<string, string> = {}) {
         USERPROFILE: dir,
         GITHUB_REPOSITORY: "o/r",
         CALLS: calls,
-        RELEASE_FINISH_WAIT_SECONDS: "0",
+        TGZ: tgz,
         ...env,
       },
     });
@@ -122,6 +120,8 @@ const RELEASE = [
   "7",
   "--approved-notes",
   APPROVED,
+  "--tgz",
+  TGZ,
 ];
 
 test("release-finish creates the Release from the PR's notes and comments on the PR", () => {
@@ -129,9 +129,13 @@ test("release-finish creates the Release from the PR's notes and comments on the
   assert.equal(status, 0, stderr);
   assert.match(
     calls,
-    /gh attestation verify \S+sphica-1\.2\.3\.tgz --repo o\/r .*--source-ref refs\/tags\/v1\.2\.3/,
+    /gh attestation verify \S+sphica-1\.2\.3\.tgz --repo o\/r --predicate-type https:\/\/cyclonedx\.org\/bom .*--source-ref refs\/tags\/v1\.2\.3/,
   );
-  assert.match(calls, /gh release create v1\.2\.3 --repo o\/r --verify-tag --title v1\.2\.3 --notes-file /);
+  assert.match(calls, /gh attestation verify \S+ .*--predicate-type https:\/\/slsa\.dev\/provenance\/v1/);
+  assert.match(
+    calls,
+    /gh release create v1\.2\.3 \S+sphica-1\.2\.3\.tgz --repo o\/r --verify-tag --title v1\.2\.3 --notes-file /,
+  );
   assert.match(calls, /gh pr comment 7 --repo o\/r --body-file /);
 });
 
@@ -151,18 +155,11 @@ test("release-finish refuses notes changed after the owner approved", () => {
   assert.doesNotMatch(calls, /release create|pr comment/);
 });
 
-test("release-finish waits until npm serves the version it just published", () => {
-  const { status, stderr, calls } = finish(RELEASE, { FAKE_APPEAR_AFTER: "2" });
-  assert.equal(status, 0, stderr);
-  assert.equal(calls.match(/npm view sphica@1\.2\.3 version/g)?.length, 3);
-  assert.match(calls, /gh release create/);
-});
-
-test("release-finish gives up when npm never serves the version", () => {
-  const { status, stderr, calls } = finish(RELEASE, { FAKE_APPEAR_AFTER: "99" });
+test("release-finish stops at a Release an earlier run left as a draft", () => {
+  const { status, stderr, calls } = finish(RELEASE, { FAKE_RELEASE_EXISTS: "1", FAKE_DRAFT: "1" });
   assert.equal(status, 1);
-  assert.match(stderr, /npm does not serve sphica@1\.2\.3 yet/);
-  assert.doesNotMatch(calls, /npm pack|release create|pr comment/);
+  assert.match(stderr, /GitHub Release of v1\.2\.3 is a draft/);
+  assert.doesNotMatch(calls, /release create|pr comment/);
 });
 
 // A merge by GITHUB_TOKEN does not close the PR's linked issues, so finish closes the ones still open
@@ -194,8 +191,11 @@ test("release-finish fails before creating anything when a check fails", () => {
     [{ FAKE_BASE: "release" }, /PR #7 targets release, not main/],
     [{ FAKE_PR_MERGE: "d".repeat(40) }, /PR #7 is not merged at b{40}/],
     [{ FAKE_DIFF: "1" }, /tree of .* differs/],
-    [{ FAKE_NO_ATTESTATION: "1" }, /no SBOM attestation/],
-    [{ FAKE_LATEST: "1.2.2" }, /npm latest is 1\.2\.2/],
+    [{ FAKE_NO_ATTESTATION: "cyclonedx" }, /no SBOM attestation/],
+    [{ FAKE_NO_ATTESTATION: "slsa" }, /no provenance attestation/],
+    [{ FAKE_NO_PLUGIN_TAG: "1" }, /plugin-v1\.2\.3 is not on origin/],
+    [{ FAKE_TREE: "other" }, /plugin-v1\.2\.3 does not hold the files/],
+    [{ FAKE_MARKETPLACE: "plugin-v1.2.2" }, /the marketplace on main names 1\.2\.2, not 1\.2\.3/],
     [{ FAKE_BODY: "## What changed\n\nx\n" }, /no Release notes/],
     [{ FAKE_BODY: "## Release notes\n\n<!-- only a hint -->\n\n## Verification\n" }, /no Release notes/],
   ];
@@ -207,17 +207,26 @@ test("release-finish fails before creating anything when a check fails", () => {
   }
 });
 
-test("release-finish --dry-run checks the latest published release and creates or posts nothing", () => {
+test("release-finish --dry-run checks the latest release and creates or posts nothing", () => {
   const { status, stderr, calls } = finish(["--dry-run"]);
   assert.equal(status, 0, stderr);
+  assert.match(calls, /gh release download v1\.2\.3 --repo o\/r --pattern sphica-1\.2\.3\.tgz/);
   assert.match(calls, /gh attestation verify .*--source-ref refs\/tags\/v1\.2\.3/);
   assert.doesNotMatch(calls, /release create|release view|pr comment/);
   // Of the PRs that contain the tag commit, the release PR is the one whose head it is
   assert.match(calls, /gh api repos\/o\/r\/pulls\/7\n/);
 });
 
+test("release-finish --dry-run says there is no release to check before the first plugin tag", () => {
+  const { status, stdout, calls } = finish(["--dry-run"], { FAKE_NO_PLUGIN_TAG: "1" });
+  assert.equal(status, 0);
+  assert.match(stdout, /no plugin tag yet/);
+  assert.doesNotMatch(calls, /gh /);
+});
+
 test("release-finish refuses malformed arguments", () => {
   assert.equal(finish(["--tag", "v1.2.3", "--commit", "x", "--merge", MERGE, "--pull", "7"]).status, 1);
+  assert.match(finish(RELEASE.slice(0, -2)).stderr, /pass --tgz/);
   assert.equal(finish(["--tag", "1.2.3", "--commit", COMMIT, "--merge", MERGE, "--pull", "7"]).status, 1);
 });
 
