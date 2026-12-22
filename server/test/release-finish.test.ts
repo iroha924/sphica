@@ -29,8 +29,8 @@ fs.appendFileSync(process.env.CALLS, "git " + a.join(" ") + "\\n");
 if (a[0] === "rev-parse" && a[1].endsWith("^2")) console.log(process.env.FAKE_SECOND || "${COMMIT}");
 else if (a[0] === "rev-parse" && a[1].endsWith("^{tree}")) console.log(process.env.FAKE_TREE || "tree");
 else if (a[0] === "write-tree") console.log("tree");
-else if (a[0] === "show") console.log(JSON.stringify({ plugins: [{ name: "sphica", source: { ref: process.env.FAKE_MARKETPLACE || "plugin-v1.2.3" } }] }));
-else if (a[0] === "ls-remote" && a[2].startsWith("refs/tags/plugin-v")) { if (!process.env.FAKE_NO_PLUGIN_TAG) console.log("${"e".repeat(40)}\trefs/tags/plugin-v1.2.2\\n${"e".repeat(40)}\trefs/tags/plugin-v1.2.3"); }
+else if (a[0] === "show") console.log(JSON.stringify({ plugins: [{ name: "sphica", source: process.env.FAKE_NPM_SOURCE ? { source: "npm", version: "1.2.3" } : { ref: process.env.FAKE_MARKETPLACE || "plugin-v1.2.3" } }] }));
+else if (a[0] === "ls-remote" && a[2].startsWith("refs/tags/plugin-v")) { if (!process.env.FAKE_NO_PLUGIN_TAG) console.log("${"e".repeat(40)}\trefs/tags/plugin-v1.2.4\\n${"e".repeat(40)}\trefs/tags/plugin-v1.2.2\\n${"e".repeat(40)}\trefs/tags/plugin-v1.2.3"); }
 else if (a[0] === "rev-parse") console.log(process.env.FAKE_TAG_COMMIT || "${COMMIT}");
 else if (a[0] === "diff") process.exit(process.env.FAKE_DIFF ? 1 : 0);
 else if (a[0] === "ls-remote") console.log((process.env.FAKE_REMOTE_TAG || "${COMMIT}") + "\trefs/tags/v1.2.3");
@@ -207,7 +207,8 @@ test("release-finish fails before creating anything when a check fails", () => {
   }
 });
 
-test("release-finish --dry-run checks the latest release and creates or posts nothing", () => {
+// A tag whose pull request never merged (1.2.4 in the fake origin) cannot be deleted, and must not stop the next release
+test("release-finish --dry-run checks the release main names and creates or posts nothing", () => {
   const { status, stderr, calls } = finish(["--dry-run"]);
   assert.equal(status, 0, stderr);
   assert.match(calls, /gh release download v1\.2\.3 --repo o\/r --pattern sphica-1\.2\.3\.tgz/);
@@ -217,10 +218,10 @@ test("release-finish --dry-run checks the latest release and creates or posts no
   assert.match(calls, /gh api repos\/o\/r\/pulls\/7\n/);
 });
 
-test("release-finish --dry-run says there is no release to check before the first plugin tag", () => {
-  const { status, stdout, calls } = finish(["--dry-run"], { FAKE_NO_PLUGIN_TAG: "1" });
+test("release-finish --dry-run says there is no release to check while main names no plugin tag", () => {
+  const { status, stdout, calls } = finish(["--dry-run"], { FAKE_NPM_SOURCE: "1" });
   assert.equal(status, 0);
-  assert.match(stdout, /no plugin tag yet/);
+  assert.match(stdout, /main names no plugin tag yet/);
   assert.doesNotMatch(calls, /gh /);
 });
 

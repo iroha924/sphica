@@ -136,7 +136,7 @@ These are set up once, before the first release (without them, the release stops
 
 **Do not re-tag the same `v<version>`.** Its `plugin-v<version>` can never be replaced, and provenance's references could no longer be followed.
 
-When a job fails or is cancelled (a job over its timeout is), `report-failure` comments on the PR with those jobs, whether `plugin-v<version>` was pushed (`yes`, `no`, or `unknown`; for `unknown`, check `git ls-remote origin refs/tags/plugin-v<version>` by hand), and whether the PR was merged.
+When a job fails or is cancelled (a job over its timeout is), `report-failure` comments on the PR with those jobs, whether `plugin-v<version>` was pushed (`yes`, `no`, or `unknown`; for `unknown`, check `git ls-remote origin refs/tags/plugin-v<version>` by hand), and whether the PR was merged (`unknown` when the merge job itself was stopped: look at the PR).
 
 - `prepare` stopped only because review threads are open: nothing shipped and the tag still points at the head. Resolve each (decline it in the PR body's "Declined findings"), then run `gh run rerun <run-id> --failed`, without bumping the version. If a finding needs a fix, the fix is a new head the tag does not point to: bump the version and tag again
 - `publish` stopped at "Is traffic outside the allowed endpoints blocked": nothing shipped and the tag still points at the head. Read the log of the step and of harden-runner's pre and post steps, and find the cause before rerunning. Two lines there name a cause:

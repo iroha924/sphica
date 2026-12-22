@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 // Checks a merged release and creates its GitHub Release from the notes recorded before approval (release.yml's finish job).
-// --notes-digest --pull <N> prints that record in prepare; --dry-run checks the latest release and writes nothing.
+// --notes-digest --pull <N> prints that record in prepare; --dry-run checks the release main names and writes nothing.
 // The arguments and checks are in .agents/skills/plugin-release/SKILL.md (Shipping steps 5 and 8). Needs GH_TOKEN and GITHUB_REPOSITORY.
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { fetchPluginTag, gitIn, pluginTags, treeOf } from "./lib/plugin-tag.mjs";
+import { fetchPluginTag, gitIn, treeOf } from "./lib/plugin-tag.mjs";
 import { ATTESTED, attestationArgs, releaseMerge, releaseNotes } from "./lib/release-finish.mjs";
 import { pluginTag, VERSION_SOURCES } from "./lib/release-scope.mjs";
 
@@ -39,6 +39,11 @@ const fail = (message) => {
   throw new Stop(message);
 };
 
+/** The version the marketplace entry at a revision names, undefined when it names no plugin tag */
+const marketplaceVersion = (revision) => {
+  const { file, pick } = VERSION_SOURCES.marketplace;
+  return pick(JSON.parse(git(["show", `${revision}:${file}`])));
+};
 const digest = (notes) => createHash("sha256").update(notes).digest("hex");
 // The PR's Release notes, which must exist before anything is published
 const prNotes = (pull) => {
@@ -63,18 +68,17 @@ try {
 
 function finish({ tag, commit, merge, pull, tgz }) {
   if (dryRun) {
-    // The latest release and its merge on main stand in for the release this run would finish
-    const newest = pluginTags(git).sort((a, b) =>
-      b.version.localeCompare(a.version, undefined, { numeric: true }),
-    )[0];
-    // Only 0.7.0, the first release from GitHub, has none before it. Remove this case in the next pull request
-    if (!newest) {
-      console.log("no plugin tag yet, so there is no release to check (dry run)");
+    // The release main names stands in for the one this run would finish. The newest tag would not do: one whose pull request never
+    // merged cannot be deleted
+    run("git", ["fetch", "--quiet", "origin", "main"]);
+    const live = marketplaceVersion("FETCH_HEAD");
+    // Only before 0.7.0, the first release from GitHub, is merged. Remove this case in the next pull request
+    if (!live) {
+      console.log("main names no plugin tag yet, so there is no release to check (dry run)");
       return;
     }
-    tag = `v${newest.version}`;
+    tag = `v${live}`;
     commit = run("git", ["rev-parse", `${tag}^{commit}`]);
-    run("git", ["fetch", "--quiet", "origin", "main"]);
     merge = releaseMerge(run("git", ["log", "FETCH_HEAD", "--merges", "--format=%H %P"]), commit);
     if (!merge) fail(`no merge commit on main has ${tag} (${commit}) as its second parent`);
     const pulls = JSON.parse(run("gh", ["api", `repos/${repo}/commits/${commit}/pulls`]));
@@ -127,8 +131,7 @@ function finish({ tag, commit, merge, pull, tgz }) {
       fail(`${pluginTag(version)} does not hold the files of the attested tarball`);
 
     // 3. The merge made it what users install
-    const { file, pick } = VERSION_SOURCES.marketplace;
-    const live = pick(JSON.parse(git(["show", `${merge}:${file}`])));
+    const live = marketplaceVersion(merge);
     if (live !== version) fail(`the marketplace on main names ${live ?? "no version"}, not ${version}`);
 
     // 4. The owner reviewed the notes in the PR body; a release without them goes back to the owner

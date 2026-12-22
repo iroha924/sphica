@@ -6,9 +6,9 @@ Run `/sphica:doctor` first (`$sphica:doctor` in Codex). It shows which part is o
 
 ## Common cases
 
-- **`/sphica:doctor` itself does not run.** Run the same check in a terminal, with the version you installed in place of `<version>`:
-  - Claude Code: `node ~/.claude/plugins/cache/sphica/sphica/<version>/dist/cli.js doctor`
-  - Codex: `node ~/.codex/plugins/cache/sphica/sphica/<version>/dist/cli.js doctor`
+- **`/sphica:doctor` itself does not run.** Run the same check in a terminal, with the version you installed in place of `<version>` (on Windows, in PowerShell):
+  - Claude Code: `node "$HOME/.claude/plugins/cache/sphica/sphica/<version>/dist/cli.js" doctor`
+  - Codex: `node "$HOME/.codex/plugins/cache/sphica/sphica/<version>/dist/cli.js" doctor`
 - **Codex refuses to write `~/.sphica`.** Its sandbox allows writes only in the repository. Approve the command when Codex asks, or run the same `node` command in a terminal with `init` in place of `doctor`.
 - **You installed the `sphica` package from npm (0.6.78 or earlier).** Sphica no longer uses it, and nothing updates it. Remove it with `npm uninstall -g sphica`. The plugin moves to GitHub with your usual plugin update.
 - **Nothing is recorded.** Check that `/sphica:doctor` lists the repository under Projects. In Codex, also check the "Codex hooks" line, or `/hooks`, for hooks that are not trusted; if Codex was started from inside another agent's shell, see [Settings](settings.md#codex).

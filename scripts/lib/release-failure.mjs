@@ -17,7 +17,8 @@ export function failureReport({ needs, tag, released, run }) {
   const jobs = stopped(needs);
   if (!jobs.length) return null;
   const answer = released === null ? "unknown" : released ? "yes" : "no";
-  const merged = needs.merge?.result === "success" ? "yes" : "no";
+  // A merge job that was stopped may have merged first; one that was skipped did not
+  const merged = { success: "yes", skipped: "no" }[needs.merge?.result] ?? "unknown";
   return `${tag} release stopped at: ${jobs.join(", ")}. plugin-${tag} pushed: ${answer}. Merged into main: ${merged}.
 
 Run: ${run}

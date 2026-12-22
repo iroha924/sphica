@@ -6,9 +6,9 @@
 
 ## よくある症状
 
-- **`/sphica:doctor` 自体が動かない。** 同じ確認をターミナルで流してください。`<バージョン>` は、入れたバージョンに置き換えます。
-  - Claude Code: `node ~/.claude/plugins/cache/sphica/sphica/<バージョン>/dist/cli.js doctor`
-  - Codex: `node ~/.codex/plugins/cache/sphica/sphica/<バージョン>/dist/cli.js doctor`
+- **`/sphica:doctor` 自体が動かない。** 同じ確認をターミナル（Windows では PowerShell）で流してください。`<バージョン>` は、入れたバージョンに置き換えます。
+  - Claude Code: `node "$HOME/.claude/plugins/cache/sphica/sphica/<バージョン>/dist/cli.js" doctor`
+  - Codex: `node "$HOME/.codex/plugins/cache/sphica/sphica/<バージョン>/dist/cli.js" doctor`
 - **Codex が `~/.sphica` への書き込みを断る。** Codex のサンドボックスは、リポジトリの中にしか書き込みを許しません。Codex に聞かれたらそのコマンドを許可するか、上の `node` のコマンドの `doctor` を `init` に変えてターミナルで流してください。
 - **npm の `sphica` パッケージ（0.6.78 以前）を入れていた。** もう使っておらず、更新もされません。`npm uninstall -g sphica` で外してください。plugin は、いつもの更新で GitHub から届くようになります。
 - **何も記録されない。** `/sphica:doctor` の Projects にそのリポジトリがあるか確かめてください。Codex では、doctor の「Codex hooks」の行か `/hooks` で、信頼されていないフックが無いかも確かめてください。Codex を別のエージェントのシェルの中から起動していたときは、[設定](settings.md#codex)を見てください。

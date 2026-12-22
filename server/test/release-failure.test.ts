@@ -31,6 +31,8 @@ test("the report says whether the tag was pushed and the pull request merged, an
     /stopped at: finish\. plugin-v1\.2\.3 pushed: yes\. Merged into main: yes\./,
   );
   assert.match(report({ publish: "failure" }, null) ?? "", /pushed: unknown\./);
+  // The merge job may have merged before it stopped
+  assert.match(report({ publish: "success", merge: "cancelled" }, true) ?? "", /Merged into main: unknown\./);
 });
 
 test("a run in which no job was stopped has nothing to report", () => {
