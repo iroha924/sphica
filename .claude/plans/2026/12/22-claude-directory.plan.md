@@ -95,7 +95,7 @@ Codex とは比べていない。Claude が比べた案だけを書く。
 - A1: `caffeinate -i mise exec -- bun run verify` → 終了コード 0
 - A2: `mise exec -- bun run bundle && claude plugin validate ./plugin --profile directory --strict` → 指摘なし、終了コード 0
 - A3: `bun run release:plan -- --base v0.6.76` → `plugin`
-- A4: `HOME=<tmp> npx -y @anthropic-ai/claude-code@2.1.139 plugin validate <梱包物を展開した場所>` → エラーなし（知らない欄の警告は可）。同じ版で `--plugin-dir` に渡し、読み込みのエラーが無いことも見る
+- A4: 使い捨ての HOME の Claude Code 2.1.139 で `claude plugin install sphica@<手元のマーケットプレイス>` と起動 → 読み込んだ hook とスキルの数が、足した欄を外した場合と同じ
 - A5: 0.6.77 の公開後に `node scripts/directory-branch.mjs` → `claude-directory` ができ、木が npm の配布物と一致する
 - A6: 2 回目の `node scripts/directory-branch.mjs` → 何もせず終了コード 0
 - A7: `claude-directory` を使い捨ての場所に clone し、`claude plugin validate <clone> --profile directory --strict` → 指摘なし
@@ -115,3 +115,5 @@ Codex とは比べていない。Claude が比べた案だけを書く。
 なし
 
 ## 変更履歴
+
+- 2026-12-22 / A4 を `plugin validate` から実際の読み込みに変えた / 2.1.139 の `plugin validate` は新しい欄を Unrecognized keys のエラーにするが、導入と読み込みは欄の有無で同じだった（hook 10 件、スキル 9 件） / Go は不要（範囲は同じ）
