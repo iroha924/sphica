@@ -107,15 +107,16 @@ base: main
   - コミット: `feat(release): compare dependency changes with the last plugin tag`
   - 結果: `cd server && node --test test/tarball-diff.test.ts test/release-verdict.test.ts` → 5 件通過、失敗 0
 
-- [ ] T09: release.yml から npm を外す
+- [x] T09: release.yml から npm を外す
   - 種別: 変更
   - 計画: S6
   - 依存: T05（公開の処理）, T06（承認の環境）, T07（仕上げの引数）
   - 変更: `.github/workflows/release.yml`
   - 完了条件: `mise exec -- actionlint .github/workflows/release.yml && mise exec -- bun run pairs` → 通る
   - コミット: `feat(release): publish the plugin tag after approval, without npm`
+  - 結果: `mise exec -- actionlint .github/workflows/release.yml && mise exec -- bun run pairs` → 指摘なし
 
-- [ ] T10: 中断したジョブも失敗として PR に知らせる（#434）
+- [x] T10: 中断したジョブも失敗として PR に知らせる（#434）
   - 種別: 修正
   - 計画: S6
   - 依存: T09（同じジョブを書き換える）
@@ -123,6 +124,7 @@ base: main
   - red: `cd server && node --test test/release-failure.test.ts` → `publish` が cancelled の入力で、知らせる内容が無いという失敗
   - 完了条件: `cd server && node --test test/release-failure.test.ts` → 全部通る
   - コミット: `fix(release): report cancelled jobs on the pull request`
+  - 結果: `cd server && node --test test/release-failure.test.ts` → `failure` だけを見る実装では cancelled の 1 件が失敗し、直した後は 3 件通過
 
 - [ ] T11: claude-directory 向けの処理を消し、release:status を直す
   - 種別: 削除
@@ -176,3 +178,4 @@ base: main
 - 2026-12-22 T04: リポジトリが見えないときの基準を「動いている CLI」から「入っている中で一番新しいもの」に変えた。CLI を別に更新する手順が無くなり、片方のホストが古いときに直し方を出せるようにするため
 - 2026-12-22 T07: npm の来歴の代わりに、来歴の証明も `gh attestation verify` で確かめる
 - 2026-12-22 T08: 判定の JSON の `npm` を `release`（バージョンとタグのコミット）に変えたので、読む側のテストも直した。`main-version-check.mjs` と `check.yml` は変更が要らなかった
+- 2026-12-22 T09: T10 と同じファイルを書き換えるので 1 コミットにした。使う action は増えないので `actions.lock` は変わらない
