@@ -80,13 +80,14 @@ base: main
   - コミット: `feat(release): build the plugin tag from the checked tarball`
   - 結果: `cd server && node --test test/plugin-tag.test.ts` → 5 件通過、失敗 0
 
-- [ ] T06: 公開の前の検査を、npm ではなくタグと新しい環境で行う
+- [x] T06: 公開の前の検査を、npm ではなくタグと新しい環境で行う
   - 種別: 変更
   - 計画: S5
   - 依存: T05（タグの名前と読み取りを共有する）
   - 変更: `scripts/release-gate.mjs`, `scripts/lib/release-gate.mjs`, `scripts/release-env.mjs`, `scripts/lib/release-env.mjs`, `server/test/release-gate.test.ts`, `server/test/release-gate-cli.test.ts`, `server/test/release-env.test.ts`
   - 完了条件: `cd server && node --test test/release-gate.test.ts test/release-gate-cli.test.ts test/release-env.test.ts` → 全部通る
   - コミット: `feat(release): gate on the plugin tag and the plugin-release environment`
+  - 結果: `cd server && node --test test/release-gate.test.ts test/release-gate-cli.test.ts test/release-env.test.ts` → 23 件通過、失敗 0
 
 - [ ] T07: 仕上げの検査と GitHub Release を、タグと tarball で行う
   - 種別: 変更
