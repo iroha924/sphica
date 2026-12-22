@@ -18,6 +18,7 @@ What Sphica intends to do, and not do, over the next twelve months. It is a dire
 Each issue has the reason. One can come back if that reason changes.
 
 - More checks on saved records ([#209](https://github.com/iroha924/sphica/issues/209)), and other ways to present and order delivered records ([#206](https://github.com/iroha924/sphica/issues/206)).
+- Your own fields on records, such as the affected tenant. It shipped as a trial in 0.6.8, no field was defined in the project it was tried in, and 0.8.0 stopped it ([#196](https://github.com/iroha924/sphica/issues/196)).
 - Showing records again after a subagent compacts ([#244](https://github.com/iroha924/sphica/issues/244)).
 - Finding the record a reworded request conflicts with ([#260](https://github.com/iroha924/sphica/issues/260)).
 - A queue of decisions that wait for your word ([#214](https://github.com/iroha924/sphica/issues/214)).

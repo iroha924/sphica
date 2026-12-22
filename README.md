@@ -115,7 +115,6 @@ In Claude Code (in Codex, write `$sphica:` instead of `/sphica:`):
 | `/sphica:export` | Write decisions you pick to a Markdown file to share |
 | `/sphica:rules` | Draft lines for CLAUDE.md or AGENTS.md from records |
 | `/sphica:memory-check` | Compare your agents' memories with the records |
-| `/sphica:fields` | Show the extra fields you keep on records (trial) |
 | `/sphica:uninstall` | Delete `~/.sphica` after asking, and show how to remove the plugin |
 
 ## Settings

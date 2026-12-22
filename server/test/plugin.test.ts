@@ -35,7 +35,7 @@ import { READ_BUDGET } from "../src/reply-budget.ts";
 import { checkedText } from "../src/review-findings.ts";
 import { openRun } from "../src/trace.ts";
 import { fakeCodex } from "./fake-codex.ts";
-import { at, run as extractionRun, hash, insert, manyAdopted, message, project, tempDb } from "./temp-db.ts";
+import { at, hash, insert, manyAdopted, message, project, tempDb } from "./temp-db.ts";
 import { tempDir, tmpEnv } from "./temp-dir.ts";
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
@@ -957,7 +957,6 @@ test("MCP server instructions keep their rules in the first 512 characters and f
     assert.deepEqual(tools.map((t) => `mcp__sphica__${t.name}`).sort(), SPHICA_TOOLS);
     assert.deepEqual(tools.map((t) => t.name).sort(), [
       "export",
-      "fields",
       "overview",
       "read",
       "review_check",
@@ -974,9 +973,6 @@ test("MCP server instructions keep their rules in the first 512 characters and f
     });
     assert.match(JSON.stringify(r.content), /not in a registered project/);
     assert.equal(r.isError, true);
-    const f = await client.callTool({ name: "fields", arguments: { cwd: "/nonexistent" } });
-    assert.match(JSON.stringify(f.content), /not in a registered project/);
-    assert.equal(f.isError, true);
   } finally {
     await client.close();
   }
@@ -1037,7 +1033,6 @@ test("both MCP servers list each tool's arguments and hints, and refuse an argum
   // name: required, all properties, readOnlyHint, destructiveHint
   const want: Record<string, [string[], string[], boolean, boolean]> = {
     export: [["path", "records"], ["cwd", "path", "records"], true, false],
-    fields: [[], ["after", "cwd"], true, false],
     overview: [["view"], ["after", "cwd", "days", "view"], true, false],
     read: [["refs"], ["cwd", "refs", "timeline"], true, false],
     review_check: [
@@ -1780,7 +1775,6 @@ test("every tool of both MCP servers refuses an unknown argument by name", async
     search: { query: "x" },
     read: { refs: ["u1"] },
     export: { records: ["u1"], path: "docs/d.md" },
-    fields: {},
     overview: { view: "live" },
     review_select: { diff: "x" },
     review_check: { diff: "x", findings: [], selection: "0123456789abcdef" },
@@ -2125,54 +2119,6 @@ test("export hands over a document only when one reply can carry it whole, and i
     assert.ok(listed.length > 0 && more > 0, `${listed.length} listed, ${more} more`);
     assert.deepEqual(listed, refs.slice(0, listed.length));
     assert.equal(listed.length + more, 50);
-  } finally {
-    await w.done();
-  }
-});
-
-test("fields returns its table a page at a time, each within the reply budget, and the pages together hold every field", async () => {
-  const w = await budgetWorld("fields-budget");
-  const m = message(w.db, w.p, { id: "m1", text: "Track these." });
-  // english-exempt: multibyte cells, as a Japanese label and description hold
-  const [label, description] = ["説".repeat(100), "説明".repeat(250)];
-  const runId = extractionRun(w.db, w.p);
-  w.db.owner.exec("begin");
-  for (let i = 0; i < 60; i++)
-    insert(w.db, "field_def", {
-      project_id: w.p,
-      name: `field_${String(i).padStart(3, "0")}`,
-      type: "text",
-      label,
-      description,
-      enum_values: null,
-      kinds: "[]",
-      source_id: m,
-      span_start: 0,
-      span_end: 12,
-      run_id: runId,
-      added_at: at("2026-09-10T00:00:00Z"),
-    });
-  w.db.owner.exec("commit");
-  await w.connect();
-  try {
-    const seen: string[] = [];
-    let after: number | undefined;
-    for (let page = 0; page < 60; page++) {
-      const r = await w.reply("fields", after === undefined ? {} : { after });
-      const names = [...r.text.matchAll(/^\| (field_\d{3}) \|/gm)].map((x) => x[1] ?? "");
-      assert.ok(names.length > 0, r.text.slice(0, 300));
-      seen.push(...names);
-      const next =
-        /<\/past-records id="[0-9a-f]+">\n(\d+) more fields: call fields with after: (\d+)\.$/.exec(r.text);
-      if (!next) break;
-      assert.equal(Number(next[1]), 60 - seen.length);
-      after = Number(next[2]);
-    }
-    assert.deepEqual(
-      seen,
-      Array.from({ length: 60 }, (_, i) => `field_${String(i).padStart(3, "0")}`),
-    );
-    assert.ok(after !== undefined, "more than one page");
   } finally {
     await w.done();
   }

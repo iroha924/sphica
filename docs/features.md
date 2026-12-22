@@ -45,10 +45,6 @@ It writes them the way recording does: your messages, each turn's last reply, As
 
 Imported sessions wait in `/sphica:trace pending`; session start traces only recent ones on its own.
 
-### Your own fields on records (trial)
-
-Say in a session which extra field to keep on records (the affected tenant, a p95 figure); trace then saves a value only when the conversation writes it, with the quote. `/sphica:fields` shows each field and how many records carry a value.
-
 ## Finding
 
 ### Shown when it matters

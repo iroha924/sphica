@@ -31,12 +31,13 @@ base: main
   - コミット: `feat(record)!: stop saving custom fields on records (T01)`
   - 結果: 全テスト 1550 件が通過（2026-12-23）。変更前のコードでは、保存できてしまう・ingest が書けてしまうという理由で新しいテスト 2 件が失敗
 
-- [ ] T02: fields のコマンドとツールを外し、文書を合わせる
+- [x] T02: fields のコマンドとツールを外し、文書を合わせる
   - 種別: 削除
   - 計画: S2
   - 依存: T01（保存が残ったまま一覧を外すと、書いた項目を確かめる手段が無くなる）
-  - 変更: `plugin/skills/fields/SKILL.md`, `server/src/fields.ts`, `server/src/mcp.ts`, `server/test/fields.test.ts`, `server/test/plugin.test.ts`, `server/evals/memory-check/codex.ts`, `README.md`, `README.ja.md`, `docs/features.md`, `docs/ja/features.md`, `ROADMAP.md`
+  - 変更: `plugin/skills/fields/SKILL.md`, `server/src/fields.ts`, `server/src/mcp.ts`, `server/test/fields.test.ts`, `server/test/plugin.test.ts`, `server/evals/cloud/canary-check.ts`, `README.md`, `README.ja.md`, `docs/features.md`, `docs/ja/features.md`, `ROADMAP.md`
   - 完了条件: `mise exec -- bun run check` → 終了コード 0
   - コミット: `feat(mcp)!: remove the fields tool and command (T02)`
+  - 結果: `bun run check` が終了コード 0（2026-12-23）。評価用のツール一覧 `canary-check.ts` も合わせた
 
 ## 記録
