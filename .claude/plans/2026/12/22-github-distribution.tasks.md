@@ -71,13 +71,14 @@ base: main
 
 リリースの仕組みから npm を外す。
 
-- [ ] T05: 配布物のタグを作る処理を足す
+- [x] T05: 配布物のタグを作る処理を足す
   - 種別: 追加
   - 計画: S4
   - 依存: なし
-  - 変更: `scripts/plugin-tag.mjs`, `scripts/lib/plugin-tag.mjs`, `server/test/plugin-tag.test.ts`
+  - 変更: `scripts/plugin-tag.mjs`, `scripts/lib/plugin-tag.mjs`, `scripts/lib/plugin-tag.d.mts`, `server/test/plugin-tag.test.ts`
   - 完了条件: `cd server && node --test test/plugin-tag.test.ts` → 全部通る。中身の一致、既存のタグで止まること、`.gitattributes` を手元の git で確かめる
   - コミット: `feat(release): build the plugin tag from the checked tarball`
+  - 結果: `cd server && node --test test/plugin-tag.test.ts` → 5 件通過、失敗 0
 
 - [ ] T06: 公開の前の検査を、npm ではなくタグと新しい環境で行う
   - 種別: 変更
@@ -91,7 +92,7 @@ base: main
   - 種別: 変更
   - 計画: S5
   - 依存: T05（タグの中身を読む）
-  - 変更: `scripts/release-finish.mjs`, `scripts/lib/release-finish.mjs`, `server/test/release-finish.test.ts`
+  - 変更: `scripts/release-finish.mjs`, `scripts/lib/release-finish.mjs`, `scripts/lib/release-finish.d.mts`, `server/test/release-finish.test.ts`
   - 完了条件: `cd server && node --test test/release-finish.test.ts` → 全部通る
   - コミット: `feat(release): finish by checking the plugin tag and attach the tarball`
 
@@ -99,7 +100,7 @@ base: main
   - 種別: 変更
   - 計画: S5
   - 依存: T05（タグの中身を読む）
-  - 変更: `scripts/lib/tarball-diff.mjs`, `scripts/lib/release-verdict.mjs`, `scripts/release-verdict.mjs`, `scripts/check-mcp-version.mjs`, `scripts/main-version-check.mjs`, `.github/workflows/check.yml`, `server/test/tarball-diff.test.ts`, `server/test/release-verdict.test.ts`
+  - 変更: `scripts/lib/tarball-diff.mjs`, `scripts/lib/release-verdict.mjs`, `scripts/release-verdict.mjs`, `scripts/lib/tarball-diff.d.mts`, `scripts/lib/release-verdict.d.mts`, `scripts/check-mcp-version.mjs`, `server/test/tarball-diff.test.ts`, `server/test/release-verdict.test.ts`, `server/test/check-mcp-version.test.ts`, `server/test/release-plan.test.ts`
   - 完了条件: `cd server && node --test test/tarball-diff.test.ts test/release-verdict.test.ts` → 全部通る
   - コミット: `feat(release): compare dependency changes with the last plugin tag`
 
@@ -107,7 +108,7 @@ base: main
   - 種別: 変更
   - 計画: S6
   - 依存: T05（公開の処理）, T06（承認の環境）, T07（仕上げの引数）
-  - 変更: `.github/workflows/release.yml`, `.github/workflows/actions.lock`, `scripts/check-pairs.mjs`, `scripts/lib/verify-pairs.mjs`
+  - 変更: `.github/workflows/release.yml`
   - 完了条件: `mise exec -- actionlint .github/workflows/release.yml && mise exec -- bun run pairs` → 通る
   - コミット: `feat(release): publish the plugin tag after approval, without npm`
 
@@ -115,7 +116,7 @@ base: main
   - 種別: 修正
   - 計画: S6
   - 依存: T09（同じジョブを書き換える）
-  - 変更: `.github/workflows/release.yml`, `scripts/lib/release-failure.mjs`, `server/test/release-failure.test.ts`
+  - 変更: `.github/workflows/release.yml`, `scripts/release-failure.mjs`, `scripts/lib/release-failure.mjs`, `scripts/lib/release-failure.d.mts`, `server/test/release-failure.test.ts`
   - red: `cd server && node --test test/release-failure.test.ts` → `publish` が cancelled の入力で、知らせる内容が無いという失敗
   - 完了条件: `cd server && node --test test/release-failure.test.ts` → 全部通る
   - コミット: `fix(release): report cancelled jobs on the pull request`
@@ -124,7 +125,7 @@ base: main
   - 種別: 削除
   - 計画: S7
   - 依存: T05（タグを読む処理に置き換える）
-  - 変更: `scripts/directory-branch.mjs`, `scripts/lib/directory-branch.mjs`, `scripts/release-status.mjs`, `scripts/release-plan.mjs`, `server/test/directory-branch.test.ts`, `knip.json`
+  - 変更: `scripts/directory-branch.mjs`, `scripts/lib/directory-branch.mjs`, `scripts/lib/directory-branch.d.mts`, `scripts/lib/repo-settings.mjs`, `scripts/lib/repo-settings.d.mts`, `server/test/repo-settings.test.ts`, `server/test/release-plan.test.ts`, `scripts/release-status.mjs`, `scripts/release-plan.mjs`, `server/test/directory-branch.test.ts`, `knip.json`
   - 完了条件: `mise exec -- bun run knip; node scripts/release-status.mjs` → knip が通り、status は npm と claude-directory の行を出さない（公開前なので、タグが無いことは残る項目として出る）
   - コミット: `chore(release): drop the claude-directory branch and npm from the ledger`
 
