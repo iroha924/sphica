@@ -94,6 +94,9 @@ test("plugin tags count as guarded only when an active ruleset stops everyone fr
       conditions: { ref_name: { include: ["refs/tags/plugin-v*"], exclude: ["refs/tags/plugin-v1*"] } },
     },
     "deletion only": { rules: [{ type: "deletion" }] },
+    "the run may not create one": {
+      rules: [{ type: "creation" }, { type: "update" }, { type: "deletion" }],
+    },
   }))
     assert.equal(tags({ status: 200, body: { ...RULESET, ...change } }), "off", name);
   assert.equal(tags({ status: 403, body: null }), "unknown");

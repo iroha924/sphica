@@ -135,13 +135,14 @@ base: main
   - コミット: `chore(release): drop the claude-directory branch and npm from the ledger`
   - 結果: `mise exec -- bun run knip; node scripts/release-status.mjs` → knip は指摘なし。status に npm と claude-directory の行は無く、残る項目に 0.7.0 のタグ 2 つが出る
 
-- [ ] T12: Windows で、改行が書き換わらずに入ることを確かめる
+- [x] T12: Windows で、改行が書き換わらずに入ることを確かめる
   - 種別: 追加
   - 計画: S8
   - 依存: T05（タグを作る処理）
   - 変更: `.github/workflows/check.yml`, `server/test/plugin-tag.test.ts`
   - 完了条件: `gh pr checks` → Windows のジョブで、`core.autocrlf=true` で取り出した中身が tarball と一致する
   - コミット: `test(ci): check the plugin tag keeps its bytes on Windows`
+  - 結果: `gh pr checks 438` → windows: pass（8a5f3f83。LF だけのファイルで見るテストに直した後）
 
 ## P3: 文書と決まりが、新しい入れ方とリリースに合う
 
@@ -186,3 +187,4 @@ base: main
 - 2026-12-22 T11: `plugin-v*` の付け替えと削除を誰にも許さない ruleset があるかを、release:plan と release:status の設定の検査に足した。`claude-directory` のときにあった検査を引き継ぐため
 - 2026-12-22 T13: README は T02 で済んでいた。以前 npm で入れた人向けの外し方を、troubleshooting に英日とも足した
 - 2026-12-22 T13〜T15: 文書をまとめて検索して直したので 1 コミットにした
+- 2026-12-22 T12: 結果はコードの後に CI で出たので、チェックは変更欄の外のコミットで付けた。実装は fb9a463f と 8a5f3f83

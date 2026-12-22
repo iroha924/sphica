@@ -16,7 +16,9 @@ const guardsPluginTags = (ruleset) => {
     include?.includes("refs/tags/plugin-v*") === true &&
     exclude?.length === 0 &&
     types.includes("update") &&
-    types.includes("deletion")
+    types.includes("deletion") &&
+    // Restricting creation too would stop the run at its push, after the owner approved
+    !types.includes("creation")
   );
 };
 
