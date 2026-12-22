@@ -55,7 +55,7 @@ import { dbFile, inTransaction, type Reads, SCHEMA_REVISION } from "./db.ts";
 import { refusalText, workerPlace } from "./git.ts";
 import { ghUser } from "./github.ts";
 import { readLogs, unrecorded, written } from "./history.ts";
-import { inline, type Mark, mark, pad, plain, width } from "./panel.ts";
+import { type Mark, mark, outside, pad, plain, width } from "./panel.ts";
 import { observe, packageVersionAt, ROOT, report, UPDATE_NOTE } from "./plugin.ts";
 import { checkLocalName, identify, nameLocal, repositoryRoot } from "./project.ts";
 import { splitLine } from "./split-check.ts";
@@ -75,19 +75,23 @@ const failed = (body: string): string => failure(heading, plain(body));
 const describeScannerError = (e: ArgumentScannerError): string =>
   formatMessageForArgumentScannerError(e, {
     FlagNotFoundError: (x) =>
-      `Unknown flag: --${inline(x.input)}${x.corrections.length ? ` (did you mean ${x.corrections.map((c) => `--${c}`).join(" / ")}?)` : ""}`,
-    AliasNotFoundError: (x) => `Unknown short flag: -${inline(x.input)}`,
+      `Unknown flag: --${outside(x.input)}${x.corrections.length ? ` (did you mean ${x.corrections.map((c) => `--${c}`).join(" / ")}?)` : ""}`,
+    AliasNotFoundError: (x) => `Unknown short flag: -${outside(x.input)}`,
     // This cannot tell flags from positional arguments, so **the message thrown by parse names itself**.
     ArgumentParseError: (x) => reason(x.exception),
     EnumValidationError: (x) =>
-      `--${x.externalFlagName} must be ${x.values.join(" or ")}: ${inline(x.input)}`,
-    UnexpectedFlagError: (x) => `--${x.externalFlagName} can be given only once: ${inline(x.input)}`,
+      `--${x.externalFlagName} must be ${x.values.join(" or ")}: ${outside(x.input)}`,
+    UnexpectedFlagError: (x) => `--${x.externalFlagName} can be given only once: ${outside(x.input)}`,
     UnexpectedPositionalError: (x) =>
-      `Extra argument: ${inline(x.input)} (this command takes ${x.expectedCount})`,
+      `Extra argument: ${outside(x.input)} (this command takes ${x.expectedCount})`,
     UnsatisfiedFlagError: (x) => `--${x.externalFlagName} needs a value`,
     UnsatisfiedPositionalError: (x) => `Specify ${x.placeholder}`,
     InvalidNegatedFlagSyntaxError: (x) => `--no-${x.externalFlagName} takes no value`,
   });
+
+/** The reason as shown. A file error quotes its path, which a checkout may have chosen; our own messages keep their lines */
+const told = (e: unknown): string =>
+  e instanceof Error && "path" in e ? outside(reason(e)) : plain(reason(e));
 
 /** Usage and failure text. Only stricli's text is overridden here; its layout is not rebuilt. */
 const TEXT: ApplicationText = {
@@ -108,11 +112,11 @@ const TEXT: ApplicationText = {
   },
   noCommandRegisteredForInput: ({ input, corrections }) =>
     failed(
-      `Unknown command: ${inline(input)}${corrections.length ? ` (did you mean ${corrections.join(" / ")}?)` : ""}\n\nRun --help for usage`,
+      `Unknown command: ${outside(input)}${corrections.length ? ` (did you mean ${corrections.join(" / ")}?)` : ""}\n\nRun --help for usage`,
     ),
   exceptionWhileParsingArguments: (e) =>
     failed(e instanceof ArgumentScannerError ? describeScannerError(e) : reason(e)),
-  exceptionWhileRunningCommand: (e) => failed(reason(e)),
+  exceptionWhileRunningCommand: (e) => failed(told(e)),
   commandErrorResult: (e) => failed(e.message),
 };
 
@@ -178,7 +182,7 @@ async function adoptionStops(
   const keys = new Map<string, Set<string>>();
   for (const c of [...calls, ...turnless]) keys.set(c.name, (keys.get(c.name) ?? new Set()).add(c.key));
   const named = (p: { name: string; key: string }) =>
-    inline((keys.get(p.name)?.size ?? 0) > 1 ? `${p.name} (${p.key})` : p.name);
+    outside((keys.get(p.name)?.size ?? 0) > 1 ? `${p.name} (${p.key})` : p.name);
   for (const group of groups.values()) {
     const [first] = group;
     if (!first) continue;
@@ -256,12 +260,12 @@ async function doctor(cwd: string): Promise<void> {
   const file = dbFile();
   let usable = false;
   if (!runtime) say("none", "DB", "cannot check until Node is upgraded");
-  else if (!fs.existsSync(file)) say("fail", "DB", `missing (${file}). Create it with sphica init`);
+  else if (!fs.existsSync(file)) say("fail", "DB", `missing (${outside(file)}). Create it with sphica init`);
   else {
     try {
       const x = inspect(file);
       usable = x.revision === SCHEMA_REVISION;
-      say("ok", "DB", `${file} (${(x.bytes / 1024 / 1024).toFixed(1)} MB)`);
+      say("ok", "DB", `${outside(file)} (${(x.bytes / 1024 / 1024).toFixed(1)} MB)`);
       say(
         usable ? "ok" : "fail",
         "Schema version",
@@ -278,18 +282,18 @@ async function doctor(cwd: string): Promise<void> {
           : "healthy",
       );
     } catch (e) {
-      say("fail", "DB", `cannot read: ${plain(reason(e))}`);
+      say("fail", "DB", `cannot read: ${told(e)}`);
     }
   }
   const s = readState();
   if (s.unreadable)
-    say("fail", "Recording", `the queue cannot be read (${inline(s.unreadable)}) at ${inline(spoolDir())}`);
+    say("fail", "Recording", `the queue cannot be read (${outside(s.unreadable)}) at ${outside(spoolDir())}`);
   else
     say(
       s.stuck ? "fail" : "ok",
       "Recording",
       `${s.pending} pending${s.flushedAt ? ` / last sent ${new Date(s.flushedAt).toLocaleString("sv-SE")}` : ""}${
-        s.stuck ? ` / failed: ${plain(s.stuck)} (sent again after the next turn)` : ""
+        s.stuck ? ` / failed: ${outside(s.stuck)} (sent again after the next turn)` : ""
       }`,
     );
   const q = queueReport();
@@ -309,7 +313,7 @@ async function doctor(cwd: string): Promise<void> {
   const reasons = (r: Record<string, number>) =>
     Object.entries(r)
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([why, n]) => `${inline(why)} ${n}`)
+      .map(([why, n]) => `${outside(why)} ${n}`)
       .join(", ");
   for (const [k, d] of Object.entries(q.dirs) as [
     keyof typeof dirOf,
@@ -317,25 +321,25 @@ async function doctor(cwd: string): Promise<void> {
   ][]) {
     // The queue's own line says so already
     if (d.code && k !== "queue")
-      say("fail", "Queue directory", `${inline(dirOf[k])} cannot be read (${inline(d.code)})`);
+      say("fail", "Queue directory", `${outside(dirOf[k])} cannot be read (${outside(d.code)})`);
     if (d.temp.count)
       say(
         "warn",
         "Left-behind files",
-        `${plural(d.temp.count, "temporary file")} older than a minute in ${inline(dirOf[k])} (oldest ${minutes(d.temp.oldestMs)}, ${d.temp.bytes} bytes): written but never put in the queue`,
+        `${plural(d.temp.count, "temporary file")} older than a minute in ${outside(dirOf[k])} (oldest ${minutes(d.temp.oldestMs)}, ${d.temp.bytes} bytes): written but never put in the queue`,
       );
   }
   if (q.dirs.rejected.files)
     say(
       "warn",
       "Rejected records",
-      `${plural(q.dirs.rejected.files, "record")} in ${inline(rejectedDir())}: ${reasons(q.rejected)}. Fix them, then move them back to ${inline(spoolDir())} to resend`,
+      `${plural(q.dirs.rejected.files, "record")} in ${outside(rejectedDir())}: ${reasons(q.rejected)}. Fix them, then move them back to ${outside(spoolDir())} to resend`,
     );
   if (q.held.length)
     say(
       "none",
       "Held recordings",
-      `for projects not registered, in ${inline(unregisteredDir())}: ${q.held.map((h) => `${inline(h.project)} ${h.count} (oldest ${minutes(h.oldestMs)})`).join(" / ")}. Register a project with sphica init to send its recordings`,
+      `for projects not registered, in ${outside(unregisteredDir())}: ${q.held.map((h) => `${outside(h.project)} ${h.count} (oldest ${minutes(h.oldestMs)})`).join(" / ")}. Register a project with sphica init to send its recordings`,
     );
   if (q.pruned)
     say(
@@ -347,13 +351,13 @@ async function doctor(cwd: string): Promise<void> {
     say(
       "none",
       "Observations to resend",
-      `${plural(q.dirs.calls.files, "record tool observation")} ${q.dirs.calls.files === 1 ? "waits" : "wait"} in ${inline(callsDir())} for the next send`,
+      `${plural(q.dirs.calls.files, "record tool observation")} ${q.dirs.calls.files === 1 ? "waits" : "wait"} in ${outside(callsDir())} for the next send`,
     );
   if (q.dirs.callsRejected.files)
     say(
       "warn",
       "Observations not sent",
-      `${plural(q.dirs.callsRejected.files, "file")} in ${inline(callsRejectedDir())}: ${reasons(q.callsRejected)}`,
+      `${plural(q.dirs.callsRejected.files, "file")} in ${outside(callsRejectedDir())}: ${reasons(q.callsRejected)}`,
     );
   if (usable) {
     try {
@@ -369,7 +373,7 @@ async function doctor(cwd: string): Promise<void> {
           owners.length ? "ok" : "none",
           "GitHub owner",
           owners.length
-            ? owners.map((o) => `${inline(o.login ?? "?")} (id ${inline(o.external_id)})`).join(" / ")
+            ? owners.map((o) => `${outside(o.login ?? "?")} (id ${outside(o.external_id)})`).join(" / ")
             : "none. Bind it with sphica init while gh is signed in",
         );
         // Two keys holding the same words are allowed (a rewrite is saved as a successor); several live ones are usually a record saved twice
@@ -408,18 +412,18 @@ async function doctor(cwd: string): Promise<void> {
           .orderBy("p.name")
           .execute();
         if (rows.length) console.log(section("Projects", true));
-        const column = Math.max(...rows.map((x) => width(inline(x.name)))) + 2;
+        const column = Math.max(...rows.map((x) => width(outside(x.name)))) + 2;
         for (const x of rows)
           console.log(
             indent(
-              `  ${mark("none")} ${pad(inline(x.name), column)}${plural(Number(x.records ?? 0), "record")}${
+              `  ${mark("none")} ${pad(outside(x.name), column)}${plural(Number(x.records ?? 0), "record")}${
                 x.extracted ? ` / last extraction ${new Date(x.extracted).toLocaleString("sv-SE")}` : ""
               }`,
             ),
           );
       });
     } catch (e) {
-      say("fail", "DB", `cannot read: ${plain(reason(e))}`);
+      say("fail", "DB", `cannot read: ${told(e)}`);
     }
   }
   // Count by rows, not unique names (multiple Codex caches or projects with the same name still count separately).
@@ -465,14 +469,14 @@ async function bindGitHub(): Promise<void> {
     line("warn", `GitHub account not bound: ${GH_WHY[user.reason]}`);
     return;
   }
-  const who = `${inline(user.login)} (id ${user.id})`;
+  const who = `${outside(user.login)} (id ${user.id})`;
   const b = bindOwner(user);
   if (b.kind === "bound") line("ok", `GitHub account ${who} bound as the owner`);
   else if (b.kind === "already") line("none", `GitHub account ${who} already bound`);
   else if (b.kind === "other")
     line(
       "warn",
-      `gh is signed in as ${who}, but ${inline(b.login ?? "?")} (id ${inline(b.id)}) is bound as the owner; not added`,
+      `gh is signed in as ${who}, but ${outside(b.login ?? "?")} (id ${outside(b.id)}) is bound as the owner; not added`,
     );
   else line("none", `GitHub account not bound: the database is revision ${b.revision}`);
 }
@@ -529,17 +533,17 @@ async function importPast(place: { key: string; legacyKey?: string; root: string
 async function init(flags: { cwd?: string; name?: string; history?: boolean }): Promise<void> {
   const cwd = flags.cwd ?? process.cwd();
   if (!fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory())
-    throw new Error(`${cwd} is not a directory`);
+    throw new Error(`${outside(cwd)} is not a directory`);
   const found = identify(cwd);
   if (flags.name !== undefined) {
     checkLocalName(flags.name);
     if (found?.key.startsWith("git:"))
       throw new Error(
-        `${found.root} has a git remote, so its key is ${found.key}. Run sphica init without --name`,
+        `${outside(found.root)} has a git remote, so its key is ${outside(found.key)}. Run sphica init without --name`,
       );
     if (found && found.key !== `local:${flags.name}`)
       throw new Error(
-        `${found.root} is already named ${found.name}. Its records stay under that name, so keep it`,
+        `${outside(found.root)} is already named ${outside(found.name)}. Its records stay under that name, so keep it`,
       );
   }
   await boxed("sphica init", async () => {
@@ -551,7 +555,9 @@ async function init(flags: { cwd?: string; name?: string; history?: boolean }): 
       const root = repositoryRoot(cwd);
       if (root)
         console.log(
-          indent(`${mark("warn")} ${root} has no git remote. Register it with \`sphica init --name <name>\``),
+          indent(
+            `${mark("warn")} ${outside(root)} has no git remote. Register it with \`sphica init --name <name>\``,
+          ),
         );
       return;
     }
@@ -566,7 +572,7 @@ async function init(flags: { cwd?: string; name?: string; history?: boolean }): 
       );
       console.log(
         indent(
-          `${mark(added ? "ok" : "none")} ${inline(place.name)} ${added ? "registered" : "already registered"} (${inline(place.key)}, ${inline(place.root)})`,
+          `${mark(added ? "ok" : "none")} ${outside(place.name)} ${added ? "registered" : "already registered"} (${outside(place.key)}, ${outside(place.root)})`,
         ),
       );
       if (added && !flags.history)
@@ -601,24 +607,26 @@ async function uninstall(yes: boolean): Promise<void> {
       throw new Error(
         "SPHICA_HOME is set; uninstall deletes only ~/.sphica. Unset SPHICA_HOME and run it again",
       );
-    if (!fs.existsSync(home)) console.log(indent(`${mark("none")} ${home} does not exist`));
+    if (!fs.existsSync(home)) console.log(indent(`${mark("none")} ${outside(home)} does not exist`));
     else {
       if (!yes) {
         if (!process.stdin.isTTY)
           throw new Error(
-            `This deletes ${home} and every record in it. Run sphica uninstall --yes to go ahead`,
+            `This deletes ${outside(home)} and every record in it. Run sphica uninstall --yes to go ahead`,
           );
         const answer = await confirm({
-          message: `Delete ${home} and every record in it? This cannot be undone`,
+          message: `Delete ${outside(home)} and every record in it? This cannot be undone`,
         });
         if (isCancel(answer) || !answer) return "cancelled";
       }
       fs.rmSync(home, { recursive: true, force: true });
-      console.log(indent(`${mark("ok")} deleted ${home}`));
+      console.log(indent(`${mark("ok")} deleted ${outside(home)}`));
     }
     if (where.length > 1)
       console.log(
-        indent(`${mark("warn")} SPHICA_DB points outside it (${where[1]}); delete that file yourself`),
+        indent(
+          `${mark("warn")} SPHICA_DB points outside it (${outside(where[1] ?? "")}); delete that file yourself`,
+        ),
       );
     console.log(
       steps(
@@ -652,7 +660,7 @@ async function auditReport(): Promise<void> {
   try {
     audit = await withDb("reader", (db) => auditQuotes(db));
   } catch (e) {
-    console.log(failure(head, plain(reason(e))));
+    console.log(failure(head, told(e)));
     process.exitCode = 1;
     return;
   }
@@ -673,7 +681,7 @@ async function boxed(head: string, fn: () => unknown): Promise<void> {
   try {
     outcome = await fn();
   } catch (e) {
-    console.log(stopped(plain(reason(e))));
+    console.log(stopped(told(e)));
     process.exitCode = 1;
     return;
   }

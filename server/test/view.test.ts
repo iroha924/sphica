@@ -235,6 +235,17 @@ test("a line starting with a colored marker also wraps within the value column",
   }
 });
 
+test("in a narrow terminal no continuation starts where a marked line does", () => {
+  for (const line of [
+    "  \u2713 repository         0.6.77   /tmp/aaaaaaaaaaaaaaaa DB healthy healthy healthy",
+    `  \u25b3 /tmp/${"a ".repeat(60)}`,
+  ])
+    for (let width = 20; width <= 100; width++) {
+      const [, ...rest] = asTerminal(width, () => indent(line)).split("\n");
+      for (const part of rest) assert.ok(unguided(part).search(/\S/) > 4, `${width}: ${part}`);
+    }
+});
+
 // The terminal wraps a line longer than its width, and the wrapped part starts at column 0 outside the guide.
 // So no drawn line may be wider than the terminal, whatever the outside text in any part.
 test("in a terminal no line is wider than the terminal, so outside text never reaches column 0", () => {

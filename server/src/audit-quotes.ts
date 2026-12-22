@@ -5,7 +5,7 @@
 // rule of its day, and the rule reads markup, not meaning, so nothing is changed here.
 import type { Reads } from "./db.ts";
 import { notOwnWords } from "./own-words.ts";
-import { inline } from "./panel.ts";
+import { outside } from "./panel.ts";
 
 const KINDS = [
   "adoption",
@@ -78,7 +78,7 @@ export function auditSections(audit: Audit): string[][] {
       `${kind}: ${found.length}`,
       ...found.map(
         (f) =>
-          `  ${inline(f.project)} ${inline(f.what)} (${f.row}): s${f.source} bytes ${f.start}-${f.end} ${f.why === "block" ? "touch a block quote or fenced code" : "sit inside quotation marks"}; ${f.live ? "in effect" : "retracted, kept as history"}`,
+          `  ${outside(f.project)} ${outside(f.what)} (${f.row}): s${f.source} bytes ${f.start}-${f.end} ${f.why === "block" ? "touch a block quote or fenced code" : "sit inside quotation marks"}; ${f.live ? "in effect" : "retracted, kept as history"}`,
       ),
       `  What you can do: ${REPAIR[kind]}`,
     ]);

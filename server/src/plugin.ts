@@ -14,34 +14,49 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CODEX_TRUST_VERIFIED, type HookTrust, hookTrust, readHookStates } from "./codex-trust.ts";
 import { listFiles } from "./git.ts";
-import { caution, faint, type Mark, mark, pad, width } from "./panel.ts";
+import { caution, faint, type Mark, mark, outside, pad, width } from "./panel.ts";
+import { readLimited } from "./read-limited.ts";
 
 const MANIFEST = path.join(".claude-plugin", "plugin.json");
 const PACKAGE = "package.json";
 
-/** The version when root is a sphica package. null for a removed cache or another plugin. */
-export function versionAt(root: string): string | null {
+/**
+ * A version as text safe to print and to paste after `npm i -g sphica@`. It comes from files of whatever directory doctor runs in, and
+ * from other programs, so anything else is read as no version. Sphica publishes no prereleases.
+ */
+const asVersion = (v: unknown): string | null =>
+  typeof v === "string" && /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(v) ? v : null;
+
+/** Far above any manifest */
+const MANIFEST_MAX = 1024 * 1024;
+
+/** A regular file's bytes, through a link too (some package managers link each file of an install) */
+const readThrough = (file: string, limit: number) => readLimited(fs.realpathSync(file), limit);
+
+function manifestVersion(file: string): string | null {
   try {
-    const m = JSON.parse(fs.readFileSync(path.join(root, MANIFEST), "utf8")) as {
-      name?: unknown;
-      version?: unknown;
-    };
-    return m.name === "sphica" && typeof m.version === "string" ? m.version : null;
+    const m = JSON.parse(String(readThrough(file, MANIFEST_MAX))) as { name?: unknown; version?: unknown };
+    return m.name === "sphica" ? asVersion(m.version) : null;
   } catch {
     return null;
   }
 }
 
-/** The version when root is the sphica npm package. It can move independently of the plugin channel version. */
-export function packageVersionAt(root: string): string | null {
+/** The version when root is a sphica package. null for a removed cache, another plugin, or a manifest that cannot be trusted as one. */
+export const versionAt = (root: string): string | null => manifestVersion(path.join(root, MANIFEST));
+
+/** The version when root is the sphica npm package, or null as in versionAt. It can move independently of the plugin channel version. */
+export const packageVersionAt = (root: string): string | null => manifestVersion(path.join(root, PACKAGE));
+
+/** One that cannot be read counts as different. installed bounds the read, since the other side may be any checkout's */
+function sameContents(file: string, installed: string): boolean {
   try {
-    const m = JSON.parse(fs.readFileSync(path.join(root, PACKAGE), "utf8")) as {
-      name?: unknown;
-      version?: unknown;
-    };
-    return m.name === "sphica" && typeof m.version === "string" ? m.version : null;
+    const limit = fs.statSync(installed).size;
+    const bytes = readThrough(file, limit);
+    const theirs = readThrough(installed, limit);
+    return bytes !== null && theirs !== null && bytes.equals(theirs);
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -88,14 +103,25 @@ const GENERATED = /^(dist|db)\/|^THIRD_PARTY_NOTICES\.md$|^README\.md$/;
 /** Files the OS and editors create. Not tracked, and not packed by npm. */
 const JUNK = /^\.DS_Store$|\.sw[a-p]$|~$/;
 
-/** Package files under root. Marker directories are not entered (they vanish if a session ends during the scan). */
+/**
+ * Package files under root, named with `/` as git names them. Marker directories are not entered (they vanish if a session ends during
+ * the scan). A directory that cannot be listed stands for its files: an error would carry its path, which a checkout chooses.
+ */
 function distributed(root: string, tracked: boolean): Map<string, string> {
-  const walk = (dir: string): string[] =>
-    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+  const name = (abs: string) => path.relative(root, abs).split(path.sep).join("/");
+  const walk = (dir: string): string[] => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return [name(dir)];
+    }
+    return entries.flatMap((e) => {
       if (dir === root && HOST_MARKS.has(e.name)) return [];
       const abs = path.join(dir, e.name);
-      return e.isDirectory() ? walk(abs) : e.isFile() ? [path.relative(root, abs)] : [];
+      return e.isDirectory() ? walk(abs) : e.isFile() ? [name(abs)] : [];
     });
+  };
   // The repository ships what git tracks plus what the bundle creates.
   // Ignored files and editor temporary files are not counted as differences.
   let rels: string[] | undefined;
@@ -128,7 +154,7 @@ export function differingFiles(a: string, b: string, { tracked = false } = {}): 
     .filter((rel) => {
       const p = x.get(rel);
       const q = y.get(rel);
-      return !p || !q || !fs.readFileSync(p).equals(fs.readFileSync(q));
+      return !p || !q || !sameContents(p, q);
     })
     .sort();
 }
@@ -280,7 +306,7 @@ export function observe(
       // The same id appears per scope. Only the user install is checked, matching the README install steps and `claude plugin update`
       // below (user scope by default). project / local installs only affect sessions elsewhere.
       const m = list.find((p) => p.id.startsWith("sphica@") && p.scope === "user");
-      claude = m?.installPath ? { version: m.version ?? null, root: m.installPath } : null;
+      claude = m?.installPath ? { version: asVersion(m.version), root: m.installPath } : null;
     } catch {
       claude = { unknown: "claude plugin list --json failed" };
     }
@@ -293,7 +319,7 @@ export function observe(
         stdio: ["ignore", "pipe", "ignore"],
         timeout: 10_000,
       });
-      claudeVersion = /^\s*(\d+\.\d+\.\d+)/.exec(out)?.[1];
+      claudeVersion = asVersion(/^\s*(\d+\.\d+\.\d+)/.exec(out)?.[1]) ?? undefined;
     } catch {
       // Not shown: the plugin row above already says whether claude could be inspected
     }
@@ -342,7 +368,7 @@ export function observe(
         if (now === null && !cached) return [];
         // Shows the version at start. For removed or recreated caches, the directory name is that version. The working tree
         // changes after start, so when the bundle or manifest is newer than the start time, it cannot claim the current version.
-        let version = cwd.replaced || now === null ? (cached ? path.basename(root) : null) : now;
+        let version = cwd.replaced || now === null ? (cached ? asVersion(path.basename(root)) : null) : now;
         if (!cached && version !== null) {
           try {
             const touched = Math.max(
@@ -527,11 +553,13 @@ export function report(
   const todo = new Set<keyof typeof UPDATE>();
   const home = os.homedir();
   const short = (p: string) => (p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p);
-  const say = (m: Mark, label: string, text: string) => {
+  const put = (m: Mark, label: string, text: string) => {
     if (m === "warn" || m === "fail") issues.push(label);
     if (m === "fail") failures.push(label);
     lines.push(`  ${mark(m)} ${pad(label, 19)}${text}`);
   };
+  // Paths, file names, and reasons come from outside, and none may pass for a row or a command of doctor's own
+  const say = (m: Mark, label: string, text: string) => put(m, label, outside(text));
   // The reason goes on the next line aligned with the path column, not after the path (with a long path it wraps off the right edge)
   const row = (
     label: string,
@@ -542,10 +570,10 @@ export function report(
   ) => {
     const version = pad(i?.version ?? "unknown", 9);
     const indent = " ".repeat(2 + 2 + width(pad(label, 19)) + width(version));
-    say(
+    put(
       m,
       label,
-      `${version}${i ? faint(short(i.root)) : ""}${faint(aside)}${note ? `\n${indent}${caution(note)}` : ""}`,
+      `${version}${i ? faint(outside(short(i.root))) : ""}${faint(aside)}${note ? `\n${indent}${caution(outside(note))}` : ""}`,
     );
   };
   const packageInstall = (i: Install): Install => ({ version: i.packageVersion ?? null, root: i.root });
@@ -602,7 +630,11 @@ export function report(
     // no notion of tracking; the shipped files are on both sides as is.
     const diff = differingFiles(base.root, i.root, { tracked: Boolean(s.repository) });
     if (!diff.length) return {};
-    const files = `${diff.slice(0, 3).join(", ")}${diff.length > 3 ? " and more" : ""}`;
+    // A checkout chooses its file names, so one that could read as doctor's own text is not repeated
+    const named = diff
+      .slice(0, 3)
+      .map((f) => (/^[\w./-]{1,80}$/.test(f) ? f : "a file with an unusual name"));
+    const files = `${named.join(", ")}${diff.length > 3 ? " and more" : ""}`;
     return {
       note: s.repository
         ? `same version, different contents (${files}). Repository changes do not arrive until the version is bumped and merged to main`

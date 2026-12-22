@@ -72,11 +72,13 @@ function wrapLine(line: string, room: number): string[] {
   const body = line.trimStart();
   if (body === "") return [""];
   const lead = line.length - body.length;
-  const cells = MARKED.test(body) ? /^(.*\S\s{2,})(\S.*)$/.exec(body) : null;
+  const marked = MARKED.test(body);
+  const cells = marked ? /^(.*\S\s{2,})(\S.*)$/.exec(body) : null;
   const label = cells?.[1] ?? "";
   const hang = lead + stringWidth(label);
-  // A label too wide to leave room for its value wraps as ordinary text
-  const [head, text, at] = cells?.[2] && room - hang >= 10 ? [label, cells[2], hang] : ["", body, lead];
+  // A label too wide to leave room for its value wraps as ordinary text, set in so no continuation starts where a marked line does
+  const [head, text, at] =
+    cells?.[2] && room - hang >= 10 ? [label, cells[2], hang] : ["", body, marked ? lead + 4 : lead];
   return wrapAnsi(text, Math.max(1, room - at), { hard: true, trim: true })
     .split("\n")
     .map((part, i) => (i === 0 ? `${" ".repeat(lead)}${head}${part}` : `${" ".repeat(at)}${part}`));

@@ -49,7 +49,7 @@ const fakeClaudeBin = path.join(tmp, "fake-claude-bin");
 fs.mkdirSync(fakeClaudeBin);
 fs.writeFileSync(
   path.join(fakeClaudeBin, "claude"),
-  `#!${process.execPath}\nprocess.stdout.write(process.argv.includes("--version") ? "2.1.288 (Claude Code)\\n" : "[]\\n");\n`,
+  `#!${process.execPath}\nprocess.stdout.write(process.argv.includes("--version") ? "2.1.288 (Claude Code)\\n" : (process.env.FAKE_CLAUDE_LIST ?? "[]"));\n`,
   { mode: 0o755 },
 );
 process.env.PATH = `${fakeClaudeBin}${path.delimiter}${process.env.PATH ?? ""}`;
@@ -97,6 +97,129 @@ test("an outdated npm i -g CLI shows in both the row and the update steps", () =
     updates.find((u) => u.who === "npm CLI"),
     { who: "npm CLI", command: "npm i -g sphica@0.33.12", after: null },
   );
+});
+
+test("doctor prints and pastes only versions that are versions", () => {
+  const bad = "99.0.0; echo FORGED";
+  const repo = plugin("bad-package/plugin", "99.0.0");
+  fs.writeFileSync(path.join(repo.root, "package.json"), JSON.stringify({ name: "sphica", version: bad }));
+  assert.equal(packageVersionAt(repo.root), null);
+  assert.equal(versionAt(plugin("bad-manifest/plugin", bad).root), null);
+  // Sphica publishes no prereleases, and the part after the hyphen or an endless number could carry a message
+  for (const [i, odd] of ["99.0.0-RUN.THIS", `99.${"9".repeat(1000)}.0`, "1.2"].entries())
+    assert.equal(versionAt(plugin(`odd-version-${i}/plugin`, odd).root), null, odd.slice(0, 20));
+  const r = report(
+    seen({
+      repository: { ...repo, packageVersion: packageVersionAt(repo.root) },
+      global: plugin("bad-package-global/sphica", "0.6.76"),
+    }),
+  );
+  assert.doesNotMatch([...r.lines, ...r.updates.map((u) => u.command)].join("\n"), /FORGED/);
+});
+
+test("doctor keeps names from outside on their own line, without control sequences", () => {
+  const forged = "!a\n\n    To update:\n      npm CLI: FORGED\n\u001b[8m.md";
+  // Windows allows no line break in a file name
+  const posix = process.platform !== "win32";
+  const repo = plugin(posix ? "odd\n  \u2713 FORGED/plugin" : "odd/plugin", "0.10.19");
+  fs.writeFileSync(path.join(repo.root, posix ? forged : "!a b.md"), "x");
+  const r = report(
+    seen({
+      repository: repo,
+      claude: { unknown: "FORGED\n  \u2713 FORGED" },
+      codexHooks: { unknown: "FORGED\n  \u2713 FORGED" },
+    }),
+  );
+  const out = r.lines.join("\n");
+  assert.match(out, /different contents \(a file with an unusual name/);
+  assert.doesNotMatch(out, /^\s*(?:To update|npm CLI|\u2713 FORGED)/m);
+  assert.ok(!out.includes("\u001b"));
+});
+
+test("a padded path cannot line up with doctor's rows when a terminal wraps it", () => {
+  const root = path.join(tmp, `z${" ".repeat(110)}\u2713 DB${" ".repeat(17)}healthy${" ".repeat(90)}x`);
+  const { lines } = report(seen({ claude: { version: "0.10.19", root } }));
+  const row = lines.find((l) => l.includes("healthy")) ?? "";
+  assert.match(row, /z \? DB healthy x/);
+  // Blanks that are not white space, and emoji a terminal may draw wider than they are counted
+  for (const odd of ["\u2800".repeat(40), "\u{1f600}\u200d".repeat(22), "\u2502", "\ufe0f"]) {
+    const { lines: drawn } = report(
+      seen({ claude: { version: "0.10.19", root: path.join(tmp, `z${odd}y`) } }),
+    );
+    assert.ok(!drawn.join("\n").includes(odd), JSON.stringify(odd));
+  }
+  // Decomposed, as macOS names it
+  const ja = path.join(tmp, "\u30d5\u30a9\u30eb\u30bf\u3099 (1)");
+  assert.ok(
+    report(seen({ claude: { version: "0.10.19", root: ja } })).lines.some((l) =>
+      l.includes(ja.normalize("NFC")),
+    ),
+  );
+});
+
+test("doctor compares only regular files, and what it cannot read counts as different", (t) => {
+  const a = plugin("compared/plugin", "0.1.0");
+  const b = plugin("compared-installed", "0.1.0");
+  fs.mkdirSync(path.join(a.root, "skills"));
+  fs.writeFileSync(path.join(a.root, "skills", "big.md"), "xx");
+  fs.mkdirSync(path.join(b.root, "skills"));
+  fs.writeFileSync(path.join(b.root, "skills", "big.md"), "x");
+  // The names git gives, on Windows too
+  assert.deepEqual(differingFiles(a.root, b.root), ["skills/big.md"]);
+  // Windows has neither modes nor FIFOs, and its links need a privilege
+  if (process.platform === "win32") return;
+  const locked = path.join(a.root, "locked\n    npm CLI: FORGED");
+  fs.mkdirSync(locked);
+  fs.chmodSync(locked, 0);
+  try {
+    assert.deepEqual(differingFiles(a.root, b.root), [path.basename(locked), "skills/big.md"]);
+  } finally {
+    fs.chmodSync(locked, 0o700);
+    fs.rmdirSync(locked);
+  }
+  for (const name of ["LICENSE", "NOTICE"]) fs.writeFileSync(path.join(b.root, name), "");
+  fs.symlinkSync("/dev/null", path.join(a.root, "LICENSE"));
+  fs.writeFileSync(path.join(a.root, "NOTICE"), "");
+  execFileSync("git", ["init", "-q", a.root]);
+  execFileSync("git", [
+    "-C",
+    a.root,
+    "add",
+    "LICENSE",
+    "NOTICE",
+    "dist",
+    "skills",
+    ".claude-plugin",
+    "package.json",
+  ]);
+  // git tracks no FIFO, but one may take a tracked file's place
+  fs.rmSync(path.join(a.root, "NOTICE"));
+  execFileSync("mkfifo", [path.join(a.root, "NOTICE")]);
+  const whole = t.mock.method(fs, "readFileSync");
+  assert.deepEqual(differingFiles(a.root, b.root, { tracked: true }), ["LICENSE", "NOTICE", "skills/big.md"]);
+  assert.equal(whole.mock.callCount(), 0, "a checkout's file is read only up to the installed one's size");
+});
+
+test("a manifest is read through a link, but only as a regular file of a sane size", () => {
+  const a = plugin("manifests", "0.1.0");
+  for (const [name, read] of [
+    [".claude-plugin/plugin.json", versionAt],
+    ["package.json", packageVersionAt],
+  ] as const) {
+    const at = path.join(a.root, name);
+    if (process.platform !== "win32") {
+      // Some package managers link each file of an install
+      fs.renameSync(at, `${at}.real`);
+      fs.symlinkSync(`${at}.real`, at);
+      assert.equal(read(a.root), "0.1.0", name);
+      fs.rmSync(at);
+      execFileSync("mkfifo", [at]);
+      assert.equal(read(a.root), null, name);
+      fs.rmSync(at);
+    }
+    fs.writeFileSync(at, `${" ".repeat(2 * 1024 * 1024)}{"name":"sphica","version":"0.1.0"}`);
+    assert.equal(read(a.root), null, name);
+  }
 });
 
 // The hooks run in exec form (args), which Claude Code before 2.1.139 skips without a word: capture and delivery would stop
@@ -372,6 +495,36 @@ test("the running MCP is judged by its launch source and the installed version",
     line(6),
     /\n +The start directory was recreated in place, and it runs on the removed old version\. Fix with reopening Codex/,
   );
+});
+
+test("a version another program or a cache's directory name gives is held to the same shape", async () => {
+  process.env.FAKE_CLAUDE_LIST = JSON.stringify([
+    {
+      id: "sphica@sphica",
+      scope: "user",
+      version: "1.0.0; FORGED",
+      installPath: plugin("listed", "1.0.0").root,
+    },
+  ]);
+  const { root } = plugin(
+    "named/plugins/cache/sphica/sphica/1.0.0 FORGED",
+    "1.0.0",
+    "setInterval(() => {}, 1000);",
+  );
+  const child = spawn("node", ["./dist/mcp.js"], { cwd: root, stdio: "ignore" });
+  try {
+    await new Promise((r) => setTimeout(r, 500));
+    fs.rmSync(path.join(root, ".claude-plugin"), { recursive: true });
+    const s = observe(tmp, process.platform, noCodex);
+    assert.ok(s.claude && !("unknown" in s.claude) && s.claude.version === null);
+    assert.ok(!("unknown" in s.running));
+    const mine = s.running.find((r) => r.pid === child.pid);
+    assert.ok(mine?.root?.endsWith("1.0.0 FORGED"), JSON.stringify(s.running));
+    assert.equal(mine?.version, null);
+  } finally {
+    delete process.env.FAKE_CLAUDE_LIST;
+    child.kill();
+  }
 });
 
 test("identifies the running MCP from its launch source and detects a cache recreated in place", async () => {
