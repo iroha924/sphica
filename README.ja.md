@@ -9,7 +9,7 @@
 Sphica は、Claude Code や Codex と決めたことを、却下した案とその理由も含めて覚えておき、関係するコードをエージェントが編集する前に見せます。
 どの記録も元の言葉を引用し、すべて手元のマシンの SQLite ファイル 1 つに収まります。
 
-<img alt="最初のセッションで、利用者は動かすサービスを増やしたくないという理由で Redis を断る。新しいセッションで Redis を頼むと、エージェントはその理由を引用し、何も変更せずに進めてよいか聞く。" src="https://raw.githubusercontent.com/iroha924/sphica/main/docs/assets/demo.ja.gif" width="800">
+<img alt="最初のセッションで、利用者は動かすサービスを増やしたくないという理由で Redis を断る。新しいセッションで Redis を頼むと、エージェントはその理由を挙げ、何も変更せずに進めてよいか聞く。" src="https://raw.githubusercontent.com/iroha924/sphica/main/docs/assets/demo.ja.gif" width="800">
 
 <sub>実際のセッションを早送りしたものです。Claude Code は Sphica のツールを初めて使うときに許可を求めますが、このデモでは先に許可しています。</sub>
 
