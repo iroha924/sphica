@@ -668,6 +668,8 @@ const alwaysAllowed = ["status", "search", "read"].map((t) => toolId.get(t));
 
 // Shipped Skills that only read: Claude Code removes these tools while they run (Codex has no such setting)
 const READ_ONLY_SKILLS = new Set(["memory-check"]);
+// Skills that bind the owner's account or delete every record: an agent must never start them on its own
+const OWNER_STARTED_SKILLS = ["init", "uninstall", "forget"];
 const WRITE_TOOLS = ["Edit", "Write", "NotebookEdit", "Bash", "PowerShell", "Agent"];
 const skillDirectory = path.join(root, "plugin/skills");
 const pluginSkills = fs
@@ -682,6 +684,19 @@ for (const name of READ_ONLY_SKILLS)
       why: "a renamed read-only Skill would lose its check without a word",
       fix: `rename ${name} in READ_ONLY_SKILLS to the Skill's directory name`,
     });
+for (const name of OWNER_STARTED_SKILLS) {
+  const relative = `plugin/skills/${name}/SKILL.md`;
+  if (
+    !pluginSkills.includes(name) ||
+    frontmatter(relative, read(relative))["disable-model-invocation"] !== "true"
+  )
+    fail({
+      where: relative,
+      what: "the Skill is missing, or an agent can start it on its own",
+      why: "it binds the owner's GitHub account or deletes records, so only the owner starts it",
+      fix: `keep disable-model-invocation: true there, or rename ${name} in OWNER_STARTED_SKILLS with the Skill`,
+    });
+}
 for (const name of pluginSkills) {
   const relative = `plugin/skills/${name}/SKILL.md`;
   const source = read(relative);
@@ -807,12 +822,12 @@ for (const name of pluginSkills) {
   }
 
   // Sphica is not on Codex's PATH (exit 127 observed). **Start the JS in the package directly, without a shell script.**
-  // npm `bin` has no contract to be on PATH inside a plugin, and POSIX shells do not run on Windows.
+  // Nothing puts a command on PATH inside a plugin, and POSIX shells do not run on Windows.
   if (/\}\/bin\/sphica|\.\.\/\.\.\/bin\/sphica/m.test(source)) {
     fail({
       where: relative,
       what: "the Skill runs bin/sphica",
-      why: "npm's bin is not on PATH inside a plugin, and a shell script does not run on Windows (invariant windows)",
+      why: "nothing in a plugin is on PATH, and a shell script does not run on Windows (invariant windows)",
       fix: `start the CLI as node "\${CLAUDE_PLUGIN_ROOT}/dist/cli.js"`,
     });
   }

@@ -13,11 +13,11 @@ Every record quotes the words it came from, and it all stays in one SQLite file 
 
 <sub>A real session, sped up. Claude Code asks for permission the first time Sphica's tools run; the demo allowed them beforehand.</sub>
 
-[![npm](https://img.shields.io/npm/v/sphica?logo=npm&label=sphica)](https://www.npmjs.com/package/sphica)
-[![License](https://img.shields.io/npm/l/sphica)](https://github.com/iroha924/sphica/blob/main/LICENSE)
+[![Release](https://img.shields.io/github/v/release/iroha924/sphica?label=sphica)](https://github.com/iroha924/sphica/releases/latest)
+[![License](https://img.shields.io/github/license/iroha924/sphica)](https://github.com/iroha924/sphica/blob/main/LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/iroha924/sphica/badge)](https://scorecard.dev/viewer/?uri=github.com/iroha924/sphica)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14787/badge)](https://www.bestpractices.dev/projects/14787)
-[![SLSA Build L2](https://img.shields.io/badge/SLSA-Build%20L2-green)](https://www.npmjs.com/package/sphica#provenance)
+[![SLSA Build L2](https://img.shields.io/badge/SLSA-Build%20L2-green)](https://github.com/iroha924/sphica/blob/main/SECURITY.md#checking-a-release)
 
 <a href="https://github.com/iroha924/sphica#install"><img alt="Install Sphica for free" src="https://img.shields.io/badge/Sphica-Install_for_free-2ea44f?style=for-the-badge" height="44"></a>
 
@@ -44,15 +44,9 @@ Every record quotes the words it came from, and it all stays in one SQLite file 
 
 ## Install
 
-The plugin ships the MCP servers, hooks, and skills. The `sphica` CLI comes from npm and is installed separately. You need both.
+Sphica is a plugin. It installs from this repository, and everything it needs is inside.
 
-**1. Install the CLI**
-
-```bash
-npm i -g sphica
-```
-
-**2. Add the plugin**
+**1. Add the plugin**
 
 Claude Code:
 
@@ -70,22 +64,25 @@ codex plugin add sphica@sphica
 
 In Codex, open `/hooks` and mark Sphica's hooks as trusted. **Automatic recording does not start until you do.** If a plugin update changes the hooks, trust them again.
 
-**3. Set up in your repository**
+**2. Set up in your repository**
 
-```bash
-cd path/to/your-repo
-sphica init
+Start Claude Code or Codex in the repository and type:
+
+```text
+/sphica:init
 ```
 
-This creates `~/.sphica/sphica.db` and registers the repository; run it in each repository you want recorded. Running it again keeps both. If the repository has no `origin` remote, give it a name: `sphica init --name <name>`.
+In Codex, type `$sphica:init`. Codex may ask you to approve the command, because it writes to your home directory.
+
+This creates `~/.sphica/sphica.db` and registers the repository; run it in each repository you want recorded. Running it again keeps both. If the repository has no `origin` remote, it asks for a name.
 If `gh` is signed in, init also binds that [GitHub account](https://github.com/iroha924/sphica/blob/main/docs/settings.md#your-github-account) as yours, so that your words in pull requests count as your decisions. Only the first account is bound, and no command changes it.
 
-To also [import past sessions](https://github.com/iroha924/sphica/blob/main/docs/features.md#import-past-sessions) from Claude Code's and Codex's own logs, run `sphica init --history`. Do it soon: Claude Code deletes transcripts older than 30 days by default.
+To also [import past sessions](https://github.com/iroha924/sphica/blob/main/docs/features.md#import-past-sessions) from Claude Code's and Codex's own logs, type `/sphica:init --history`. Do it soon: Claude Code deletes transcripts older than 30 days by default.
 
-**4. Check the setup**
+**3. Check the setup**
 
-```bash
-sphica doctor
+```text
+/sphica:doctor
 ```
 
 Start here whenever something looks wrong.
@@ -108,6 +105,8 @@ In Claude Code (in Codex, write `$sphica:` instead of `/sphica:`):
 
 | Command | What it does |
 |---|---|
+| `/sphica:init` | Create the database and register the current repository |
+| `/sphica:doctor` | Check versions, the database, recording, and each registered project |
 | `/sphica:trace` | Turn this session into records now; `/sphica:trace pending` lists the sessions not traced yet |
 | `/sphica:harvest <number>` | Record what a GitHub pull request decided |
 | `/sphica:glean` | Add evidence you found later to existing records |
@@ -117,14 +116,7 @@ In Claude Code (in Codex, write `$sphica:` instead of `/sphica:`):
 | `/sphica:rules` | Draft lines for CLAUDE.md or AGENTS.md from records |
 | `/sphica:memory-check` | Compare your agents' memories with the records |
 | `/sphica:fields` | Show the extra fields you keep on records (trial) |
-
-In a terminal:
-
-| Command | What it does |
-|---|---|
-| `sphica init` | Create the database and register the current repository |
-| `sphica doctor` | Check versions, the database, recording, and each registered project |
-| `sphica uninstall` | Delete `~/.sphica` and show how to remove the plugin and the CLI |
+| `/sphica:uninstall` | Delete `~/.sphica` after asking, and show how to remove the plugin |
 
 ## Settings
 
@@ -149,12 +141,6 @@ You can turn the automatic trace off and name your own review commands: see [Set
 
 ## Updating
 
-The CLI and the plugin are updated separately.
-
-```bash
-npm i -g sphica@latest
-```
-
 Claude Code:
 
 ```bash
@@ -169,25 +155,24 @@ codex plugin marketplace upgrade sphica
 codex plugin add sphica@sphica
 ```
 
-Restart open sessions afterwards. When an update changes the database, update the CLI first, then run `sphica init` once: it migrates the database in place and keeps your records. Until then Sphica is unavailable and tells you so. An older CLI cannot read the migrated database: if one still says to move it aside, update that CLI instead.
+Restart open sessions afterwards. When an update changes the database, Sphica tells you to run `/sphica:init` once: it migrates the database in place and keeps your records. Until then Sphica is unavailable. If you use both Claude Code and Codex, update both first: the older one cannot read the migrated database.
 
 ## Uninstalling
 
-```bash
-sphica uninstall
+```text
+/sphica:uninstall
 ```
 
-This deletes `~/.sphica` (the database and the recording queue) after asking, and shows the commands that remove the rest:
+This deletes `~/.sphica` (the database and the recording queue) after asking, and shows the commands that remove the plugin:
 
 ```bash
 claude plugin uninstall sphica@sphica && claude plugin marketplace remove sphica
 codex plugin remove sphica@sphica && codex plugin marketplace remove sphica
-npm uninstall -g sphica
 ```
 
 ## Troubleshooting
 
-Run `sphica doctor` first. It shows which part is out of date or not working.
+Run `/sphica:doctor` first. It shows which part is out of date or not working.
 
 If nothing is recorded, check that `doctor` lists the repository under Projects and, in Codex, that Sphica's hooks are trusted.
 Other cases are in [Troubleshooting](https://github.com/iroha924/sphica/blob/main/docs/troubleshooting.md).
@@ -197,7 +182,7 @@ Other cases are in [Troubleshooting](https://github.com/iroha924/sphica/blob/mai
 Report vulnerabilities privately as described in [SECURITY.md](https://github.com/iroha924/sphica/blob/main/SECURITY.md).
 
 Each release is built by GitHub Actions from a tag on the head of a pull request whose CI has passed, and published only after the maintainer approves it.
-Releases are signed, and you can [check one yourself](https://github.com/iroha924/sphica/blob/main/SECURITY.md#checking-a-release) with `npm audit signatures` and `gh attestation verify`.
+Releases are signed, and you can [check one yourself](https://github.com/iroha924/sphica/blob/main/SECURITY.md#checking-a-release) with `gh attestation verify`.
 
 How the parts fit together is in [ARCHITECTURE.md](https://github.com/iroha924/sphica/blob/main/ARCHITECTURE.md), and why the security claims hold is in [ASSURANCE.md](https://github.com/iroha924/sphica/blob/main/ASSURANCE.md).
 
@@ -215,4 +200,4 @@ Everyone taking part follows the [code of conduct](https://github.com/iroha924/s
 
 ## License
 
-[MIT](https://github.com/iroha924/sphica/blob/main/LICENSE). The published package bundles its dependencies. Their licenses are listed in `THIRD_PARTY_NOTICES.md` inside the package.
+[MIT](https://github.com/iroha924/sphica/blob/main/LICENSE). The plugin bundles its dependencies. Their licenses are listed in `THIRD_PARTY_NOTICES.md` inside it.

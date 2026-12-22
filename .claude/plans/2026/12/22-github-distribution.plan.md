@@ -21,6 +21,7 @@ approved_at: 2026-12-22
 
 - npm から GitHub へ完全に移行する。利用者がまだいないので、2 段階に分けず 1 回で行う
 - `init`、`doctor`、`uninstall` は Skill にする
+- Skill から動かすので、CLI は小さくし、そのためだけに入れていたライブラリを外す
 
 ## 目的
 
@@ -70,6 +71,7 @@ npm を使えない PC でも、Claude Code と Codex に Sphica を入れて、
 - `uninstall` は、消えるものを見せて確認を取ってから `--yes` を付ける。プラグインを外す手順は最後に見せる
 - 出力の結果と直し方はそのまま伝え、`allowed-tools` には Bash を入れない（実行の前に利用者が見られるようにする）
 - CLI のコマンドは `init`、`doctor`、`uninstall` の 3 つのまま増やさない
+- CLI の引数は `node:util` の `parseArgs` で読み、表示は字下げの文字だけにする。`@stricli/core`、`@clack/prompts`、`fast-wrap-ansi` を外す。端末での確認の質問もなくし、`uninstall` は `--yes` が無ければ何も消さない
 
 ### 案内の文と doctor
 
@@ -121,6 +123,7 @@ npm を使えない PC でも、Claude Code と Codex に Sphica を入れて、
 - S8: Windows の CI で、改行を書き換える設定の git から入れた配布物が変わらないことを確かめる
 - S9: 利用者向けの文書を英日とも直す
 - S10: 開発者向けの文書と決まりを直す
+- S11: CLI の引数の読み取りと表示を小さく書き直し、ライブラリを 3 つ外す
 
 ## 完了条件
 
@@ -148,4 +151,6 @@ npm を使えない PC でも、Claude Code と Codex に Sphica を入れて、
 なし
 
 ## 変更履歴
+
+- 2026-12-22 / S11 を足した / 持ち主が、Skill にするなら CLI とその依存を減らすよう求めた / Go は要らない（持ち主の指示そのもの）
 

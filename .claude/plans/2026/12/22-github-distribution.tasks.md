@@ -31,13 +31,14 @@ base: main
   - 結果: `node --test test/release-scope.test.ts test/check-mcp-version.test.ts test/release-plan.test.ts` → 30 件通過、失敗 0
   - コミット: `feat(plugin): install from a GitHub tag instead of npm`
 
-- [ ] T02: init、doctor、uninstall の Skill を足す
+- [x] T02: init、doctor、uninstall の Skill を足す
   - 種別: 追加
   - 計画: S2
   - 依存: なし
-  - 変更: `plugin/skills/init/`, `plugin/skills/doctor/`, `plugin/skills/uninstall/`, `scripts/check-ai-config.mjs`
+  - 変更: `plugin/skills/init/`, `plugin/skills/doctor/`, `plugin/skills/uninstall/`, `scripts/check-ai-config.mjs`, `scripts/check-pairs.mjs`, `README.md`, `README.ja.md`
   - 完了条件: `mise exec -- bun run verify:ai` → 通り、init と uninstall が AI からは始まらない設定だと検査される
   - コミット: `feat(skills): run init, doctor, and uninstall as skills`
+  - 結果: `mise exec -- bun run verify:ai` → 通過。`plugin/skills/init/SKILL.md` から `disable-model-invocation` を消すと「an agent can start it on its own」で落ちる
 
 - [ ] T03: 案内の文を Skill の名前に変える
   - 種別: 変更
@@ -46,6 +47,14 @@ base: main
   - 変更: `server/src/admin.ts`, `server/src/capture.ts`, `server/src/cli.ts`, `server/src/mcp.ts`, `server/src/mcp-record.ts`, `server/src/project.ts`, `server/src/read.ts`, `server/src/review-bridge.ts`, `server/src/sqlite.ts`, `server/src/file-lock.ts`, `scripts/check-tarball.mjs`, `server/test/`
   - 完了条件: `git grep -nE "npm i -g|Run .sphica (init|doctor)" -- server/src` → 何も出ない
   - コミット: `feat(cli): point messages at the skills, not the npm command`
+
+- [ ] T16: CLI を小さく書き直し、ライブラリを 3 つ外す
+  - 種別: 変更
+  - 計画: S11
+  - 依存: T03（同じファイルの案内の文を先に決める）
+  - 変更: `server/src/cli.ts`, `server/src/cli/view.ts`, `server/src/panel.ts`, `server/package.json`, `server/bun.lock`, `plugin/skills/uninstall/SKILL.md`, `scripts/check-pairs.mjs`, `scripts/bundle.mjs`, `server/test/cli.test.ts`, `server/test/admin.test.ts`, `server/test/view.test.ts`, `server/test/sbom.test.ts`
+  - 完了条件: `cd server && node --test test/cli.test.ts test/admin.test.ts test/view.test.ts test/sbom.test.ts` → 全部通る。`git grep -n "clack\|stricli\|fast-wrap-ansi" -- server scripts` に何も出ない
+  - コミット: `refactor(cli): parse arguments with node and drop three libraries`
 
 - [ ] T04: doctor から npm を外す
   - 種別: 変更
@@ -154,3 +163,5 @@ base: main
 
 ## 記録
 - 2026-12-22 T01: 変更欄から `scripts/check-tarball.mjs` を外し（案内の文は T03 で変える）、入手先を固定している `check-ai-config.mjs` と、`bin` が無くなって不要になった実行権限の付与（`bundle.mjs`）、表示（`release-plan.mjs`）を足した
+- 2026-12-22 T02: README のコマンド表が Skill の一覧と対で検査されるため、T13 の予定だった README の書き換えと、`check-pairs.mjs` の CLI の表の検査の削除をここで行った
+- 2026-12-22 T16: 持ち主の指示で足した（plan の S11）
