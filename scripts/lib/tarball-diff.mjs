@@ -1,25 +1,18 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Whether a packed tarball ships the same files as a published release: paths, bytes, and the executable bit, with the version fields
+// Whether a packed tarball ships the same files as a release (its plugin tag): paths, bytes, and the executable bit, with the version fields
 // set aside. README.md is left out, since a change to it alone ships with the next release. Anything that cannot be compared is unknown.
 
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { withoutReleaseVersion } from "./release-scope.mjs";
+import { fetchPluginTag, unpack } from "./plugin-tag.mjs";
+import { pluginTag, withoutReleaseVersion } from "./release-scope.mjs";
 
 /** Files whose version fields are set aside before comparing (paths inside the tarball, without `package/`) */
 const VERSIONED = new Set(["package.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]);
 const IGNORED = new Set(["README.md"]);
-
-/** Unpacks a .tgz into dir with the system tar, as check-tarball.mjs does, and returns the package root */
-function unpack(tgz, dir) {
-  fs.mkdirSync(dir, { recursive: true });
-  execFileSync("tar", ["xzf", tgz, "-C", dir]);
-  return path.join(dir, "package");
-}
 
 /** Every regular file under dir, as forward-slash paths relative to it. A link or any other kind of entry is reported, never followed */
 function files(dir) {
@@ -53,63 +46,39 @@ function differingPaths(aDir, bDir) {
   return differs.sort();
 }
 
-/**
- * Downloads name@version from the registry into dest/published.tgz and checks it against the integrity the registry lists. Returns the
- * file and that integrity, or a string saying why it could not. get is fetch, or a stand-in in tests.
- */
-async function fetchPublished(name, version, dest, get = fetch) {
-  const registry = "https://registry.npmjs.org";
-  try {
-    const meta = await get(`${registry}/${encodeURIComponent(name)}/${encodeURIComponent(version)}`, {
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (meta.status === 404) return `${name}@${version} is not published`;
-    if (!meta.ok) return `the registry answered ${meta.status} for ${name}@${version}`;
-    const dist = (await meta.json())?.dist;
-    const integrity = dist?.integrity;
-    if (
-      typeof dist?.tarball !== "string" ||
-      typeof integrity !== "string" ||
-      !integrity.startsWith("sha512-")
-    )
-      return `the registry lists no sha512 tarball for ${name}@${version}`;
-    if (!dist.tarball.startsWith(`${registry}/`)) return "the registry points the tarball outside itself";
-    const res = await get(dist.tarball, { signal: AbortSignal.timeout(60_000) });
-    if (!res.ok) return `the tarball download answered ${res.status}`;
-    const bytes = Buffer.from(await res.arrayBuffer());
-    if (`sha512-${createHash("sha512").update(bytes).digest("base64")}` !== integrity)
-      return `the downloaded tarball does not match ${integrity}`;
-    fs.mkdirSync(dest, { recursive: true });
-    const file = path.join(dest, "published.tgz");
-    fs.writeFileSync(file, bytes);
-    return { file, integrity };
-  } catch (e) {
-    return `the registry could not be read (${e instanceof Error ? e.name : "unknown error"})`;
-  }
+/** Writes the plugin files at a commit into dir with the system tar, and returns dir */
+function checkout(git, commit, dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const tar = `${dir}.tar`;
+  git(["-c", "core.autocrlf=false", "archive", "--format=tar", "-o", tar, `${commit}:plugin`]);
+  execFileSync("tar", ["xf", tar, "-C", dir]);
+  return dir;
 }
 
 /**
- * Compares the packed tarball with name@version on the registry. work is an empty directory for both unpacked trees.
- * Returns { verdict: "same" | "differs" | "unknown", paths, reason, npm }.
+ * Compares the packed tarball with version's plugin tag on origin. work is an empty directory for both sets of files.
+ * Returns { verdict: "same" | "differs" | "unknown", paths, reason, release }.
  */
-export async function verdictFor({ packed, name, version, work, get = fetch }) {
-  const published = await fetchPublished(name, version, path.join(work, "download"), get);
-  if (typeof published === "string") return { verdict: "unknown", paths: [], reason: published, npm: null };
-  const npm = { name, version, integrity: published.integrity };
+export function verdictFor({ git, packed, version, work }) {
+  const tag = pluginTag(version);
+  const unknown = (reason, release = null) => ({ verdict: "unknown", paths: [], reason, release });
+  let commit;
+  try {
+    commit = fetchPluginTag(git, version);
+  } catch {
+    return unknown("origin could not be read");
+  }
+  if (!commit) return unknown(`${tag} does not exist`);
+  const release = { version, commit };
   try {
     const paths = differingPaths(
       unpack(packed, path.join(work, "packed")),
-      unpack(published.file, path.join(work, "published")),
+      checkout(git, commit, path.join(work, "released")),
     );
     return paths.length
-      ? { verdict: "differs", paths, reason: `${paths.length} shipped file(s) differ`, npm }
-      : { verdict: "same", paths, reason: "the shipped files match apart from the version", npm };
+      ? { verdict: "differs", paths, reason: `${paths.length} shipped file(s) differ`, release }
+      : { verdict: "same", paths, reason: "the shipped files match apart from the version", release };
   } catch (e) {
-    return {
-      verdict: "unknown",
-      paths: [],
-      reason: `the tarballs could not be compared (${e instanceof Error ? e.message : e})`,
-      npm,
-    };
+    return unknown(`the files could not be compared (${e instanceof Error ? e.message : e})`, release);
   }
 }

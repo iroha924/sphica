@@ -1269,7 +1269,7 @@ test("without a database, session start reports it in the same box format", () =
   const missing = path.join(home, "無い.db");
   assert.equal(
     captureNotice(missing),
-    `✦ sphica: no database yet\n│ ${missing}\n│ Conversations in repositories with a remote wait in the queue\n╰─ Create it with sphica init`,
+    `✦ sphica: no database yet\n│ ${missing}\n│ Conversations in repositories with a remote wait in the queue\n╰─ Create it with \`/sphica:init\` (\`$sphica:init\` in Codex)`,
   );
 });
 

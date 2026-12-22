@@ -33,7 +33,7 @@ import {
   traceSkill,
 } from "../src/deliver.ts";
 import { sessionId } from "../src/knowledge.ts";
-import { packageVersionAt, ROOT } from "../src/plugin.ts";
+import { ROOT } from "../src/plugin.ts";
 import { readUnit } from "../src/read.ts";
 import { checkRecord, saveRecord, type Target } from "../src/record.ts";
 import { hitsReply, searchUnits } from "../src/search.ts";
@@ -899,18 +899,13 @@ test("an unavailable database is said once per session before an edit, never pas
   }
 });
 
-// After a plugin update the database can be a revision behind until the owner runs init. The owner needs the CLI version to install:
-// an older CLI's init sees its own revision and migrates nothing
-test("a database of another revision names the CLI version to install, once per session, even after another warning and on a prompt", async () => {
+// After a plugin update the database can be a revision behind until the owner runs init.
+test("a database of another revision says to run init, once per session, even after another warning and on a prompt", async () => {
   const db = tempDb();
   const repo = checkout();
   try {
     db.owner.exec(`pragma user_version = ${SCHEMA_REVISION - 1}`);
-    const version = packageVersionAt(ROOT);
-    assert.ok(version);
-    const behind = new RegExp(
-      `revision ${SCHEMA_REVISION - 1}.*npm i -g sphica@${version.replaceAll(".", "\\.")}\`.*sphica init`,
-    );
+    const behind = new RegExp(`revision ${SCHEMA_REVISION - 1}.*Run \`/sphica:init\` .*to migrate it`);
     const session = `behind-${Date.now()}`;
     const edit = (file: string, s = session) =>
       deliver(

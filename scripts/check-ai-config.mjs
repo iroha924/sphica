@@ -224,7 +224,7 @@ const claudeVerification = read(".claude/rules/verification.md");
 for (const required of [
   "bun run release:plan -- --base <previous release commit>",
   "`plugin`: a change that goes into the package",
-  "the tarball `.github/workflows/release.yml` publishes",
+  "what `.github/workflows/release.yml` puts on the tag `plugin-v<version>`",
   "Before each release step, reopen the `plugin-release` Skill",
 ]) {
   if (!claudeVerification.includes(required)) {
@@ -317,7 +317,7 @@ const releaseSteps =
   releaseStart === -1 || releaseEnd === -1 ? "" : releaseGuide.slice(releaseStart, releaseEnd);
 const releaseOrder = [
   "git tag v<version> <head>",
-  "npm publish <tgz> --tag latest --provenance",
+  "node scripts/plugin-tag.mjs --tgz <tgz>",
   "--match-head-commit <head>",
   "git diff --exit-code <head> <merge commit>",
   "gh run watch <run-id> --exit-status",
@@ -347,11 +347,13 @@ for (const [i, step] of releaseOrder.entries()) {
   }
 }
 const OWNER_GATE =
-  "the owner's approval of npm-release is the only gate before npm, and Claude never gives it (invariant release-owner-steps)";
-// The owner's approval of npm-release is the only gate before npm.
+  "the owner's approval of plugin-release is the only gate before users, and Claude never gives it (invariant release-owner-steps)";
+// The owner's approval of plugin-release is the only gate before users.
 // It is tied to the numbered step that holds the publish command, so a summary elsewhere cannot stand in for it.
 const numberedSteps = releaseSteps.split(/^(?=\d+\. )/m).filter((step) => /^\d+\. /.test(step));
-for (const [anchor, owner] of [["npm publish <tgz>", "The owner approves the `npm-release` environment"]]) {
+for (const [anchor, owner] of [
+  ["node scripts/plugin-tag.mjs --tgz <tgz>", "The owner approves the `plugin-release` environment"],
+]) {
   const step = numberedSteps.find((text) => text.includes(anchor));
   if (!step?.includes(owner)) {
     fail({
@@ -362,54 +364,36 @@ for (const [anchor, owner] of [["npm publish <tgz>", "The owner approves the `np
     });
   }
 }
-// Sentences end at a period before whitespace, not at the dots in `release.yml` or `npm@11.19.0`. Each table cell counts as one.
+// Sentences end at a period before whitespace, not at the dots in `release.yml` or `v1.2.3`. Each table cell counts as one.
 const releaseSentences = releaseSteps.split(/\.(?=\s)|\n\s*\n|\n(?=\s*(?:\d+\.|-) )|\|/);
 for (const sentence of releaseSentences) {
-  if (/\bClaude\b/i.test(sentence) && /\bapprov|dist-tag add/i.test(sentence)) {
+  if (/\bClaude\b/i.test(sentence) && /\bapprov/i.test(sentence)) {
     fail({
       where: RELEASE_GUIDE,
-      what: `a sentence has Claude approve or promote: ${sentence.trim()}`,
+      what: `a sentence has Claude approve: ${sentence.trim()}`,
       why: OWNER_GATE,
       fix: "say the owner approves, and that Claude only watches the run",
     });
   }
 }
-if (releaseSteps.includes("npm stage")) {
-  fail({
-    where: RELEASE_GUIDE,
-    what: "the steps mention an npm stage",
-    why: "release.yml publishes directly, so there is no stage to follow",
-    fix: "remove the npm stage step",
-  });
-}
-if (/`!\s*npm /.test(releaseSteps)) {
-  fail({
-    where: RELEASE_GUIDE,
-    what: "an npm command is written after `!`",
-    why: "`!` is Claude Code's input syntax, and in a shell it inverts the exit code",
-    fix: "write the command without `!`",
-  });
-}
 const releasePlanScript = read("scripts/release-plan.mjs");
 const owners = releasePlanScript.match(/"owner: [^"]*"/g) ?? [];
-if (owners.length !== 1 || !owners[0].startsWith('"owner: approve the npm-release environment')) {
+if (owners.length !== 1 || !owners[0].startsWith('"owner: approve the plugin-release environment')) {
   fail({
     where: "scripts/release-plan.mjs",
-    what: `the owner actions are not exactly one \`owner: approve the npm-release environment\` (found ${owners.length})`,
+    what: `the owner actions are not exactly one \`owner: approve the plugin-release environment\` (found ${owners.length})`,
     why: OWNER_GATE,
-    fix: "keep one owner line in the plan, the one that starts `owner: approve the npm-release environment`",
+    fix: "keep one owner line in the plan, the one that starts `owner: approve the plugin-release environment`",
   });
 }
-// release.yml is the only place that publishes; the steps may name its command, never a local one
-for (const [publish] of releaseSteps.matchAll(/npm publish [^\n`]*/g)) {
-  if (publish !== "npm publish <tgz> --tag latest --provenance") {
-    fail({
-      where: RELEASE_GUIDE,
-      what: `a step publishes another way: \`${publish}\``,
-      why: "only the tarball release.yml publishes from the tag goes to npm",
-      fix: "name only release.yml's `npm publish <tgz> --tag latest --provenance`",
-    });
-  }
+// release.yml is the only place that releases: no step publishes to npm or pushes a plugin tag by hand
+for (const [other] of releaseSteps.matchAll(/npm publish[^\n`]*|git (?:tag|push)[^\n`]*plugin-v[^\n`]*/g)) {
+  fail({
+    where: RELEASE_GUIDE,
+    what: `a step releases another way: \`${other}\``,
+    why: "users install only the tag release.yml makes from the tarball it checked and attested",
+    fix: "name only release.yml's `node scripts/plugin-tag.mjs --tgz <tgz>`",
+  });
 }
 
 /** A manifest's JSON, or a stop naming the file: the checks below cannot read one that does not parse */
@@ -600,27 +584,30 @@ try {
   const marketplace = manifest(MARKETPLACE);
   const entry = marketplace.plugins?.[0];
   const src = entry?.source;
-  if (src?.source !== "npm" || src?.package !== "sphica") {
+  const { ref, ...from } = src ?? {};
+  if (
+    JSON.stringify(sorted(from)) !==
+    JSON.stringify({ path: "plugin", source: "git-subdir", url: "https://github.com/iroha924/sphica.git" })
+  )
     fail({
       where: MARKETPLACE,
       what: `the source is ${JSON.stringify(src)}`,
-      why: "the marketplace installs Sphica from npm, so its source must name that package",
-      fix: 'set source to { "source": "npm", "package": "sphica", "version": "<exact version>" }',
+      why: "both hosts install Sphica from the plugin folder of a release tag in this repository, and another source would install something nobody released",
+      fix: 'set source to { "source": "git-subdir", "url": "https://github.com/iroha924/sphica.git", "path": "plugin", "ref": "plugin-v<version>" }',
     });
-  } else if (!/^\d+\.\d+\.\d+$/.test(src.version ?? "")) {
+  else if (!/^plugin-v\d+\.\d+\.\d+$/.test(ref ?? ""))
     fail({
       where: MARKETPLACE,
-      what: `source.version is ${JSON.stringify(src.version)}, not an exact version`,
-      why: "a range or latest would make the same commit install different tarballs over time",
-      fix: "set source.version to the exact version the package is at",
+      what: `source.ref is ${JSON.stringify(ref)}, not a release's plugin tag`,
+      why: "a branch would make the same commit install different files over time",
+      fix: "set source.ref to plugin-v<version>, with the version the package is at",
     });
-  }
   if (entry?.version !== undefined) {
     fail({
       where: MARKETPLACE,
-      what: "the plugin entry has a version beside the one in source",
+      what: "the plugin entry has a version beside the one source.ref names",
       why: "with both set, Claude Code takes plugin.json's version without a warning and ignores the marketplace value",
-      fix: "remove version from the entry and keep it only inside source",
+      fix: "remove version from the entry and keep it only in source.ref",
     });
   }
   if (marketplace.renames?.["sphica-pane"] !== null) {
@@ -665,6 +652,8 @@ const alwaysAllowed = ["status", "search", "read"].map((t) => toolId.get(t));
 
 // Shipped Skills that only read: Claude Code removes these tools while they run (Codex has no such setting)
 const READ_ONLY_SKILLS = new Set(["memory-check"]);
+// Skills that bind the owner's account or delete every record: an agent must never start them on its own
+const OWNER_STARTED_SKILLS = ["init", "uninstall", "forget"];
 const WRITE_TOOLS = ["Edit", "Write", "NotebookEdit", "Bash", "PowerShell", "Agent"];
 const skillDirectory = path.join(root, "plugin/skills");
 const pluginSkills = fs
@@ -679,6 +668,19 @@ for (const name of READ_ONLY_SKILLS)
       why: "a renamed read-only Skill would lose its check without a word",
       fix: `rename ${name} in READ_ONLY_SKILLS to the Skill's directory name`,
     });
+for (const name of OWNER_STARTED_SKILLS) {
+  const relative = `plugin/skills/${name}/SKILL.md`;
+  if (
+    !pluginSkills.includes(name) ||
+    frontmatter(relative, read(relative))["disable-model-invocation"] !== "true"
+  )
+    fail({
+      where: relative,
+      what: "the Skill is missing, or an agent can start it on its own",
+      why: "it binds the owner's GitHub account or deletes records, so only the owner starts it",
+      fix: `keep disable-model-invocation: true there, or rename ${name} in OWNER_STARTED_SKILLS with the Skill`,
+    });
+}
 for (const name of pluginSkills) {
   const relative = `plugin/skills/${name}/SKILL.md`;
   const source = read(relative);
@@ -804,12 +806,12 @@ for (const name of pluginSkills) {
   }
 
   // Sphica is not on Codex's PATH (exit 127 observed). **Start the JS in the package directly, without a shell script.**
-  // npm `bin` has no contract to be on PATH inside a plugin, and POSIX shells do not run on Windows.
+  // Nothing puts a command on PATH inside a plugin, and POSIX shells do not run on Windows.
   if (/\}\/bin\/sphica|\.\.\/\.\.\/bin\/sphica/m.test(source)) {
     fail({
       where: relative,
       what: "the Skill runs bin/sphica",
-      why: "npm's bin is not on PATH inside a plugin, and a shell script does not run on Windows (invariant windows)",
+      why: "nothing in a plugin is on PATH, and a shell script does not run on Windows (invariant windows)",
       fix: `start the CLI as node "\${CLAUDE_PLUGIN_ROOT}/dist/cli.js"`,
     });
   }

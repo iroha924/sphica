@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 // Checks an npm pack tarball the way users receive it (run by CI check and release). Usage: node scripts/check-tarball.mjs <tgz>
-// It checks the file list, the version, that the CLI starts outside the repository and creates a database in a temp HOME, that the hook names
-// the version for an older database that init then backs up and migrates, that the hook delivers quickly under a write lock, and answers SubagentStart
+// It checks the file list, the version, that the CLI starts outside the repository and creates a database in a temp HOME, that the hook says to run
+// init for an older database, which init then backs up and migrates, that the hook delivers quickly under a write lock, and answers SubagentStart
 
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -130,7 +130,7 @@ function main() {
         what: found
           ? "markdownlint found packed Markdown that renders or links wrong"
           : `markdownlint-cli2 could not lint the packed Markdown (${linted.error?.message ?? `exit ${linted.status}`})`,
-        why: "npm and the hosts show the packed Markdown away from the repository",
+        why: "the hosts show the packed Markdown away from the repository",
         fix: found
           ? `fix each line below in ${PACKED_FROM}, then bundle and pack again`
           : "run `bun run setup` to install it, and fix what its output below names",
@@ -184,7 +184,7 @@ function main() {
         where: "sphica --version (tarball CLI)",
         what: `the CLI reports ${named}, but the package is ${version}`,
         why: "doctor and the hooks compare versions by what the CLI reports",
-        fix: "check that the bundle reads its version from plugin/package.json, then bundle and pack again",
+        fix: "check that the bundle reads its version from plugin/.claude-plugin/plugin.json, then bundle and pack again",
       });
     cli("--help");
     cli("doctor", "--help");
@@ -220,7 +220,7 @@ function main() {
         fix: "check the GitHub owner row of doctor in server/src/cli.ts against the output below",
         detail: doctor,
       });
-    // After a plugin update the database can be a revision behind. The shipped hook names the CLI version to install, and that version's init
+    // After a plugin update the database can be a revision behind. The shipped hook says to run init, which
     // backs the database up before migrating it
     const behind = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-behind-"));
     try {
@@ -266,12 +266,12 @@ function main() {
       });
       const BEHIND =
         "after a plugin update the database can be a revision behind, and the owner must be told how to bring it up";
-      if (!said.includes(`npm i -g sphica@${version}\``))
+      if (!said.includes("Run `/sphica:init`"))
         fail({
           where: "deliver.js SessionStart (tarball hook)",
-          what: `the hook did not name sphica@${version} for a revision ${older} database`,
+          what: `the hook did not say to run /sphica:init for a revision ${older} database`,
           why: BEHIND,
-          fix: "check that server/src/deliver.ts names the package version when the database is behind",
+          fix: "check that server/src/deliver.ts passes on the message of RevisionMismatch (server/src/sqlite.ts)",
           detail: said,
         });
       const migrated = execFileSync(process.execPath, [path.join(pkg, "dist", "cli.js"), "init"], {

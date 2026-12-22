@@ -2,29 +2,15 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// The sphica CLI. Imports, trace, and directory writes use the ingest connection; searches use the reader connection (sqlite.ts, db-write.ts).
+// The program behind the init, doctor, and uninstall Skills: `node dist/cli.js <command>`.
 //
-// Argument parsing is left to @stricli/core. **Each command declares the flags and positional arguments it accepts**, so
-// another command's flag (`sphica doctor --yes`) or an extra positional argument (`sphica doctor garbage`)
-// fails at parse time. Usage text is built from these declarations and never written separately.
+// **Each command declares the flags it accepts** (COMMANDS), so another command's flag (`doctor --yes`) or an extra argument
+// (`doctor garbage`) fails before anything runs. Usage text is built from these declarations and never written separately.
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { confirm, isCancel } from "@clack/prompts";
-import {
-  type ApplicationText,
-  ArgumentScannerError,
-  buildApplication,
-  buildCommand,
-  buildRouteMap,
-  type CommandInfo,
-  formatMessageForArgumentScannerError,
-  help,
-  run,
-  text_en,
-  version,
-} from "@stricli/core";
+import { parseArgs } from "node:util";
 import { bindOwner, dbInit, inspect, reindex } from "./admin.ts";
 import { leaves } from "./anchors.ts";
 import { type Audit, auditClosing, auditQuotes, auditSections } from "./audit-quotes.ts";
@@ -40,85 +26,21 @@ import {
   unregisteredDir,
 } from "./capture.ts";
 import { withDb } from "./cli/common.ts";
-import {
-  type Block,
-  closing,
-  document,
-  failure,
-  indent,
-  section,
-  steps,
-  stopped,
-  title,
-} from "./cli/view.ts";
+import { closing, failure, indent, section, steps, stopped, title } from "./cli/view.ts";
 import { dbFile, inTransaction, type Reads, SCHEMA_REVISION } from "./db.ts";
 import { refusalText, workerPlace } from "./git.ts";
 import { ghUser } from "./github.ts";
 import { readLogs, unrecorded, written } from "./history.ts";
 import { type Mark, mark, outside, pad, plain, width } from "./panel.ts";
-import { observe, packageVersionAt, removalSteps, ROOT, report, UPDATE_NOTE } from "./plugin.ts";
+import { observe, removalSteps, ROOT, report, UPDATE_NOTE, versionAt } from "./plugin.ts";
 import { checkLocalName, identify, nameLocal, repositoryRoot } from "./project.ts";
 import { splitLine } from "./split-check.ts";
 import { requireRuntime, sphicaHome } from "./sqlite.ts";
-import { plural, reason } from "./text.ts";
-
-/**
- * Heading of the error box. **Built only from the route name routing chose** (never from the typed arguments).
- * It is decided before argument parsing, so even a misspelled flag reports the subcommand.
- */
-let heading = "sphica";
-
-/** The block printed on failure. The body is indented, so newlines smuggled into arguments cannot forge a closing line at column 0 (cli/view.ts). */
-const failed = (body: string): string => failure(heading, plain(body));
-
-/** Messages for argument parsing failures. Names what is wrong for each kind of stricli error. */
-const describeScannerError = (e: ArgumentScannerError): string =>
-  formatMessageForArgumentScannerError(e, {
-    FlagNotFoundError: (x) =>
-      `Unknown flag: --${outside(x.input)}${x.corrections.length ? ` (did you mean ${x.corrections.map((c) => `--${c}`).join(" / ")}?)` : ""}`,
-    AliasNotFoundError: (x) => `Unknown short flag: -${outside(x.input)}`,
-    // This cannot tell flags from positional arguments, so **the message thrown by parse names itself**.
-    ArgumentParseError: (x) => reason(x.exception),
-    EnumValidationError: (x) =>
-      `--${x.externalFlagName} must be ${x.values.join(" or ")}: ${outside(x.input)}`,
-    UnexpectedFlagError: (x) => `--${x.externalFlagName} can be given only once: ${outside(x.input)}`,
-    UnexpectedPositionalError: (x) =>
-      `Extra argument: ${outside(x.input)} (this command takes ${x.expectedCount})`,
-    UnsatisfiedFlagError: (x) => `--${x.externalFlagName} needs a value`,
-    UnsatisfiedPositionalError: (x) => `Specify ${x.placeholder}`,
-    InvalidNegatedFlagSyntaxError: (x) => `--no-${x.externalFlagName} takes no value`,
-  });
+import { plural, reason, skill } from "./text.ts";
 
 /** The reason as shown. A file error quotes its path, which a checkout may have chosen; our own messages keep their lines */
 const told = (e: unknown): string =>
   e instanceof Error && "path" in e ? outside(reason(e)) : plain(reason(e));
-
-/** Usage and failure text. Only stricli's text is overridden here; its layout is not rebuilt. */
-const TEXT: ApplicationText = {
-  ...text_en,
-  headers: {
-    usage: "Usage:",
-    aliases: "Aliases:",
-    commands: "Commands:",
-    flags: "Flags:",
-    arguments: "Arguments:",
-  },
-  keywords: { default: "default =", separator: "separator =" },
-  briefs: {
-    help: "Show usage",
-    helpAll: "Show usage including hidden commands and flags",
-    version: "Show this CLI's version and location",
-    argumentEscapeSequence: "Treat everything after this as arguments",
-  },
-  noCommandRegisteredForInput: ({ input, corrections }) =>
-    failed(
-      `Unknown command: ${outside(input)}${corrections.length ? ` (did you mean ${corrections.join(" / ")}?)` : ""}\n\nRun --help for usage`,
-    ),
-  exceptionWhileParsingArguments: (e) =>
-    failed(e instanceof ArgumentScannerError ? describeScannerError(e) : reason(e)),
-  exceptionWhileRunningCommand: (e) => failed(told(e)),
-  commandErrorResult: (e) => failed(e.message),
-};
 
 /**
  * Record tool calls no hook or host placed, by project and host: the same conditions as the view agent_ineligible_source, under which
@@ -260,7 +182,8 @@ async function doctor(cwd: string): Promise<void> {
   const file = dbFile();
   let usable = false;
   if (!runtime) say("none", "DB", "cannot check until Node is upgraded");
-  else if (!fs.existsSync(file)) say("fail", "DB", `missing (${outside(file)}). Create it with sphica init`);
+  else if (!fs.existsSync(file))
+    say("fail", "DB", `missing (${outside(file)}). Create it with ${skill("init")}`);
   else {
     try {
       const x = inspect(file);
@@ -271,14 +194,14 @@ async function doctor(cwd: string): Promise<void> {
         "Schema version",
         usable
           ? `revision ${x.revision}`
-          : `revision ${x.revision}, this Sphica expects ${SCHEMA_REVISION} (${x.revision < SCHEMA_REVISION ? "made by an older Sphica: run sphica init to migrate it" : "update sphica"})`,
+          : `revision ${x.revision}, this Sphica expects ${SCHEMA_REVISION} (${x.revision < SCHEMA_REVISION ? `made by an older Sphica: run ${skill("init")} to migrate it` : "update the Sphica plugin"})`,
       );
       const broken = Object.entries(x.fts).filter(([, v]) => v !== null);
       say(
         broken.length ? "fail" : "ok",
         "Full-text index",
         broken.length
-          ? `broken: ${broken.map(([k, v]) => `${k} (${plain(v ?? "")})`).join(" / ")}. Rebuild it with sphica doctor --reindex`
+          ? `broken: ${broken.map(([k, v]) => `${k} (${plain(v ?? "")})`).join(" / ")}. Rebuild it with ${skill("doctor", "--reindex")}`
           : "healthy",
       );
     } catch (e) {
@@ -339,7 +262,7 @@ async function doctor(cwd: string): Promise<void> {
     say(
       "none",
       "Held recordings",
-      `for projects not registered, in ${outside(unregisteredDir())}: ${q.held.map((h) => `${outside(h.project)} ${h.count} (oldest ${minutes(h.oldestMs)})`).join(" / ")}. Register a project with sphica init to send its recordings`,
+      `for projects not registered, in ${outside(unregisteredDir())}: ${q.held.map((h) => `${outside(h.project)} ${h.count} (oldest ${minutes(h.oldestMs)})`).join(" / ")}. Register a project with ${skill("init")} to send its recordings`,
     );
   if (q.pruned)
     say(
@@ -374,7 +297,7 @@ async function doctor(cwd: string): Promise<void> {
           "GitHub owner",
           owners.length
             ? owners.map((o) => `${outside(o.login ?? "?")} (id ${outside(o.external_id)})`).join(" / ")
-            : "none. Bind it with sphica init while gh is signed in",
+            : `none. Bind it with ${skill("init")} while gh is signed in`,
         );
         // Two keys holding the same words are allowed (a rewrite is saved as a successor); several live ones are usually a record saved twice
         const twice = await db
@@ -388,7 +311,7 @@ async function doctor(cwd: string): Promise<void> {
           say(
             "warn",
             "Records",
-            `${plural(twice.length, "set")} of live records hold the same words. Read them with Sphica's read and withdraw the extra ones with /sphica:glean`,
+            `${plural(twice.length, "set")} of live records hold the same words. Read them with Sphica's read and withdraw the extra ones with ${skill("glean")}`,
           );
         await adoptionStops(db, q.waiting, say);
         const rows = await db
@@ -443,18 +366,9 @@ async function doctor(cwd: string): Promise<void> {
   );
 }
 
-/** `--cwd` means the same in every command. Defaults to the current directory. */
-const CWD = {
-  kind: "parsed",
-  parse: String,
-  brief: "The project directory (defaults to the current directory)",
-  placeholder: "dir",
-  optional: true,
-} as const;
-
 const GH_WHY = {
-  missing: "gh could not be started. Install GitHub CLI, run gh auth login, then sphica init again",
-  failed: "gh api user failed (signed out or offline). Run gh auth login, then sphica init again",
+  missing: `gh could not be started. Install GitHub CLI, run gh auth login, then ${skill("init")} again`,
+  failed: `gh api user failed (signed out or offline). Run gh auth login, then ${skill("init")} again`,
   unexpected: "unexpected response from gh api user",
 } as const;
 
@@ -521,7 +435,7 @@ async function importPast(place: { key: string; legacyKey?: string; root: string
   if (short)
     console.log(
       indent(
-        `${mark("warn")} ${sent.rejected ? `${plural(sent.rejected, "record")} rejected; ` : ""}the rest stays queued and is sent by the next hook. sphica doctor shows the queue`,
+        `${mark("warn")} ${sent.rejected ? `${plural(sent.rejected, "record")} rejected; ` : ""}the rest stays queued and is sent by the next hook. ${skill("doctor")} shows the queue`,
       ),
     );
 }
@@ -539,7 +453,7 @@ async function init(flags: { cwd?: string; name?: string; history?: boolean }): 
     checkLocalName(flags.name);
     if (found?.key.startsWith("git:"))
       throw new Error(
-        `${outside(found.root)} has a git remote, so its key is ${outside(found.key)}. Run sphica init without --name`,
+        `${outside(found.root)} has a git remote, so its key is ${outside(found.key)}. Run init without --name`,
       );
     if (found && found.key !== `local:${flags.name}`)
       throw new Error(
@@ -556,7 +470,7 @@ async function init(flags: { cwd?: string; name?: string; history?: boolean }): 
       if (root)
         console.log(
           indent(
-            `${mark("warn")} ${outside(root)} has no git remote. Register it with \`sphica init --name <name>\``,
+            `${mark("warn")} ${outside(root)} has no git remote. Register it with ${skill("init", "--name <name>")}`,
           ),
         );
       return;
@@ -578,7 +492,7 @@ async function init(flags: { cwd?: string; name?: string; history?: boolean }): 
       if (added && !flags.history)
         console.log(
           indent(
-            `${mark("none")} past sessions in the hosts' logs can be imported with sphica init --history`,
+            `${mark("none")} past sessions in the hosts' logs can be imported with ${skill("init", "--history")}`,
           ),
         );
     });
@@ -587,8 +501,8 @@ async function init(flags: { cwd?: string; name?: string; history?: boolean }): 
 }
 
 /**
- * Deletes ~/.sphica: the database, the recording queue, and the hooks' state. The plugin, the marketplace, and the npm package are the
- * owner's to remove, so only their commands are shown.
+ * Deletes ~/.sphica: the database, the recording queue, and the hooks' state. The plugin and the marketplace are the owner's to remove,
+ * so only their commands are shown. The Skill asks the owner before it passes yes.
  */
 async function uninstall(yes: boolean): Promise<void> {
   const home = sphicaHome();
@@ -609,16 +523,8 @@ async function uninstall(yes: boolean): Promise<void> {
       );
     if (!fs.existsSync(home)) console.log(indent(`${mark("none")} ${outside(home)} does not exist`));
     else {
-      if (!yes) {
-        if (!process.stdin.isTTY)
-          throw new Error(
-            `This deletes ${outside(home)} and every record in it. Run sphica uninstall --yes to go ahead`,
-          );
-        const answer = await confirm({
-          message: `Delete ${outside(home)} and every record in it? This cannot be undone`,
-        });
-        if (isCancel(answer) || !answer) return "cancelled";
-      }
+      if (!yes)
+        throw new Error(`This deletes ${outside(home)} and every record in it. Pass --yes to go ahead`);
       fs.rmSync(home, { recursive: true, force: true });
       console.log(indent(`${mark("ok")} deleted ${outside(home)}`));
     }
@@ -628,13 +534,7 @@ async function uninstall(yes: boolean): Promise<void> {
           `${mark("warn")} SPHICA_DB points outside it (${outside(where[1] ?? "")}); delete that file yourself`,
         ),
       );
-    console.log(
-      steps(
-        "To remove the rest",
-        [...removalSteps(), { who: "CLI", command: "npm uninstall -g sphica", after: null }],
-        "Sphica does not run these for you",
-      ),
-    );
+    console.log(steps("To remove the rest", removalSteps(), "Sphica does not run these for you"));
   });
 }
 
@@ -652,160 +552,139 @@ async function auditReport(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  console.log(
-    document(
-      head,
-      undefined,
-      auditSections(audit).map((lines): Block => ({ kind: "lines", lines })),
-      `${mark(audit.findings.length ? "warn" : "ok")} ${auditClosing(audit)}`,
-    ),
-  );
+  console.log(title(head));
+  for (const lines of auditSections(audit)) console.log(indent(lines.join("\n")));
+  console.log(closing(`${mark(audit.findings.length ? "warn" : "ok")} ${auditClosing(audit)}`));
 }
 
-/** Adds a heading and closing to admin.ts output lines. A failure closes the heading already printed (not a second block from stricli) */
+/** Adds a heading and closing to admin.ts output lines. A failure closes the heading already printed */
 async function boxed(head: string, fn: () => unknown): Promise<void> {
   console.log(title(head));
-  let outcome: unknown;
   try {
-    outcome = await fn();
+    await fn();
   } catch (e) {
     console.log(stopped(told(e)));
-    process.exitCode = 1;
-    return;
-  }
-  if (outcome === "cancelled") {
-    console.log(closing(`${mark("fail")} Stopped`));
     process.exitCode = 1;
     return;
   }
   console.log(closing(`${mark("ok")} done`));
 }
 
-const root = buildRouteMap({
-  docs: {
-    brief: "Keep and search past decisions and conversations",
-    fullDescription:
-      "Database: ~/.sphica/sphica.db (created by sphica init). No credentials of its own: init reads your GitHub account through gh",
-  },
-  routes: {
-    init: buildCommand({
-      docs: {
-        brief:
-          "Set up: create this machine's database, bind the GitHub account gh is signed in to as the owner, and register the current repository (safe to run again)",
+/** A flag takes the value it names, or none */
+type Flag = { value?: string; brief: string };
+type Given = Record<string, string | true | undefined>;
+type Command = { brief: string; flags: Record<string, Flag>; run(given: Given): unknown };
+
+const text = (v: string | true | undefined): string | undefined => (typeof v === "string" ? v : undefined);
+
+// The Skills' flag tables and command lines name these (scripts/check-pairs.mjs compares them)
+const COMMANDS = new Map<string, Command>([
+  [
+    "init",
+    {
+      brief: "Create or migrate the database, bind your GitHub account, and register the current repository",
+      flags: {
+        cwd: { value: "dir", brief: "The project directory (defaults to the current directory)" },
+        name: { value: "name", brief: "Name a project without a git remote on this machine" },
+        history: { brief: "Also import this repository's past sessions from the hosts' own logs" },
       },
-      parameters: {
-        flags: {
-          cwd: CWD,
-          name: {
-            kind: "parsed",
-            parse: String,
-            brief: "Name a project without a git remote on this machine",
-            placeholder: "name",
-            optional: true,
-          },
-          history: {
-            kind: "boolean",
-            brief:
-              "Also import this repository's past Claude Code and Codex sessions from the hosts' own logs",
-            optional: true,
-          },
-        },
+      run: (f) => init({ cwd: text(f.cwd), name: text(f.name), history: f.history === true }),
+    },
+  ],
+  [
+    "doctor",
+    {
+      brief: "Check the plugin's versions, Node, the database, and recording",
+      flags: {
+        reindex: { brief: "Rebuild the full-text index, and clear deleted text left in the database file" },
+        "audit-quotes": { brief: "List saved adoptions and reasons that rest on quoted words" },
       },
-      func: (flags: { cwd?: string; name?: string; history?: boolean }) => init(flags),
-    }),
-    doctor: buildCommand({
-      docs: {
-        brief:
-          "npm package and plugin versions, Node, the database and schema, and harvest and recording status",
-      },
-      parameters: {
-        flags: {
-          reindex: {
-            kind: "boolean",
-            brief: "Rebuild the full-text index, and clear deleted text left in the database file",
-            optional: true,
-          },
-          "audit-quotes": {
-            kind: "boolean",
-            brief: "List saved adoptions and reasons that rest on quoted words, without changing anything",
-            optional: true,
-            // Its opposite would read --noAudit-quotes, and turning off a flag that is off by default says nothing
-            withNegated: false,
-          },
-        },
-      },
-      func: (flags: { reindex?: boolean; "audit-quotes"?: boolean }) => {
+      run: (f) => {
         // The audit promises to write nothing, so it does not share a run with the one flag that writes
-        if (flags.reindex && flags["audit-quotes"]) {
-          console.log(
-            failed("--audit-quotes only reads, so it cannot go with --reindex. Run them one at a time"),
+        if (f.reindex && f["audit-quotes"])
+          throw new Error(
+            "--audit-quotes only reads, so it cannot go with --reindex. Run them one at a time",
           );
-          process.exitCode = 1;
-          return;
-        }
-        if (flags["audit-quotes"]) return auditReport();
-        return flags.reindex ? boxed("sphica doctor --reindex", () => reindex()) : doctor(process.cwd());
+        if (f["audit-quotes"]) return auditReport();
+        return f.reindex ? boxed("sphica doctor --reindex", () => reindex()) : doctor(process.cwd());
       },
-    }),
-    uninstall: buildCommand({
-      docs: { brief: "Delete this machine's Sphica data (~/.sphica) and show how to remove the rest" },
-      parameters: {
-        flags: {
-          yes: {
-            kind: "boolean",
-            brief: "Skip the confirmation (required outside a terminal)",
-            optional: true,
-          },
-        },
-      },
-      func: (flags: { yes?: boolean }) => uninstall(flags.yes === true),
-    }),
-  },
-});
+    },
+  ],
+  [
+    "uninstall",
+    {
+      brief: "Delete this machine's Sphica data (~/.sphica) and show how to remove the plugin",
+      flags: { yes: { brief: "Go ahead. Without it nothing is deleted" } },
+      run: (f) => uninstall(f.yes === true),
+    },
+  ],
+]);
 
-const FORMATTING = {
-  useAliasInUsageLine: false,
-  onlyRequiredInUsageLine: false,
-  caseStyle: "original",
-} as const;
+/** The flags given, or an error naming the first argument the command does not take */
+function parse(args: string[], flags: Command["flags"]): Given {
+  const { tokens } = parseArgs({
+    args,
+    // Its own refusals quote what was typed in their own words, so the tokens are judged here
+    strict: false,
+    tokens: true,
+    options: Object.fromEntries(
+      Object.entries(flags).map(([name, f]) => [
+        name,
+        { type: f.value ? ("string" as const) : ("boolean" as const) },
+      ]),
+    ),
+  });
+  const given: Given = {};
+  for (const t of tokens) {
+    if (t.kind === "positional") throw new Error(`Extra argument: ${outside(t.value)}`);
+    if (t.kind !== "option") continue;
+    const flag = Object.hasOwn(flags, t.name) ? flags[t.name] : undefined;
+    if (!flag || !t.rawName.startsWith("--")) throw new Error(`Unknown flag: ${outside(t.rawName)}`);
+    if (given[t.name] !== undefined) throw new Error(`--${t.name} can be given only once`);
+    if (!flag.value && t.value !== undefined) throw new Error(`--${t.name} takes no value`);
+    // `--name --history` leaves the name out; a value that starts with - can still be given as --cwd=-x
+    if (flag.value && (!t.value || (!t.inlineValue && t.value.startsWith("-"))))
+      throw new Error(`--${t.name} needs a value`);
+    given[t.name] = t.value ?? true;
+  }
+  return given;
+}
 
-const app = buildApplication(
-  root,
-  {
-    name: "sphica",
-    localization: { text: TEXT },
-    // panel.ts decides box and mark colors (only when both stdout and stderr are terminals).
-    documentation: { disableAnsiColor: true },
-  },
-  {
-    help: help({
-      brief: TEXT.briefs.help,
-      alias: "h",
-      defaultForRouteMap: true,
-      includeHidden: false,
-      formatting: FORMATTING,
-    }),
-    helpAll: help({
-      brief: TEXT.briefs.helpAll,
-      alias: "H",
-      hidden: true,
-      includeHidden: true,
-      formatting: FORMATTING,
-    }),
-    version: version({
-      brief: TEXT.briefs.version,
-      alias: "v",
-      info: { getCurrentVersion: async () => `${packageVersionAt(ROOT) ?? "unknown"}  ${ROOT}` },
-    }),
-  },
-);
+const table = (rows: [string, string][]) => {
+  const column = Math.max(...rows.map(([name]) => name.length)) + 2;
+  return rows.map(([name, brief]) => `  ${name.padEnd(column)}${brief}`).join("\n");
+};
 
-await run(app, process.argv.slice(2), {
-  process,
-  forCommand: ({ prefix }: CommandInfo) => {
-    heading = prefix.join(" ");
-    return { process };
-  },
-});
-// stricli's internal exit codes are negative (argument parse failure is -4). Shells see only the low 8 bits, so map them to 1.
-if (typeof process.exitCode === "number" && process.exitCode < 0) process.exitCode = 1;
+const usage = (name?: string, command?: Command): string =>
+  command
+    ? `Usage: node cli.js ${name} [flags]\n\n${command.brief}\n\nFlags:\n${table(
+        Object.entries(command.flags).map(([flag, f]) => [
+          `--${flag}${f.value ? ` <${f.value}>` : ""}`,
+          f.brief,
+        ]),
+      )}`
+    : `Usage: node cli.js <command> [flags]\n\nCommands:\n${table(
+        [...COMMANDS].map(([command, c]) => [command, c.brief]),
+      )}\n\nEach command takes --help. --version shows the version and where it runs from`;
+
+async function main([name, ...rest]: string[]): Promise<void> {
+  // Built only from the command's own name, never from what was typed
+  let heading = "sphica";
+  try {
+    if (name === undefined || name === "--help" || name === "-h") return console.log(usage());
+    if (name === "--version" || name === "-v") return console.log(`${versionAt(ROOT) ?? "unknown"}  ${ROOT}`);
+    const command = COMMANDS.get(name);
+    if (!command)
+      throw new Error(
+        `Unknown ${name.startsWith("-") ? "flag" : "command"}: ${outside(name)}\n\nRun --help for usage`,
+      );
+    heading = `sphica ${name}`;
+    if (rest.includes("--help") || rest.includes("-h")) return console.log(usage(name, command));
+    await command.run(parse(rest, command.flags));
+  } catch (e) {
+    console.error(failure(heading, told(e), process.stderr));
+    process.exitCode = 1;
+  }
+}
+
+await main(process.argv.slice(2));

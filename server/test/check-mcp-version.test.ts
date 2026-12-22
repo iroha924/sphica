@@ -43,7 +43,9 @@ function bump(dir: string, version: string) {
     dir,
     ".claude-plugin/marketplace.json",
     JSON.stringify({
-      plugins: [{ name: "sphica", source: { source: "npm", package: "sphica", version } }],
+      plugins: [
+        { name: "sphica", source: { source: "git-subdir", path: "plugin", ref: `plugin-v${version}` } },
+      ],
     }),
   );
   write(dir, "plugin/.claude-plugin/plugin.json", JSON.stringify({ version }));
@@ -154,7 +156,7 @@ test("a change to README.md alone needs no version bump, staged on main or in a 
   }
 });
 
-test("even for server.ts, once shipped only via npm, bumping only the npm package version fails and matching the plugin channel passes", () => {
+test("for server.ts, bumping only the package version fails and bumping every version passes", () => {
   const r = repo();
   try {
     bump(r.dir, "1.0.0");
@@ -186,9 +188,9 @@ test("fails a commit that changes only the marketplace source without a version 
     r.git("add", "-A");
     r.git("commit", "-qm", "base");
     const base = r.git("rev-parse", "HEAD");
-    // Only the npm package name changes: every version still agrees, so only the input check can catch it
+    // Only the folder the plugin comes from changes: every version still agrees, so only the input check can catch it
     const market = JSON.parse(fs.readFileSync(path.join(r.dir, ".claude-plugin/marketplace.json"), "utf8"));
-    market.plugins[0].source.package = "sphica-fork";
+    market.plugins[0].source.path = "fork";
     write(r.dir, ".claude-plugin/marketplace.json", JSON.stringify(market));
     r.git("commit", "-qam", "change only the source");
     const missed = check(r.dir, "--base", base);
@@ -370,7 +372,7 @@ function verdictFile(r: ReturnType<typeof repo>, base: string, fields: Record<st
     paths: [],
     tree: r.git("rev-parse", "HEAD^{tree}"),
     base,
-    npm: { name: "sphica", version: "1.0.0", integrity: "sha512-x" },
+    release: { version: "1.0.0", commit: "x" },
     ...fields,
   };
   fs.writeFileSync(file, JSON.stringify(v));
@@ -414,12 +416,9 @@ test("--verdict lets a dependency-only change through only on same, for this tre
     assert.match(same.stdout, /matches the last release/);
     for (const [fields, why] of [
       [{ verdict: "differs", reason: "1 shipped file(s) differ" }, /verdict is differs/],
-      [{ verdict: "unknown", reason: "sphica@1.0.0 is not published" }, /verdict is unknown/],
+      [{ verdict: "unknown", reason: "plugin-v1.0.0 is not on origin" }, /verdict is unknown/],
       [{ tree: "0".repeat(40) }, /another tree/],
-      [
-        { npm: { name: "sphica", version: "0.9.0", integrity: "x" } },
-        /compared with 0\.9\.0, not the base's 1\.0\.0/,
-      ],
+      [{ release: { version: "0.9.0", commit: "x" } }, /compared with 0\.9\.0, not the base's 1\.0\.0/],
     ] as const) {
       const res = check(r.dir, "--base", base, "--verdict", verdictFile(r, base, fields));
       assert.equal(res.status, 1, JSON.stringify(fields));
@@ -462,12 +461,12 @@ test("a same verdict for HEAD does not cover a dependency change staged after it
   }
 });
 
-test("neither --defer-deps nor a same verdict lets npm and the plugin channel versions part", () => {
+test("neither --defer-deps nor a same verdict lets the package and plugin versions part", () => {
   const r = repo();
   try {
     const base = dependencyChange(r);
     bumpPackage(r.dir, "1.0.1");
-    r.git("commit", "-qam", "bump npm alone");
+    r.git("commit", "-qam", "bump the package alone");
     for (const flag of [["--defer-deps"], ["--verdict", verdictFile(r, base)]]) {
       const res = check(r.dir, "--base", base, ...flag);
       assert.equal(res.status, 1, `${flag[0]}: ${res.stdout}`);

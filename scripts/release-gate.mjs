@@ -2,13 +2,14 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Checks whether a tag may be published to npm. release.yml calls it twice, before and after the owner approves.
+// Checks whether a tag may be released. release.yml calls it twice, before and after the owner approves.
 // Usage: node scripts/release-gate.mjs --tag v1.2.3 --commit <sha> (needs GH_TOKEN and GITHUB_REPOSITORY)
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { gitIn, pluginTags } from "./lib/plugin-tag.mjs";
 import { gateProblems, reviewProblems } from "./lib/release-gate.mjs";
 import { releaseVersions } from "./lib/release-scope.mjs";
 
@@ -46,13 +47,8 @@ const refs = run("git", ["ls-remote", "origin", `refs/tags/${tag}`, `refs/tags/$
 const exact = (name) => refs.find(([, ref]) => ref === name)?.[0];
 const tagCommit = exact(`refs/tags/${tag}^{}`) ?? exact(`refs/tags/${tag}`) ?? null;
 
-// Whether npm already has this version. If not, npm view fails with E404 (any other failure throws and stops)
-let published = false;
-try {
-  published = run("npm", ["view", `sphica@${tag.replace(/^v/, "")}`, "version"]) !== "";
-} catch (e) {
-  if (!String(e instanceof Error && "stderr" in e ? e.stderr : e).includes("E404")) throw e;
-}
+// Whether this version has its plugin tag already. A remote that cannot be read throws and stops
+const published = pluginTags(gitIn(root)).some(({ version }) => `v${version}` === tag);
 
 const { problems, pull } = gateProblems({
   tag,

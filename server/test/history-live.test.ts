@@ -354,7 +354,7 @@ test("sphica init --history writes the sessions through the queue, and a second 
       timeout: 60_000,
     });
   const plain = run("init", "--cwd", repo);
-  assert.match(plain, /past sessions in the hosts' logs can be imported with sphica init --history/);
+  assert.match(plain, /past sessions in the hosts' logs can be imported with `\/sphica:init --history`/);
   const first = run("init", "--cwd", repo, "--history");
   assert.match(
     first,
@@ -382,7 +382,7 @@ test("sphica init --history writes the sessions through the queue, and a second 
       second,
     );
     assert.equal(count(), 6);
-    assert.doesNotMatch(second, /can be imported with sphica init --history/);
+    assert.doesNotMatch(second, /can be imported with `\/sphica:init --history`/);
   } finally {
     db.close();
   }

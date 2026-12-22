@@ -11,7 +11,7 @@ import type { HookInput } from "./capture.ts";
 import { type CodexThread, childThread } from "./codex-log.ts";
 import { baseRef, listFiles, mergeBase, refusalText, type Unread, unreadOf, worktreeDiff } from "./git.ts";
 import { type FileDiff, parseDiff } from "./review.ts";
-import { sha256 } from "./text.ts";
+import { sha256, skill } from "./text.ts";
 
 export type ReviewInput = HookInput & {
   expansion_type?: string;
@@ -134,7 +134,7 @@ export type Change = { base: string; files: FileDiff[]; digest: string } | { pro
 /** Why the local change could not be read, as the review's reply puts it: a slow or large change is not blamed for a refusal or a failure */
 function unreadText(why: Unread): string {
   if (why.unread === "refused")
-    return `Sphica's git worker would not start, because ${refusalText(why.code)} (run sphica doctor in this work tree)`;
+    return `Sphica's git worker would not start, because ${refusalText(why.code)} (run ${skill("doctor")} in this work tree)`;
   if (why.unread === "failed") return "the change could not be read (git failed or could not be started)";
   return "the change could not be read in time, or is too large to read (over 4 MB of diff or file names)";
 }

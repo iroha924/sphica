@@ -30,6 +30,7 @@ function repo() {
     "lib/repo-settings.mjs",
     "lib/release-verdict.mjs",
     "lib/tarball-diff.mjs",
+    "lib/plugin-tag.mjs",
     "lib/same-tree.mjs",
   ]) {
     fs.mkdirSync(path.dirname(path.join(dir, "scripts", file)), { recursive: true });
@@ -42,7 +43,7 @@ function repo() {
     dir,
     ".claude-plugin/marketplace.json",
     JSON.stringify({
-      plugins: [{ name: "sphica", source: { source: "npm", package: "sphica", version: "1.0.0" } }],
+      plugins: [{ name: "sphica", source: { source: "git-subdir", path: "plugin", ref: "plugin-v1.0.0" } }],
     }),
   );
   write(dir, "plugin/skills/a.md", "a");
@@ -57,7 +58,7 @@ function write(dir: string, file: string, body: string) {
   fs.writeFileSync(path.join(dir, file), body);
 }
 
-// A gh first on PATH that answers the repository name and both admin settings as on, so no call reaches GitHub
+// A gh first on PATH that answers the repository name and every setting a release relies on as on, so no call reaches GitHub
 function fakeGh(): string {
   const bin = tempDir("sphica-fake-gh-");
   fs.writeFileSync(
@@ -68,6 +69,8 @@ function fakeGh(): string {
       "if (a.startsWith('repo view')) process.stdout.write((process.env.FAKE_REPO ?? 'o/r') + '\\n');",
       "else if (a === 'api repos/o/r/immutable-releases') process.stdout.write('{\"enabled\":true}');",
       "else if (a === 'api repos/o/r/actions/permissions') process.stdout.write('{\"sha_pinning_required\":true}');",
+      "else if (a === 'api repos/o/r/rulesets?per_page=100') process.stdout.write('[{\"id\":1}]');",
+      "else if (a === 'api repos/o/r/rulesets/1') process.stdout.write(JSON.stringify({ target: 'tag', enforcement: 'active', bypass_actors: [], conditions: { ref_name: { include: ['refs/tags/plugin-v*'], exclude: [] } }, rules: [{ type: 'update' }, { type: 'deletion' }] }));",
       // The pull request runs and the verdict artifact come from the environment the test sets, as GitHub would hand them over
       "else if (a.startsWith('api repos/o/r/actions/workflows/check.yml/runs?') && process.env.FAKE_RUNS !== undefined) process.stdout.write(process.env.FAKE_RUNS);",
       "else if (a.startsWith('run download ') && process.env.FAKE_VERDICT !== undefined) {",
@@ -200,7 +203,7 @@ function dependencyPlan(
     verdict: "same",
     reason: "match",
     tree: r.git("write-tree"),
-    npm: { name: "sphica", version: "1.0.0", integrity: "sha512-x" },
+    release: { version: "1.0.0", commit: "x" },
     run: { id: "7", attempt: "1" },
     ...change.verdict,
   };
@@ -220,10 +223,7 @@ test("a staged change to the dependency files alone is none only on a same verdi
     [{ verdict: { verdict: "differs", reason: "1 shipped file(s) differ" } }, /verdict is differs/],
     [{ verdict: { tree: "0".repeat(40) } }, /another tree/],
     [{ verdict: { run: { id: "7", attempt: "2" } } }, /not from run 7 attempt 1/],
-    [
-      { verdict: { npm: { name: "sphica", version: "0.9.0", integrity: "x" } } },
-      /compared with 0\.9\.0, not 1\.0\.0/,
-    ],
+    [{ verdict: { release: { version: "0.9.0", commit: "x" } } }, /compared with 0\.9\.0, not 1\.0\.0/],
     [{ run: { head_repository: { full_name: "fork/r" } } }, /no check\.yml pull request run/],
     [{ run: { conclusion: "failure" } }, /ended failure/],
     [{ run: { status: "in_progress" } }, /is in_progress/],

@@ -21,4 +21,4 @@ Leftover boilerplate dilutes message search results.
 
 ## Environment
 
-<!-- `sphica --version`, the mismatched lines from `sphica doctor`, the OS, and whether it was Claude Code or Codex. -->
+<!-- The plugin version and the lines that need a fix from `/sphica:doctor` (`$sphica:doctor` in Codex), the OS, and whether it was Claude Code or Codex. -->

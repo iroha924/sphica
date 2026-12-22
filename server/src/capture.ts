@@ -37,7 +37,7 @@ import { markOnce } from "./once.ts";
 import { panel, plain } from "./panel.ts";
 import { identify, normalizeKey, patchPaths, relativeTo } from "./project.ts";
 import { sphicaHome } from "./sqlite.ts";
-import { bytes, clean, head, mask, plural, reason, sha256, tail, withoutHost } from "./text.ts";
+import { bytes, clean, head, mask, plural, reason, sha256, tail, withoutHost, skill } from "./text.ts";
 import { changed, snapshot } from "./worktree.ts";
 
 // Resolve the location on every call (so tests that replace HOME never touch the real queue).
@@ -47,7 +47,7 @@ const stateFile = (): string => path.join(sphicaHome(), "capture.json");
 export const rejectedDir = (): string => path.join(spoolDir(), "rejected");
 /**
  * Records of projects not registered yet. Kept here instead of deleted. The recording hooks queue without reading the database, so
- * whether a project is registered is known only when sending. Deleting them would lose the messages in between even after a later `sphica init`.
+ * whether a project is registered is known only when sending. Deleting them would lose the messages in between even after a later init.
  * The next send reads here too, so registering is enough for them to go in.
  */
 export const unregisteredDir = (): string => path.join(spoolDir(), "unregistered");
@@ -189,7 +189,7 @@ function prune(held: string, removed: () => void = () => {}): void {
 }
 
 /**
- * Whether nothing is at the default path, where sphica init creates the database. Anywhere else, or behind a link, the volume may only
+ * Whether nothing is at the default path, where init creates the database. Anywhere else, or behind a link, the volume may only
  * be out of reach, and the records wait for it.
  */
 function neverCreated(file: string): boolean {
@@ -341,27 +341,27 @@ export function captureNotice(file: string = dbFile()): string | null {
         file,
         `Conversations in repositories with a remote wait in the queue${neverCreated(file) ? ` for up to ${HOLD_DAYS} days and ${HOLD_MAX.toLocaleString("en-US")} records` : ""}`,
       ],
-      "Create it with sphica init",
+      `Create it with ${skill("init")}`,
     );
   const s = readState();
   if (s.unreadable)
     return panel(
       "sphica: cannot read the recording queue",
       [spoolDir(), s.unreadable],
-      "Check with sphica doctor",
+      `Check with ${skill("doctor")}`,
     );
   if (s.stuck)
     return panel(
       "sphica: cannot send recordings",
       [`${s.pending} pending / failed: ${plain(s.stuck.slice(0, 120))}`],
-      "Check with sphica doctor",
+      `Check with ${skill("doctor")}`,
     );
   if (s.rejected)
     return panel(
       `sphica: the database rejected ${plural(s.rejected, "record")}`,
       // Paths go in the box lines: a newline in HOME must not forge a line outside the box.
       [rejectedDir(), `Move them back to ${spoolDir()} to resend`],
-      "Fix them first, then check with sphica doctor",
+      `Fix them first, then check with ${skill("doctor")}`,
     );
   return null;
 }
@@ -1205,7 +1205,7 @@ async function sendObservations(db: Kysely<DB>, names: { name: string; from: str
 
 /**
  * Sends the queue to the database. **The connection is capture, and this only adds rows.** Sending the same thing twice adds no rows.
- * Records of unregistered projects are held (only projects registered with `sphica init` are recorded); the first lock hold looks at
+ * Records of unregistered projects are held (only projects registered with init are recorded); the first lock hold looks at
  * the held records and then the kept record tool observations present when it starts once, so they never take the place of queued records. The queue is then sent in batches
  * until it is empty or `budgetMs` is spent, at least one batch of it per call. A send that finds the lock taken waits for it within its budget,
  * and after unlocking a send looks at the queue again, so a holder that runs out of time does not leave records behind.
@@ -1248,7 +1248,7 @@ export async function flush(
       if (first) {
         // Expired held records are dropped before they could be sent. Records held during this send are not in the list.
         prune(held, () => removed++);
-        // Nothing can be sent until sphica init, which may never come
+        // Nothing can be sent until init, which may never come
         if (neverCreated(file)) prune(dir, () => removed++);
         for (const part of chunks(queued(held), BATCH)) {
           if (late()) break;

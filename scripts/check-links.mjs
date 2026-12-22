@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Checks the relative links, images, and heading anchors of the tracked Markdown with lychee (offline). Usage: node scripts/check-links.mjs
-// Links to this repository's own files on GitHub (README.md uses them, since npm shows it away from the repository) are read as the files
+// Links to this repository's own files on GitHub (README.md uses them, since it ships with the plugin, away from the repository) are read as the files
 // in this checkout, so their anchors are checked too.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -42,7 +42,7 @@ else if (r.status === 2)
     finding({
       where: "lychee (each link below)",
       what: "lychee found broken links, images, or heading anchors in the tracked Markdown",
-      why: "a broken link sends the reader nowhere, and npm shows README.md away from the repository, so its links must hold there too",
+      why: "a broken link sends the reader nowhere, and README.md ships with the plugin, away from the repository, so its links must hold there too",
       fix: "point each link below at a file or heading that exists, or remove it",
       detail: output,
     }),

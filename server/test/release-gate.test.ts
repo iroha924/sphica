@@ -129,8 +129,11 @@ test("rejects when the remote tag no longer points to the commit", () => {
   assert.match(gateProblems({ ...ok, tagCommit: null }).problems.join("\n"), /tag/);
 });
 
-test("rejects a tag version already on npm (stopping before publish fails after the owner approves)", () => {
-  assert.match(gateProblems({ ...ok, published: true }).problems.join("\n"), /already on npm/);
+test("rejects a version that has its plugin tag (stopping before publish fails after the owner approves)", () => {
+  assert.match(
+    gateProblems({ ...ok, published: true }).problems.join("\n"),
+    /plugin-v1\.2\.3 is already released/,
+  );
 });
 
 // The PR's release run is the dry run of publish and finish; a defect it finds must stop the tag before anything is published

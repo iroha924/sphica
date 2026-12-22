@@ -18,7 +18,7 @@ import {
   withoutReleaseVersion,
 } from "../../scripts/lib/release-scope.mjs";
 
-test("separates no-release changes from plugin ones (the web UI is gone, so there are no npm-only releases)", () => {
+test("separates no-release changes from plugin ones", () => {
   assert.equal(releaseKind(["README.ja.md", ".agents/skills/plugin-release/SKILL.md"]), "none");
   // README.md goes into the tarball, but a change to it alone waits for the next release
   assert.equal(releaseKind(["README.md"]), "none");
@@ -38,6 +38,26 @@ test("version-only changes can be left out of the release type input", () => {
     withoutReleaseVersion('{"name":"sphica","version":"1.1.0","files":["dist"]}'),
     withoutReleaseVersion('{"name":"sphica","version":"1.0.0","files":["src"]}'),
   );
+});
+
+test("a marketplace entry's tag is its version, and any other ref is part of the source", () => {
+  const market = (ref: string, url = "https://github.com/iroha924/sphica.git") =>
+    JSON.stringify({
+      plugins: [{ name: "sphica", source: { source: "git-subdir", url, path: "plugin", ref } }],
+    });
+  assert.equal(
+    withoutReleaseVersion(market("plugin-v1.0.0")),
+    withoutReleaseVersion(market("plugin-v1.1.0")),
+  );
+  assert.notEqual(withoutReleaseVersion(market("plugin-v1.0.0")), withoutReleaseVersion(market("main")));
+  assert.notEqual(
+    withoutReleaseVersion(market("plugin-v1.0.0")),
+    withoutReleaseVersion(market("plugin-v1.0.0", "https://github.com/someone/sphica.git")),
+  );
+  const read = (ref: string) => (f: string) =>
+    f === ".claude-plugin/marketplace.json" ? JSON.parse(market(ref)) : { version: "1.0.0" };
+  for (const ref of ["main", "v1.0.0", "plugin-v1.0", "x/plugin-v1.0.0"])
+    assert.equal(releaseVersions(read(ref)).marketplace, undefined, ref);
 });
 
 test("the pre-commit bundle glob covers every release input and not README.md (stopping locally a commit that changes inputs without a version bump)", () => {
@@ -61,13 +81,13 @@ test("the dependency files a tarball verdict can excuse are package inputs, and 
   for (const file of DEPENDENCY_INPUTS) assert.ok(isPackageInput(file), file);
 });
 
-test("the npm package, the 3 plugin channel manifests, and the marketplace entry carry the release version", () => {
+test("the package, both plugin manifests, and the tag the marketplace entry names carry the release version", () => {
   const files: Record<string, unknown> = {
     "plugin/package.json": { version: "1.2.3" },
     "plugin/.claude-plugin/plugin.json": { version: "1.2.3" },
     "plugin/.codex-plugin/plugin.json": { version: "1.2.3" },
     ".claude-plugin/marketplace.json": {
-      plugins: [{ name: "sphica", source: { source: "npm", package: "sphica", version: "1.2.3" } }],
+      plugins: [{ name: "sphica", source: { source: "git-subdir", path: "plugin", ref: "plugin-v1.2.3" } }],
     },
   };
   assert.deepEqual(

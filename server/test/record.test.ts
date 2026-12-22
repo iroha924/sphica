@@ -1718,7 +1718,7 @@ test("rename: read shows where a missing anchor's file may have moved since its 
     const refused = new Map([[commit, { unread: "refused", code: "overlaps_tmp" } as const]]);
     assert.match(
       (await readUnit(db.reader, p, "trace:ext-s1/files", root, undefined, refused)) ?? "",
-      /dates\.ts toStored \(evidence, commit [0-9a-f]{12}\): missing[^\n]*; rename not checked \(Sphica's git folder \(\.sphica\/git under your home directory\) overlaps the temp directory, which an agent can write; run sphica doctor in this work tree\)/,
+      /dates\.ts toStored \(evidence, commit [0-9a-f]{12}\): missing[^\n]*; rename not checked \(Sphica's git folder \(\.sphica\/git under your home directory\) overlaps the temp directory, which an agent can write; run `\/sphica:doctor` \(`\$sphica:doctor` in Codex\) in this work tree\)/,
     );
     const slow = new Map([[commit, { unread: "timeout" } as const]]);
     assert.match(

@@ -13,11 +13,11 @@ Sphica は、Claude Code や Codex と決めたことを、却下した案とそ
 
 <sub>実際のセッションを早送りしたものです。Claude Code は Sphica のツールを初めて使うときに許可を求めますが、このデモでは先に許可しています。</sub>
 
-[![npm](https://img.shields.io/npm/v/sphica?logo=npm&label=sphica)](https://www.npmjs.com/package/sphica)
-[![License](https://img.shields.io/npm/l/sphica)](https://github.com/iroha924/sphica/blob/main/LICENSE)
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Firoha924%2Fsphica%2Fmain%2Fplugin%2Fpackage.json&query=%24.version&prefix=v&label=sphica&color=blue)](https://github.com/iroha924/sphica/releases/latest)
+[![License](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Firoha924%2Fsphica%2Fmain%2Fplugin%2Fpackage.json&query=%24.license&label=license&color=blue)](https://github.com/iroha924/sphica/blob/main/LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/iroha924/sphica/badge)](https://scorecard.dev/viewer/?uri=github.com/iroha924/sphica)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14787/badge)](https://www.bestpractices.dev/projects/14787)
-[![SLSA Build L2](https://img.shields.io/badge/SLSA-Build%20L2-green)](https://www.npmjs.com/package/sphica#provenance)
+[![SLSA Build L2](https://img.shields.io/badge/SLSA-Build%20L2-green)](https://github.com/iroha924/sphica/blob/main/docs/ja/verify-release.md)
 
 <a href="https://github.com/iroha924/sphica/blob/main/README.ja.md#インストール"><img alt="Sphica を無料でインストール" src="https://img.shields.io/badge/Sphica-Install_for_free-2ea44f?style=for-the-badge" height="44"></a>
 
@@ -39,20 +39,14 @@ PR や過去のセッションの取り込み、レビュー、決定をファ�
 
 - Node.js 24.15 以上
 - Claude Code 2.1.139 以降か Codex（両方でもよい）
-- `git`（登録するリポジトリを見分けるため）
+- `git`（プラグインを入れるときと、登録するリポジトリを見分けるため）
 - GitHub から取り込む場合（`/sphica:harvest`、`/sphica:glean`）: GitHub CLI（`gh`）。`gh auth login` でログインしておく
 
 ## インストール
 
-plugin には MCP サーバー・フック・Skill が入っています。`sphica` の CLI は npm から別に入れます。両方が要ります。
+Sphica は plugin です。このリポジトリから入り、必要なものは全部その中に入っています。
 
-**1. CLI を入れる**
-
-```bash
-npm i -g sphica
-```
-
-**2. plugin を入れる**
+**1. plugin を入れる**
 
 Claude Code:
 
@@ -70,22 +64,25 @@ codex plugin add sphica@sphica
 
 Codex では `/hooks` を開き、Sphica のフックを信頼済みにしてください。**信頼するまでは、自動記録が始まりません。** plugin の更新でフックが変わったら、もう一度信頼してください。
 
-**3. リポジトリで準備する**
+**2. リポジトリで準備する**
 
-```bash
-cd path/to/your-repo
-sphica init
+そのリポジトリで Claude Code か Codex を開き、次のように打ちます:
+
+```text
+/sphica:init
 ```
 
-`~/.sphica/sphica.db` を作り、リポジトリを登録します（すでにあればそのまま使います）。記録したいリポジトリごとに流してください。`origin` の remote が無いリポジトリは名前を付けます: `sphica init --name <名前>`。
+Codex では `$sphica:init` と打ちます。ホームディレクトリに書き込むので、Codex がコマンドの許可を求めることがあります。
+
+`~/.sphica/sphica.db` を作り、リポジトリを登録します（すでにあればそのまま使います）。記録したいリポジトリごとに流してください。`origin` の remote が無いリポジトリでは、名前を聞かれます。
 `gh` にログインしていれば、そのアカウントを[あなたの GitHub アカウント](https://github.com/iroha924/sphica/blob/main/docs/ja/settings.md#あなたの-github-アカウント)として登録し、PR でのあなたの発言をあなたの判断として扱います。登録するのは最初の 1 つだけで、後から変えるコマンドはありません。
 
-Claude Code と Codex のログから[過去のセッションも取り込む](https://github.com/iroha924/sphica/blob/main/docs/ja/features.md#過去のセッションを取り込む)なら、`sphica init --history` を流します。Claude Code は既定で 30 日より古い transcript を消すので、早めに流してください。
+Claude Code と Codex のログから[過去のセッションも取り込む](https://github.com/iroha924/sphica/blob/main/docs/ja/features.md#過去のセッションを取り込む)なら、`/sphica:init --history` と打ちます。Claude Code は既定で 30 日より古い transcript を消すので、早めに流してください。
 
-**4. 確かめる**
+**3. 確かめる**
 
-```bash
-sphica doctor
+```text
+/sphica:doctor
 ```
 
 何かおかしいときは、まずこれを流してください。
@@ -108,6 +105,8 @@ Claude Code の中で使うもの（Codex では `/sphica:` を `$sphica:` に�
 
 | コマンド | すること |
 |---|---|
+| `/sphica:init` | DB を作り、今のリポジトリを登録する |
+| `/sphica:doctor` | バージョン、DB、記録、登録したプロジェクトを確かめる |
 | `/sphica:trace` | 今のセッションをすぐ記録にする。`/sphica:trace pending` で、まだ trace していないセッションを一覧にする |
 | `/sphica:harvest <番号>` | GitHub の PR で決まったことを記録する |
 | `/sphica:glean` | 後から見つけた根拠を、既存の記録に足す |
@@ -117,14 +116,7 @@ Claude Code の中で使うもの（Codex では `/sphica:` を `$sphica:` に�
 | `/sphica:rules` | 記録から CLAUDE.md や AGENTS.md 向けの行を下書きする |
 | `/sphica:memory-check` | エージェントのメモリを記録と照らし合わせる |
 | `/sphica:fields` | 記録に持たせた自分の項目を見る（試用） |
-
-ターミナルで使うもの:
-
-| コマンド | すること |
-|---|---|
-| `sphica init` | DB を作り、今のリポジトリを登録する |
-| `sphica doctor` | バージョン、DB、記録、登録したプロジェクトを確かめる |
-| `sphica uninstall` | `~/.sphica` を消し、plugin と CLI の外し方を表示する |
+| `/sphica:uninstall` | 確認のうえ `~/.sphica` を消し、plugin の外し方を表示する |
 
 ## 設定
 
@@ -149,12 +141,6 @@ Claude Code の中で使うもの（Codex では `/sphica:` を `$sphica:` に�
 
 ## 更新
 
-CLI と plugin は別々に更新します。
-
-```bash
-npm i -g sphica@latest
-```
-
 Claude Code:
 
 ```bash
@@ -169,25 +155,24 @@ codex plugin marketplace upgrade sphica
 codex plugin add sphica@sphica
 ```
 
-更新したら、開いているセッションを開き直してください。DB が変わる更新では、先に CLI を更新してから `sphica init` を 1 回流します。DB をその場で移行し、記録はそのまま残ります。それまでは Sphica が使えない状態になり、そう表示します。古い CLI は移行した DB を読めません。古い CLI が「退避して」と言っても退避せず、その CLI を更新してください。
+更新したら、開いているセッションを開き直してください。DB が変わる更新では、`/sphica:init` を 1 回流すよう Sphica が案内します。DB をその場で移行し、記録はそのまま残ります。それまでは Sphica が使えません。Claude Code と Codex の両方で使っているなら、先に両方を更新してください。古いほうは、移行した DB を読めません。
 
 ## アンインストール
 
-```bash
-sphica uninstall
+```text
+/sphica:uninstall
 ```
 
-確認のうえ `~/.sphica`（DB と記録のキュー）を消し、残りを外すコマンドを表示します:
+確認のうえ `~/.sphica`（DB と記録のキュー）を消し、plugin を外すコマンドを表示します:
 
 ```bash
 claude plugin uninstall sphica@sphica && claude plugin marketplace remove sphica
 codex plugin remove sphica@sphica && codex plugin marketplace remove sphica
-npm uninstall -g sphica
 ```
 
 ## 困ったとき
 
-まず `sphica doctor` を流してください。古くなっているところや、動いていないところを教えてくれます。
+まず `/sphica:doctor` を流してください。古くなっているところや、動いていないところを教えてくれます。
 
 何も記録されないときは、`doctor` の Projects にそのリポジトリがあるかを確かめてください。Codex では、Sphica のフックを信頼済みにしたかも確かめてください。
 そのほかの症状は[困ったとき](https://github.com/iroha924/sphica/blob/main/docs/ja/troubleshooting.md)にあります。
@@ -197,7 +182,7 @@ npm uninstall -g sphica
 脆弱性は [SECURITY.md](https://github.com/iroha924/sphica/blob/main/SECURITY.md) の手順で、非公開で報告してください。
 
 リリースは、CI が通った PR の head に打った tag から GitHub Actions がビルドし、メンテナーが承認してから公開します。
-署名が付いているので、`npm audit signatures` と `gh attestation verify` で[自分で確かめられます](https://github.com/iroha924/sphica/blob/main/docs/ja/verify-release.md)。
+署名が付いているので、`gh attestation verify` で[自分で確かめられます](https://github.com/iroha924/sphica/blob/main/docs/ja/verify-release.md)。
 
 全体の作りは [ARCHITECTURE.md](https://github.com/iroha924/sphica/blob/main/ARCHITECTURE.md)、セキュリティの主張が成り立つ理由は [ASSURANCE.md](https://github.com/iroha924/sphica/blob/main/ASSURANCE.md) にあります（どちらも英語）。
 
@@ -215,4 +200,4 @@ npm uninstall -g sphica
 
 ## ライセンス
 
-[MIT](https://github.com/iroha924/sphica/blob/main/LICENSE)。公開しているパッケージは依存をバンドルしています。それらのライセンスはパッケージの中の `THIRD_PARTY_NOTICES.md` にあります。
+[MIT](https://github.com/iroha924/sphica/blob/main/LICENSE)。plugin は依存をバンドルしています。それらのライセンスは plugin の中の `THIRD_PARTY_NOTICES.md` にあります。

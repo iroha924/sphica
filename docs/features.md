@@ -34,7 +34,7 @@ Run it with what you found, such as "the ops notes say…" or "Kimura said the t
 
 ### Import past sessions
 
-`sphica init --history` also imports the repository's past sessions from the hosts' own logs: Claude Code's transcripts under `~/.claude/projects` and Codex's rollouts under `~/.codex/sessions`.
+`/sphica:init --history` also imports the repository's past sessions from the hosts' own logs: Claude Code's transcripts under `~/.claude/projects` and Codex's rollouts under `~/.codex/sessions`.
 Claude Code deletes transcripts older than `cleanupPeriodDays` (30 days by default), so import soon after installing.
 
 It writes them the way recording does: your messages, each turn's last reply, AskUserQuestion answers, and files an edit tool changed (not the files git status would have shown).

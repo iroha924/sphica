@@ -37,12 +37,12 @@ import { withinBudget } from "./reply-budget.ts";
 import { CURSOR, firstPage, forgetKept, morePage } from "./result-pages.ts";
 import { requireRuntime } from "./sqlite.ts";
 import { stopOnOverflow } from "./stdio-limit.ts";
-import { head, plural, reason } from "./text.ts";
+import { head, plural, reason, skill } from "./text.ts";
 import { callSession, logCall } from "./trace.ts";
 
 requireRuntime();
 let db: Kysely<DB> | null = null;
-/** Opened on the first call, so the server starts even before `sphica init` */
+/** Opened on the first call, so the server starts even before init */
 const conn = () => {
   db ??= openWriter("ingest");
   return db;
@@ -61,11 +61,11 @@ async function projectOf(cwd: string | undefined, meta: unknown): Promise<Place 
       "The host did not say which workspace this session is in, so nothing is written (update Claude Code or Codex)",
     );
   const place = writePlace(workspace, cwd);
-  if (!place) throw new Error("This directory is not in a registered project (run `sphica init` there)");
+  if (!place) throw new Error(`This directory is not in a registered project (run ${skill("init")} there)`);
   const id = await projectId(conn(), place.key);
   if (id === null)
     throw new Error(
-      `${head(inline(place.name), 200)} is not registered with Sphica (run \`sphica init\` there)`,
+      `${head(inline(place.name), 200)} is not registered with Sphica (run ${skill("init")} there)`,
     );
   return { ...place, projectId: id };
 }

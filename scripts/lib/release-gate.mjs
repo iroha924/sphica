@@ -1,13 +1,13 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Decides whether a tag may be published to npm. prepare and publish in release.yml go through the same decision.
+// Decides whether a tag may be released. prepare and publish in release.yml go through the same decision.
 // The inputs are gathered from git and the GitHub API; this module only decides (tests cover every branch).
 
 // release is the PR's dry run of publish and finish; every release PR bumps plugin/package.json, which triggers it
 const REQUIRED_WORKFLOWS = ["check", "pr-body", "release"];
 
-/** The failed conditions and the number of the PR whose head is the tag commit. Empty problems means it may be published. */
+/** The failed conditions and the number of the PR whose head is the tag commit. Empty problems means it may be released. */
 export function gateProblems({
   tag,
   commit,
@@ -26,8 +26,8 @@ export function gateProblems({
     for (const [key, version] of Object.entries(versions))
       if (version !== match[1]) problems.push(`tag ${tag} does not match ${key} version ${version}`);
 
-  // npm rejects publishing an existing version, but only after the owner approves. Stop an already published version here
-  if (published) problems.push(`the version of tag ${tag} is already on npm. Bump the version and tag again`);
+  // The plugin-tag job refuses a plugin tag with other files, but only after the owner approves. Stop a released version here
+  if (published) problems.push(`plugin-${tag} is already released. Bump the version and tag again`);
 
   // If main is an ancestor of the tag commit, the tree of the trial merge commit PR CI checked equals the tag commit's tree
   if (!mainIsAncestor)

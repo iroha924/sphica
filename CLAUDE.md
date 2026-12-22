@@ -16,14 +16,14 @@ bun run fix               # apply safe lint fixes and format with the Oxlint and
 bun run bundle            # build the MCP servers, CLI, and hook artifacts
 ```
 
-Start troubleshooting with `sphica doctor`.
+Start troubleshooting with `/sphica:doctor` (or `node plugin/dist/cli.js doctor` after a bundle).
 
 ## Runtime boundaries
 
 - `db/schema.sql` is the only source of truth for the DB. Do not add an ORM schema as a second source <!-- invariant: schema-single-source -->
 - The read MCP server (`server/src/mcp.ts`: status, search, read), `doctor`'s reads, and `init --history`'s reads (which sessions are recorded, and what its send wrote) use the reader connection, the record MCP server (`server/src/mcp-record.ts`) and project registration in `init` use ingest, the record MCP server's `forget_apply` uses forget (only after the owner confirms), capture and the send of `init --history` use capture, and creating or migrating the database, `doctor`'s database check (the full-text index integrity check needs a writable connection), `doctor --reindex`, and binding the owner's GitHub account in `init` use owner. <!-- invariant: connection-roles -->
   Write connections live only in `server/src/db-write.ts` (`bun run architecture` checks it)
-- Records are written only through the record MCP server's run-bound tools: `trace_begin`, `harvest_begin`, and `glean_begin` bind a run to one project and one target, and `record_check` and `record_save` take that run id, never a project, session, pull request, or SQL from the record. Sources are removed only by `forget_apply`, after the owner types the count in the host's confirmation. The CLI carries only `init`, `doctor`, and `uninstall`; trace, harvest, glean, forget, and review run as slash commands, and the agent also runs trace on its own when session start asks it to <!-- invariant: record-writes -->
+- Records are written only through the record MCP server's run-bound tools: `trace_begin`, `harvest_begin`, and `glean_begin` bind a run to one project and one target, and `record_check` and `record_save` take that run id, never a project, session, pull request, or SQL from the record. Sources are removed only by `forget_apply`, after the owner types the count in the host's confirmation. The CLI carries only `init`, `doctor`, and `uninstall`, which Skills of the same names run; trace, harvest, glean, forget, and review use no CLI, and the agent also runs trace on its own when session start asks it to <!-- invariant: record-writes -->
 - An `agent` adoption (the AI's own decision) comes only from a trace whose begin and save calls the record server saw come from an interactive session, quoting the AI's own reply as `decides` evidence too. A link that replaces or holds back the owner's decision takes effect only from a record the owner adopted <!-- invariant: agent-adoption -->
 - No server that listens <!-- invariant: no-listen -->
 - Sphica keeps no HTML or Markdown progress files of its own. The DB is the source of truth for records (development plans and task lists in `.claude/plans/` are not records) <!-- invariant: no-progress-files -->
@@ -33,12 +33,12 @@ Start troubleshooting with `sphica doctor`.
 - Check the CLI separately from MCP. One working does not mean the other works <!-- invariant: exits-separate -->
 - When you change a value, category, or decision, find every reference with `rg` and fix the paired interface too. Add pairs you can list to a check <!-- invariant: rg-pairs -->
 - A new ingestion source writes through the record server's run-bound tools or capture, never a bulk import <!-- invariant: harvest -->
-- A change that goes into the package bumps npm, the 3 plugin manifests, and the marketplace entry to the same version, in the same branch (PR) (`VERSION_SOURCES` in `scripts/lib/release-scope.mjs` lists them). A change to `README.md` alone needs no bump and ships with the next release <!-- invariant: version-sync -->
+- A change that goes into the package bumps `plugin/package.json`, both plugin manifests, and the tag the marketplace entry names to the same version, in the same branch (PR) (`VERSION_SOURCES` in `scripts/lib/release-scope.mjs` lists them). A change to `README.md` alone needs no bump and ships with the next release <!-- invariant: version-sync -->
 - Validate external input at the system boundary. Do not write credentials to tracked files, command arguments, or logs <!-- invariant: boundary-validation -->
 - What we ship runs on Windows too. Do not depend on a POSIX shell, `0600`, a fixed `/tmp`, or execFile of `.cmd` <!-- invariant: windows -->
 - Claude Code and Codex get the same functions as far as each host allows. A change that works in only one host names what the other host lacks, and `docs/` says the difference (the README too, when a new user needs it to start) <!-- invariant: host-parity -->
 - Write strings and comments in new or changed code, and commit messages, in English. Translate existing Japanese text into English stage by stage, and do not translate records users saved (`bun run english` checks the English-only files) <!-- invariant: english-code -->
-- Print CLI output with the parts in `server/src/cli/view.ts` (Clack in a terminal, indented text in pipes). Only the heading and the closing line start a line, so text from outside cannot forge lines <!-- invariant: view-parts -->
+- Print CLI output with the parts in `server/src/cli/view.ts` (indented text). Only the heading and the closing line start a line, so text from outside cannot forge lines <!-- invariant: view-parts -->
 - `README.md` stays short: what Sphica does, how to install, use, update, and remove it, the command list, where data goes, and links. Put the detail in `docs/` and link to it, and change `README.ja.md` and `docs/ja/` in the same change
 
 ## Skills by task
@@ -55,7 +55,7 @@ Read to the end before implementing.
 ## Branches and PRs
 
 Only changes that alter none of runtime behavior, data, auth, secrets, dependencies, build, CI, or the package, and that one commit's revert undoes, go straight to main.
-A change to `README.md` alone goes straight to main too, when it describes only behavior already released (it reaches npm with the next release); one from a fork still follows `fork-pr`.
+A change to `README.md` alone goes straight to main too, when it describes only behavior already released (it reaches the plugin with the next release); one from a fork still follows `fork-pr`.
 Everything else, and any change whose impact you cannot state right away, goes through a PR.
 
 ## Before implementing

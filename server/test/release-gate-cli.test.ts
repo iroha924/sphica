@@ -1,7 +1,7 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Runs scripts/release-gate.mjs as release.yml does, with fake git, gh, and npm first on PATH (no network).
+// Runs scripts/release-gate.mjs as release.yml does, with fake git and gh first on PATH (no network).
 // The workflow reads the PR number from GITHUB_OUTPUT, so check what the script actually writes there.
 
 import "./isolate-home.ts";
@@ -23,11 +23,12 @@ const REPO = "iroha924/sphica";
 const FAKES = {
   git: `
 const [cmd] = process.argv.slice(2);
-if (cmd === "ls-remote") process.stdout.write("${COMMIT}\\trefs/tags/${TAG}\\n");
-`,
-  npm: `
-process.stderr.write("npm error code E404\\n");
-process.exit(1);
+if (cmd === "ls-remote") {
+  const plugin = process.argv.some((a) => a.startsWith("refs/tags/plugin-v"));
+  if (plugin && process.env.FAKE_REMOTE_FAIL) process.exit(128);
+  if (!plugin) process.stdout.write("${COMMIT}\\trefs/tags/${TAG}\\n");
+  else if (process.env.FAKE_RELEASED) process.stdout.write("${COMMIT}\\trefs/tags/plugin-${TAG}\\n");
+}
 `,
   gh: `
 const args = process.argv.slice(2);
@@ -106,4 +107,11 @@ test("release-gate reads every page of threads and stops when the API fails", ()
   const failed = runGate({ FAKE_API_FAIL: "1" });
   assert.notEqual(failed.status, 0);
   assert.equal(failed.output, "");
+});
+
+test("release-gate stops a version that has its plugin tag, and when the remote cannot be read", () => {
+  const released = runGate({ FAKE_RELEASED: "1" });
+  assert.equal(released.status, 1);
+  assert.match(released.stderr, /plugin-v[\d.]+ is already released/);
+  assert.notEqual(runGate({ FAKE_REMOTE_FAIL: "1" }).status, 0);
 });

@@ -122,37 +122,62 @@ for (const [column, re, constant] of PAIRS) {
       });
 }
 
-// ---- The READMEs' command tables list the Skills the plugin ships and the commands the CLI has ----
+// ---- The READMEs' command table lists the Skills the plugin ships ----
 //
-// A Skill or a command added or renamed leaves both READMEs working but stale. What each row says is not compared.
+// A Skill added or renamed leaves both READMEs working but stale. What each row says is not compared.
 {
   const skills = fs
     .readdirSync("plugin/skills", { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
+  for (const file of ["README.md", "README.ja.md"]) {
+    const listed = [...read(file).matchAll(/^\| `\/sphica:([a-z-]+)/gm)].map((m) => m[1]);
+    if (listed.length === 0) drifted(file, "the /sphica:* command table");
+    else if (!same(skills, listed))
+      problem({
+        where: file,
+        what: `the command table lists ${[...listed].sort().join(" / ")}, but plugin/skills has ${[...skills].sort().join(" / ")}`,
+        why: "a command the README lacks is never found, and one that is gone fails when typed (invariant rg-pairs)",
+        fix: "list each command in plugin/skills once in the table, in README.md and README.ja.md",
+      });
+  }
+}
+
+// ---- The Skills that run the CLI give the commands and flags it has ----
+//
+// The CLI refuses a flag it does not know, so a renamed one would leave the Skill telling the agent to run what fails.
+{
   const CLI = "server/src/cli.ts";
-  const routes = [
-    ...(grab(CLI, /\n {2}routes: \{\n([\s\S]*?)\n {2}\},/, "the CLI routes") ?? "").matchAll(
-      /^ {4}([a-z-]+): buildCommand\(/gm,
-    ),
-  ].map((m) => m[1]);
-  if (routes.length === 0) drifted(CLI, "the command names of the CLI routes");
-  const TABLES = [
-    ["/sphica:*", /^\| `\/sphica:([a-z-]+)/gm, skills, "plugin/skills"],
-    ["sphica", /^\| `sphica ([a-z-]+)/gm, routes, CLI],
-  ];
-  for (const file of ["README.md", "README.ja.md"])
-    for (const [table, row, names, source] of TABLES) {
-      const listed = [...read(file).matchAll(row)].map((m) => m[1]);
-      if (listed.length === 0) drifted(file, `the ${table} command table`);
-      else if (names.length && !same(names, listed))
-        problem({
-          where: file,
-          what: `the ${table} command table lists ${[...listed].sort().join(" / ")}, but ${source} has ${[...names].sort().join(" / ")}`,
-          why: "a command the README lacks is never found, and one that is gone fails when typed (invariant rg-pairs)",
-          fix: `list each command in ${source} once in the table, in README.md and README.ja.md`,
-        });
-    }
+  const commands = [
+    ...read(CLI).matchAll(/^ {4}"([a-z]+)",\n {4}\{\n[\s\S]*?\n {6}flags: \{([\s\S]*?)\},?\n {6}run:/gm),
+  ].map(([, name, flags]) => [
+    name,
+    [...flags.matchAll(/"?([a-z-]+)"?: \{ (?:value|brief):/g)].map((m) => m[1]),
+  ]);
+  if (commands.length === 0) drifted(CLI, "the COMMANDS table");
+  // --cwd is for tests and scripts: a Skill runs in the repository it is about
+  const HIDDEN = new Set(["cwd"]);
+  for (const [name, flags] of commands) {
+    const skill = `plugin/skills/${name}/SKILL.md`;
+    const text = read(skill);
+    const runs = [...text.matchAll(/dist\/cli\.js" (.+)$/gm)].map((m) => m[1]);
+    if (runs.length < 2 || runs.some((r) => r.split(" ")[0] !== name))
+      problem({
+        where: skill,
+        what: `the Skill does not run the CLI's ${name} for both hosts`,
+        why: "each host reaches dist/cli.js by its own path, and the Skill is the only way a user starts this command",
+        fix: `give a line running dist/cli.js" ${name} for Claude Code and one for Codex`,
+      });
+    const told = new Set([...text.matchAll(/(?:^\| `| )--([a-z-]+)/gm)].map((m) => m[1]));
+    const has = flags.filter((f) => !HIDDEN.has(f));
+    if (!same(has, [...told]))
+      problem({
+        where: skill,
+        what: `the Skill names the flags ${[...told].sort().join(" / ")}, but ${CLI} has ${[...has].sort().join(" / ")}`,
+        why: "the CLI refuses a flag it does not know, and one the Skill lacks is never offered (invariant rg-pairs)",
+        fix: `name the same flags in ${skill} and in COMMANDS`,
+      });
+  }
 }
 
 // ---- Every docs/ page exists in English and Japanese ----

@@ -12,7 +12,7 @@ import { framed } from "./frame.ts";
 import { refusalText, renamesSince } from "./git.ts";
 import { inline, plain, STRING_SEQUENCE } from "./panel.ts";
 import { READ_BUDGET } from "./reply-budget.ts";
-import { bytes, head, sha256 } from "./text.ts";
+import { bytes, head, sha256, skill } from "./text.ts";
 
 /** How a reconsider condition reads once its owner quote is gone. */
 export const UNSUPPORTED =
@@ -490,7 +490,7 @@ async function movedTo(
   if (!seen) return "; rename not checked";
   if (!(seen instanceof Map))
     return seen.unread === "refused"
-      ? `; rename not checked (${refusalText(seen.code)}; run sphica doctor in this work tree)`
+      ? `; rename not checked (${refusalText(seen.code)}; run ${skill("doctor")} in this work tree)`
       : "; rename not checked";
   const to = seen.get(a.path);
   if (to === null) return "; rename not checked";

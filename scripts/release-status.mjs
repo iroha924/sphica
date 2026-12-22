@@ -2,13 +2,12 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { branchReport } from "./lib/directory-branch.mjs";
-import { releaseVersions } from "./lib/release-scope.mjs";
-import { observe, settingsState } from "./lib/repo-settings.mjs";
+import { pluginTag, releaseVersions } from "./lib/release-scope.mjs";
+import { repoSettings } from "./lib/repo-settings.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
@@ -50,26 +49,12 @@ const packageVersion = versions.package;
 const claudeManifest = versions.claude;
 const codexManifest = versions.codex;
 const marketplace = versions.marketplace;
-const tagsText = attempt("npm", ["view", "sphica", "dist-tags", "--json"]);
-let tags = null;
-try {
-  tags = tagsText ? JSON.parse(tagsText) : null;
-} catch {
-  tags = null;
-}
 const remoteTags = attempt("git", ["ls-remote", "--tags", "origin"]);
-// It fetches a tarball and its attestation, so it gets longer than one command does
-const directory = branchReport(
-  spawnSync(process.execPath, [path.join(root, "scripts/directory-branch.mjs"), "--dry-run"], {
-    cwd: root,
-    stdio: "ignore",
-    timeout: 120_000,
-  }).status,
-);
-const globalRoot = attempt("npm", ["root", "-g"]);
-const globalPackage = globalRoot
-  ? manifestVersion(path.join(globalRoot, "sphica"), "package.json")
-  : { status: "unknown", version: null };
+/** Whether origin has the tag: present, none, or unknown */
+const remoteTag = (tag) => {
+  if (remoteTags === null) return "unknown";
+  return remoteTags.split("\n").some((line) => line.endsWith(`\trefs/tags/${tag}`)) ? "present" : "none";
+};
 const claudeText = attempt("claude", ["plugin", "list", "--json"]);
 let claudeCaches = [];
 let claudeObserved = false;
@@ -103,27 +88,13 @@ for (const market of markets ?? []) {
   }
 }
 
-console.log("npm package");
+const released = [`v${packageVersion}`, pluginTag(packageVersion)].map((tag) => ({
+  tag,
+  state: remoteTag(tag),
+}));
+console.log("release");
 console.log(`  repository: ${packageVersion}`);
-console.log(`  registry latest: ${tags?.latest ?? "unknown"}`);
-console.log(
-  `  npm i -g: ${
-    globalPackage.status === "ok"
-      ? globalPackage.version
-      : globalPackage.status === "missing"
-        ? "not found"
-        : "unknown"
-  }`,
-);
-console.log(
-  `  remote tag v${tags?.latest ?? packageVersion}: ${
-    remoteTags === null
-      ? "unknown"
-      : remoteTags.includes(`refs/tags/v${tags?.latest ?? packageVersion}`)
-        ? "present"
-        : "none"
-  }`,
-);
+for (const { tag, state } of released) console.log(`  remote tag ${tag}: ${state}`);
 console.log("plugin channel");
 console.log(`  marketplace: ${marketplace ?? "unknown"}`);
 console.log(`  Claude manifest: ${claudeManifest}`);
@@ -141,8 +112,6 @@ console.log(
   }`,
 );
 
-console.log(`  Claude directory branch: ${directory.line}`);
-
 // Only an admin can read these, so they are checked here with the owner's gh rather than in release.yml
 const repo = attempt("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]);
 const gh = (args) =>
@@ -152,12 +121,7 @@ const gh = (args) =>
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 30_000,
   });
-const settings = repo
-  ? settingsState({
-      immutable: observe(gh, `repos/${repo}/immutable-releases`),
-      actions: observe(gh, `repos/${repo}/actions/permissions`),
-    })
-  : settingsState({ immutable: { status: null, body: null }, actions: { status: null, body: null } });
+const settings = repoSettings(gh, repo);
 console.log("repository settings");
 for (const { name, state } of settings) console.log(`  ${name}: ${state}`);
 
@@ -167,13 +131,7 @@ for (const { name, state } of settings) {
   if (state === "off") issues.push(`${name} is off`);
   if (state === "unknown") unknowns.push(`cannot observe ${name}`);
 }
-if (tags && tags.latest !== packageVersion) issues.push("repository and npm latest differ");
-if (tags?.latest && globalPackage.status !== "unknown" && globalPackage.version !== tags.latest) {
-  issues.push("the npm i -g CLI differs from npm latest");
-}
-if (remoteTags !== null && !remoteTags.includes(`refs/tags/v${tags?.latest ?? packageVersion}`)) {
-  issues.push("no remote tag for npm latest");
-}
+for (const { tag, state } of released) if (state === "none") issues.push(`no remote tag ${tag}`);
 const channel = Object.entries(versions).filter(([name]) => name !== "package");
 if (new Set(channel.map(([, version]) => version)).size !== 1) {
   issues.push("plugin channel manifests and marketplace differ");
@@ -184,14 +142,7 @@ if (marketplace && claudeObserved && (!claudeCaches.length || claudeCaches.some(
 if (marketplace && codexObserved && (codexCaches.length !== 1 || codexCaches[0] !== marketplace)) {
   issues.push("Codex cache differs from marketplace");
 }
-if (marketplace && tags?.latest && marketplace.localeCompare(tags.latest, undefined, { numeric: true }) > 0) {
-  issues.push("plugin channel is ahead of npm latest");
-}
-if (directory.issue) issues.push(directory.issue);
-if (directory.unknown) unknowns.push(directory.unknown);
-if (tags === null) unknowns.push("cannot observe npm dist-tags");
 if (remoteTags === null) unknowns.push("cannot observe remote tags");
-if (globalPackage.status === "unknown") unknowns.push("cannot observe the npm i -g CLI");
 if (!claudeObserved) unknowns.push("cannot observe the Claude cache");
 if (!codexObserved) unknowns.push("cannot observe the Codex cache");
 if (issues.length) {

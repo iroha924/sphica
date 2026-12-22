@@ -13,7 +13,7 @@ import { tmpEnv } from "./temp-dir.ts";
 
 const OWNER_ID = 85755290;
 const owner = { type: "User", reviewer: { id: OWNER_ID, login: "iroha924" } };
-// The shape the live API returned for npm-release on 2026-09-28, with admin bypass off
+// The shape the live API returned for the release environment on 2026-09-28, with admin bypass off
 const environment = {
   can_admins_bypass: false,
   deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
@@ -126,7 +126,7 @@ function runScript(ghBody: string) {
 test("release-env script passes on the live-shaped API answers", () => {
   const result = runScript(`
 const endpoint = process.argv[3];
-if (endpoint.endsWith("/environments/npm-release")) process.stdout.write(${JSON.stringify(JSON.stringify(environment))});
+if (endpoint.endsWith("/environments/plugin-release")) process.stdout.write(${JSON.stringify(JSON.stringify(environment))});
 else if (endpoint.includes("deployment-branch-policies")) process.stdout.write(${JSON.stringify(JSON.stringify({ branch_policies: policies }))});
 else process.exit(1);
 `);

@@ -22,9 +22,7 @@ import {
   findExe,
   type Install,
   marketOf,
-  npmCli,
   observe,
-  packageVersionAt,
   parsePs,
   removalSteps,
   removals,
@@ -67,18 +65,13 @@ function plugin(where: string, version: string, body = "x"): Install {
     path.join(root, ".claude-plugin", "plugin.json"),
     JSON.stringify({ name: "sphica", version }),
   );
-  fs.writeFileSync(
-    path.join(root, "package.json"),
-    JSON.stringify({ name: "sphica", version, type: "module" }),
-  );
   fs.writeFileSync(path.join(root, "dist", "mcp.js"), body);
-  return { version, packageVersion: version, root };
+  return { version, root };
 }
 
 const seen = (over: Partial<Seen>): Seen => ({
   repository: null,
   cli: plugin("cli", "0.10.19"),
-  global: null,
   claude: null,
   codex: [],
   codexCache: path.join(tmp, "codex", "plugins", "cache"),
@@ -86,35 +79,17 @@ const seen = (over: Partial<Seen>): Seen => ({
   ...over,
 });
 
-test("an outdated npm i -g CLI shows in both the row and the update steps", () => {
-  // It is separate from the plugin cache, so updating the host does not upgrade it.
-  const { lines, issues, updates } = report(
-    seen({ cli: plugin("cli", "0.33.12"), global: plugin("global", "0.32.0") }),
-  );
-  const row = lines.find((l) => l.includes("npm i -g CLI"));
-  assert.ok(row?.includes("0.32.0"), row);
-  assert.ok(row?.includes("older than"), row);
-  assert.ok(issues.includes("npm i -g CLI"));
-  // Fill in the target version so the command can be run as is
-  assert.deepEqual(
-    updates.find((u) => u.who === "npm CLI"),
-    { who: "npm CLI", command: "npm i -g sphica@0.33.12", after: null },
-  );
-});
-
 test("doctor prints and pastes only versions that are versions", () => {
   const bad = "99.0.0; echo FORGED";
-  const repo = plugin("bad-package/plugin", "99.0.0");
-  fs.writeFileSync(path.join(repo.root, "package.json"), JSON.stringify({ name: "sphica", version: bad }));
-  assert.equal(packageVersionAt(repo.root), null);
+  const repo = plugin("bad-manifest-seen/plugin", bad);
   assert.equal(versionAt(plugin("bad-manifest/plugin", bad).root), null);
   // Sphica publishes no prereleases, and the part after the hyphen or an endless number could carry a message
   for (const [i, odd] of ["99.0.0-RUN.THIS", `99.${"9".repeat(1000)}.0`, "1.2"].entries())
     assert.equal(versionAt(plugin(`odd-version-${i}/plugin`, odd).root), null, odd.slice(0, 20));
   const r = report(
     seen({
-      repository: { ...repo, packageVersion: packageVersionAt(repo.root) },
-      global: plugin("bad-package-global/sphica", "0.6.76"),
+      repository: { ...repo, version: versionAt(repo.root) },
+      claude: plugin("bad-seen/sphica", "0.6.76"),
     }),
   );
   assert.doesNotMatch([...r.lines, ...r.updates.map((u) => u.command)].join("\n"), /FORGED/);
@@ -184,17 +159,7 @@ test("doctor compares only regular files, and what it cannot read counts as diff
   fs.symlinkSync("/dev/null", path.join(a.root, "LICENSE"));
   fs.writeFileSync(path.join(a.root, "NOTICE"), "");
   execFileSync("git", ["init", "-q", a.root]);
-  execFileSync("git", [
-    "-C",
-    a.root,
-    "add",
-    "LICENSE",
-    "NOTICE",
-    "dist",
-    "skills",
-    ".claude-plugin",
-    "package.json",
-  ]);
+  execFileSync("git", ["-C", a.root, "add", "LICENSE", "NOTICE", "dist", "skills", ".claude-plugin"]);
   // git tracks no FIFO, but one may take a tracked file's place
   fs.rmSync(path.join(a.root, "NOTICE"));
   execFileSync("mkfifo", [path.join(a.root, "NOTICE")]);
@@ -205,24 +170,19 @@ test("doctor compares only regular files, and what it cannot read counts as diff
 
 test("a manifest is read through a link, but only as a regular file of a sane size", () => {
   const a = plugin("manifests", "0.1.0");
-  for (const [name, read] of [
-    [".claude-plugin/plugin.json", versionAt],
-    ["package.json", packageVersionAt],
-  ] as const) {
-    const at = path.join(a.root, name);
-    if (process.platform !== "win32") {
-      // Some package managers link each file of an install
-      fs.renameSync(at, `${at}.real`);
-      fs.symlinkSync(`${at}.real`, at);
-      assert.equal(read(a.root), "0.1.0", name);
-      fs.rmSync(at);
-      execFileSync("mkfifo", [at]);
-      assert.equal(read(a.root), null, name);
-      fs.rmSync(at);
-    }
-    fs.writeFileSync(at, `${" ".repeat(2 * 1024 * 1024)}{"name":"sphica","version":"0.1.0"}`);
-    assert.equal(read(a.root), null, name);
+  const at = path.join(a.root, ".claude-plugin/plugin.json");
+  if (process.platform !== "win32") {
+    // Some package managers link each file of an install
+    fs.renameSync(at, `${at}.real`);
+    fs.symlinkSync(`${at}.real`, at);
+    assert.equal(versionAt(a.root), "0.1.0");
+    fs.rmSync(at);
+    execFileSync("mkfifo", [at]);
+    assert.equal(versionAt(a.root), null);
+    fs.rmSync(at);
   }
+  fs.writeFileSync(at, `${" ".repeat(2 * 1024 * 1024)}{"name":"sphica","version":"0.1.0"}`);
+  assert.equal(versionAt(a.root), null);
 });
 
 // The hooks run in exec form (args), which Claude Code before 2.1.139 skips without a word: capture and delivery would stop
@@ -236,17 +196,6 @@ test("fails a Claude Code older than 2.1.139, whose hooks would never run", () =
   assert.match(stripVTControlCharacters(now.lines.join("\n")), /✓ Claude Code app\s+2\.1\.288/);
   assert.ok(!now.issues.includes("Claude Code app"));
   assert.deepEqual(now.failures, []);
-});
-
-test("says when the npm i -g CLI is not installed", () => {
-  const out = stripVTControlCharacters(report(seen({ global: null })).lines.join("\n"));
-  assert.match(out, /○ npm i -g CLI\s+not installed/);
-});
-
-test("no npm i -g row when it is the same install as the running CLI", () => {
-  const same = plugin("one", "0.33.12");
-  const { lines } = report(seen({ cli: same, global: same }));
-  assert.equal(lines.filter((l) => l.includes("npm i -g CLI")).length, 0, lines.join("\n"));
 });
 
 test("versions compare numerically (0.10.9 < 0.10.18)", () => {
@@ -265,7 +214,6 @@ test("manifests other than sphica and missing roots have no version", () => {
   assert.equal(versionAt(other), null);
   assert.equal(versionAt(path.join(tmp, "missing")), null);
   assert.equal(versionAt(plugin("ok", "0.1.0").root), "0.1.0");
-  assert.equal(packageVersionAt(plugin("package-ok", "0.2.0").root), "0.2.0");
 });
 
 test("content comparison ignores host markers in the cache and .DS_Store", () => {
@@ -298,7 +246,7 @@ test("on the repository side, only files tracked by git are compared as shipped 
   fs.writeFileSync(path.join(repo.root, "dist", ".mcp.js.swp"), "");
   assert.deepEqual(differingFiles(repo.root, cache.root, { tracked: true }), []);
   assert.deepEqual(differingFiles(repo.root, cache.root), ["debug.log", "dist/.mcp.js.swp"]);
-  // Files that bundle builds and npm ships but git does not track exist on both sides
+  // Files that bundle builds and a release ships but git does not track exist on both sides
   for (const generated of ["THIRD_PARTY_NOTICES.md", "README.md"]) {
     fs.writeFileSync(path.join(repo.root, generated), generated);
     fs.writeFileSync(path.join(cache.root, generated), generated);
@@ -554,12 +502,33 @@ test("running from an old cached CLI does not call a newer install outdated", ()
     }),
   );
   assert.match(
-    out.lines.find((l) => l.includes("Plugin in this CLI")) ?? "",
+    out.lines.find((l) => l.includes("Running from")) ?? "",
     /\n +older than repository \(0\.10\.19\)/,
   );
   // The reason goes on the next line, so no newline means no reason
   assert.doesNotMatch(out.lines.find((l) => l.includes("Claude Code")) ?? "", /\n/);
   assert.deepEqual(out.updates, []);
+});
+
+// Which host runs doctor is not guessed from its path: separators and links differ, and the wrong host's fix would be named
+test("without a repository, an old running copy is told how to tell whether only its session is behind", () => {
+  for (const [name, cli] of [
+    ["Claude Code", "claude/plugins/cache/sphica/sphica/0.10.18c"],
+    ["Codex", "codex/plugins/cache/sphica/sphica/0.10.18c"],
+    ["reached through a link", "elsewhere/0.10.18c"],
+  ] as const) {
+    const out = report(
+      seen({
+        repository: null,
+        cli: plugin(cli, "0.10.18"),
+        claude: plugin("claude/plugins/cache/sphica/sphica/0.10.19c", "0.10.19"),
+      }),
+    );
+    const line = (out.lines.find((l) => l.includes("Running from")) ?? "").replace(/\s+/g, " ");
+    assert.match(line, /older than the newest installed here \(0\.10\.19\)/, name);
+    assert.match(line, /If your host's row below has a check mark, only this session is behind/, name);
+    assert.match(line, /\/reload-plugins in Claude Code, or reopen Codex/, name);
+  }
 });
 
 test("with the same version but different content, only the repository CLI shows as newer", () => {
@@ -740,14 +709,12 @@ test("reports a missing install even without a repository", () => {
 test("reports unobservable things as unknown, not missing", () => {
   const r = report(
     seen({
-      global: { unknown: "npm root -g failed" },
       claude: { unknown: "claude plugin list --json failed" },
       running: { unknown: "ps failed" },
     }),
   );
   // Running in-process on a terminal colors the markers. Strip them before comparing.
   const out = stripVTControlCharacters(r.lines.join("\n"));
-  assert.match(out, /○ npm i -g CLI\s+unknown \(npm root -g failed\)/);
   assert.match(out, /○ Claude Code\s+unknown \(claude plugin list --json failed\)/);
   assert.match(out, /○ Running MCP\s+unknown \(ps failed\)/);
   assert.match(out, /○ repository\s+not visible/);
@@ -755,39 +722,23 @@ test("reports unobservable things as unknown, not missing", () => {
   assert.deepEqual(r.issues, [], "unobservable items are not counted as fixes");
 });
 
-// npm and a claude installed by npm are .cmd shims on Windows, which execFile cannot start, and Windows has no ps or lsof
-test("on Windows, doctor says what it could not inspect instead of starting npm, claude, or ps by name", () => {
+// A claude installed by npm is a .cmd shim on Windows, which execFile cannot start, and Windows has no ps or lsof
+test("on Windows, doctor says what it could not inspect instead of starting claude or ps by name", () => {
   const empty = fs.mkdtempSync(path.join(tmp, "path-"));
   fs.writeFileSync(path.join(empty, "claude.cmd"), "");
-  // A node with no npm beside it, so the result does not depend on how the machine running the test installed node
-  const node = path.join(fs.mkdtempSync(path.join(tmp, "bare-node-")), "node.exe");
-  const s = observe(
-    tmp,
-    "win32",
-    { PATH: empty, PATHEXT: ".COM;.EXE;.BAT;.CMD", CODEX_HOME: noCodex.CODEX_HOME },
-    node,
-  );
+  const s = observe(tmp, "win32", {
+    PATH: empty,
+    PATHEXT: ".COM;.EXE;.BAT;.CMD",
+    CODEX_HOME: noCodex.CODEX_HOME,
+  });
   assert.deepEqual(s.running, { unknown: "not checked on Windows" });
   assert.deepEqual(s.claude, { unknown: "no claude.exe on PATH (an npm install puts claude.cmd there)" });
-  assert.deepEqual(s.global, { unknown: "no npm CLI next to node" });
   const out = stripVTControlCharacters(report(s).lines.join("\n"));
-  assert.match(out, /○ npm i -g CLI\s+unknown \(no npm CLI next to node\)/);
   assert.match(out, /○ Claude Code\s+unknown \(no claude\.exe on PATH/);
   assert.match(out, /○ Running MCP\s+unknown \(not checked on Windows\)/);
 });
 
-test("doctor finds the npm CLI next to node and claude.exe on a Windows PATH", () => {
-  const bin = fs.mkdtempSync(path.join(tmp, "node-"));
-  const win = path.join(bin, "node_modules", "npm", "bin", "npm-cli.js");
-  const posix = path.join(bin, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js");
-  assert.equal(npmCli(path.join(bin, "node.exe"), "win32"), null);
-  fs.mkdirSync(path.dirname(win), { recursive: true });
-  fs.writeFileSync(win, "");
-  assert.equal(npmCli(path.join(bin, "node.exe"), "win32"), win);
-  assert.equal(npmCli(path.join(bin, "node"), "darwin"), null);
-  fs.mkdirSync(path.dirname(posix), { recursive: true });
-  fs.writeFileSync(posix, "");
-  assert.equal(npmCli(path.join(bin, "node"), "darwin"), path.resolve(posix));
+test("doctor finds claude.exe on a Windows PATH", () => {
   const shims = fs.mkdtempSync(path.join(tmp, "a-"));
   const exes = fs.mkdtempSync(path.join(tmp, "b-"));
   fs.writeFileSync(path.join(shims, "claude.cmd"), "");
@@ -882,12 +833,12 @@ test("on Windows, codex is started the way PATH resolves it: codex.exe as is, np
   assert.deepEqual(codexCommand("darwin", {}, node), ["codex", ["--version"]]);
 });
 
-test("sphica --version prints the npm package version", () => {
+test("--version prints the plugin's version", () => {
   const out = execFileSync(process.execPath, [path.join(SRC, "cli.ts"), "--version"], {
     encoding: "utf8",
     env: { ...tmpEnv(), PATH: process.env.PATH ?? "", HOME: "/nonexistent" },
   });
-  assert.equal(out.trim().split(/\s+/)[0], packageVersionAt(REPO_PLUGIN));
+  assert.equal(out.trim().split(/\s+/)[0], versionAt(REPO_PLUGIN));
 });
 
 test("MCP serverInfo reports the manifest version", async () => {
@@ -934,27 +885,22 @@ test("MCP tools return failures with isError and a non-empty reason", async () =
   }
 });
 
-// Users who installed from npm have no repository. The CLI updates with `npm i -g` and the plugin with
-// `claude plugin update`, separately, so **without a baseline nobody reports the version gap**.
-test("reports a CLI and plugin version gap without a repository", () => {
-  const older = report(
-    seen({
-      cli: plugin("npm-cli-new", "0.15.0"),
-      claude: plugin("npm-claude-old/sphica/0.14.0", "0.14.0"),
-      codex: [plugin("npm-codex-old/plugins/cache/sphica/sphica/0.14.0", "0.14.0")],
-    }),
-  ).lines.join("\n");
-  assert.match(older, /Claude Code [^\n]*\n +older than this CLI \(0\.15\.0\)/);
-  assert.match(older, /Codex [^\n]*\n +older than this CLI \(0\.15\.0\)/);
-
-  // In the other direction (plugin newer), show the steps to upgrade the CLI.
-  const newer = report(
-    seen({
-      cli: plugin("npm-cli-old", "0.14.0"),
-      claude: plugin("npm-claude-new/sphica/0.16.0", "0.16.0"),
-    }),
-  ).lines.join("\n");
-  assert.match(newer, /npm i -g sphica@0\.16\.0/);
+// Users have no repository, and the two hosts are updated separately: whichever one doctor runs from, the older one is named
+test("without a repository, the older host is named and gets the update command, from either host", () => {
+  const old = plugin("gap-claude/sphica/0.14.0", "0.14.0");
+  const now = plugin("gap-codex/plugins/cache/sphica/sphica/0.15.0", "0.15.0");
+  for (const cli of [old, now]) {
+    const r = report(
+      seen({ cli, claude: { ...old, market: "sphica" }, codex: [{ ...now, market: "sphica" }] }),
+    );
+    const out = r.lines.join("\n");
+    assert.match(out, /Claude Code [^\n]*\n +older than the newest installed here \(0\.15\.0\)/);
+    assert.doesNotMatch(out, /Codex [^\n]*\n +older/);
+    assert.deepEqual(
+      r.updates.map((u) => u.who),
+      ["Claude Code"],
+    );
+  }
 });
 
 // With the same version, compare content too. Without a repository, suggest reinstalling.

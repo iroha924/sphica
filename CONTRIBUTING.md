@@ -46,7 +46,7 @@ A change to what ships (the MCP servers, the CLI, the hooks, the plugin Skills) 
 - `plugin/package.json`
 - `plugin/.claude-plugin/plugin.json`
 - `plugin/.codex-plugin/plugin.json`
-- the `version` of the npm source in `.claude-plugin/marketplace.json`
+- the `ref` of the source in `.claude-plugin/marketplace.json` (`plugin-v<version>`)
 
 The commit hook and CI tell you when a change needs this. If `main` releases while your pull request is open, CI stops at the version check: merge `main` into your branch and raise the four again, one patch above the new release.
 

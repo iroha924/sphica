@@ -225,8 +225,8 @@ await withTempDir(async (dir) => {
         why: "without the limit, long use of an unregistered project would fill the disk",
         fix: `prune spool/unregistered files older than 30 days in ${CAPTURE}`,
       });
-    // Do not rely on the doctor exit code. Plugin versions and install state depend on the local machine (such as an npm CLI that
-    // differs from the working tree), so it can be 1 for reasons unrelated to this check. Check only the database rows by content.
+    // Do not rely on the doctor exit code. Plugin versions and install state depend on the local machine (such as a plugin cache
+    // that differs from the working tree), so it can be 1 for reasons unrelated to this check. Check only the database rows by content.
     const doctor = runCli(["doctor"], dir, covDir);
     for (const [label, want] of [
       ["Schema version", /✓ Schema version\s+revision \d+/],

@@ -1,19 +1,19 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// scripts/lib/tarball-diff.mjs on tarballs made with the system tar, against a stand-in registry
+// scripts/lib/tarball-diff.mjs on tarballs made with the system tar, against a plugin tag in a throwaway origin
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { gitIn, treeOf } from "../../scripts/lib/plugin-tag.mjs";
 import { verdictFor } from "../../scripts/lib/tarball-diff.mjs";
 import { tempDir } from "./temp-dir.ts";
 
 const BASE: Record<string, string> = {
-  "package.json": JSON.stringify({ name: "sphica", version: "1.0.0", bin: { sphica: "dist/cli.js" } }),
+  "package.json": JSON.stringify({ name: "sphica", version: "1.0.0", private: true }),
   ".claude-plugin/plugin.json": JSON.stringify({ name: "sphica", version: "1.0.0" }),
   ".codex-plugin/plugin.json": JSON.stringify({ name: "sphica", version: "1.0.0" }),
   "dist/cli.js": "console.log(1);\n",
@@ -35,29 +35,27 @@ function tgz(files: Record<string, string>, executable: string[] = ["dist/cli.js
   return out;
 }
 
-/** A stand-in registry serving one published tarball, recording the URLs asked */
-function registry(published: string | null, integrity?: string) {
-  const asked: string[] = [];
-  const bytes = published ? fs.readFileSync(published) : Buffer.alloc(0);
-  const sri = integrity ?? `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
-  const get = async (url: string) => {
-    asked.push(url);
-    if (url === "https://registry.npmjs.org/sphica/1.0.0")
-      return published
-        ? Response.json({
-            dist: { tarball: "https://registry.npmjs.org/sphica/-/sphica-1.0.0.tgz", integrity: sri },
-          })
-        : new Response("{}", { status: 404 });
-    if (url === "https://registry.npmjs.org/sphica/-/sphica-1.0.0.tgz") return new Response(bytes);
-    return new Response("", { status: 500 });
-  };
-  return { get, asked };
+/** A repository whose origin has plugin-v1.0.0 made from the tarball, or no tag */
+function released(tarball: string | null) {
+  const dir = tempDir("tarball-diff-repo-");
+  const git = gitIn(dir);
+  git(["init", "-q", "work"]);
+  git(["init", "-q", "--bare", "origin.git"]);
+  const repo = gitIn(path.join(dir, "work"));
+  repo(["remote", "add", "origin", path.join(dir, "origin.git")]);
+  if (tarball) {
+    const tree = treeOf(repo, tarball, tempDir("tarball-diff-tree-"));
+    const as = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+    const commit = repo([...as, "commit-tree", tree, "-m", "x"]);
+    repo(["push", "-q", "origin", `${commit}:refs/tags/plugin-v1.0.0`]);
+  }
+  return { git: repo, origin: path.join(dir, "origin.git") };
 }
 
-const verdict = (packed: string, get: Parameters<typeof verdictFor>[0]["get"]) =>
-  verdictFor({ packed, name: "sphica", version: "1.0.0", work: tempDir("tarball-diff-work-"), get });
+const verdict = (packed: string, git: Parameters<typeof verdictFor>[0]["git"]) =>
+  verdictFor({ git, packed, version: "1.0.0", work: tempDir("tarball-diff-work-") });
 
-test("a tarball that differs from the release only in its versions and README is the same", async () => {
+test("a tarball that differs from the release only in its versions and README is the same", () => {
   const bumped = {
     ...BASE,
     "package.json": BASE["package.json"]?.replace("1.0.0", "1.0.1") ?? "",
@@ -65,15 +63,14 @@ test("a tarball that differs from the release only in its versions and README is
     ".codex-plugin/plugin.json": BASE[".codex-plugin/plugin.json"]?.replace("1.0.0", "1.0.1") ?? "",
     "README.md": "# Sphica, reworded\n",
   };
-  const { get, asked } = registry(tgz(BASE));
-  const v = await verdict(tgz(bumped), get);
+  const { git } = released(tgz(BASE));
+  const v = verdict(tgz(bumped), git);
   assert.equal(v.verdict, "same", v.reason);
-  assert.deepEqual(v.npm?.version, "1.0.0");
-  assert.equal(asked.length, 2);
+  assert.deepEqual(v.release?.version, "1.0.0");
 });
 
-test("bytes, the notices, a field beside the version, an added file, and the executable bit each make it differ", async () => {
-  const { get } = registry(tgz(BASE));
+test("bytes, the notices, a field beside the version, an added file, and the executable bit each make it differ", () => {
+  const { git } = released(tgz(BASE));
   const cases: [Record<string, string>, string[] | undefined, string][] = [
     [{ ...BASE, "dist/cli.js": "console.log(2);\n" }, undefined, "dist/cli.js"],
     [{ ...BASE, "THIRD_PARTY_NOTICES.md": "zod 4.6.6 MIT\n" }, undefined, "THIRD_PARTY_NOTICES.md"],
@@ -83,7 +80,7 @@ test("bytes, the notices, a field beside the version, an added file, and the exe
         "package.json": JSON.stringify({
           name: "sphica",
           version: "1.0.0",
-          bin: { sphica: "dist/other.js" },
+          private: false,
         }),
       },
       undefined,
@@ -93,32 +90,25 @@ test("bytes, the notices, a field beside the version, an added file, and the exe
     [BASE, [], "dist/cli.js"],
   ];
   for (const [files, executable, changed] of cases) {
-    const v = await verdict(tgz(files, executable), get);
+    const v = verdict(tgz(files, executable), git);
     assert.equal(v.verdict, "differs", changed);
     assert.deepEqual(v.paths, [changed]);
   }
 });
 
-test("a release the registry does not have, a tarball that fails its integrity, and an unreachable registry are unknown", async () => {
+test("a release without a plugin tag, a tarball that cannot be read, and an unreachable origin are unknown", () => {
   const packed = tgz(BASE);
-  assert.match((await verdict(packed, registry(null).get)).reason, /not published/);
-  const wrong = registry(tgz(BASE), `sha512-${Buffer.alloc(64).toString("base64")}`);
-  const v = await verdict(packed, wrong.get);
-  assert.equal(v.verdict, "unknown");
-  assert.match(v.reason, /does not match/);
-  const down = await verdict(packed, async () => {
-    throw new TypeError("fetch failed");
-  });
+  const none = verdict(packed, released(null).git);
+  assert.equal(none.verdict, "unknown");
+  assert.match(none.reason, /plugin-v1\.0\.0 does not exist/);
+  const { git, origin } = released(packed);
+  const broken = path.join(tempDir("tarball-diff-broken-"), "p.tgz");
+  fs.writeFileSync(broken, "not a tarball");
+  const unread = verdict(broken, git);
+  assert.equal(unread.verdict, "unknown");
+  assert.match(unread.reason, /could not be compared/);
+  fs.rmSync(origin, { recursive: true });
+  const down = verdict(packed, git);
   assert.equal(down.verdict, "unknown");
-  assert.match(down.reason, /could not be read \(TypeError\)/);
-});
-
-test("a registry that points the tarball elsewhere is not followed", async () => {
-  const get = async (url: string) =>
-    url.endsWith("/sphica/1.0.0")
-      ? Response.json({ dist: { tarball: "https://example.com/sphica.tgz", integrity: "sha512-x" } })
-      : new Response("", { status: 500 });
-  const v = await verdict(tgz(BASE), get);
-  assert.equal(v.verdict, "unknown");
-  assert.match(v.reason, /outside itself/);
+  assert.match(down.reason, /origin could not be read/);
 });

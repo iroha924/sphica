@@ -34,7 +34,7 @@ Codex では、このページの `/sphica:trace` を `$sphica:trace` と書き�
 
 ### 過去のセッションを取り込む
 
-`sphica init --history` を流すと、リポジトリの過去のセッションもホストのログから取り込みます。読むのは、Claude Code の `~/.claude/projects` の transcript と、Codex の `~/.codex/sessions` の rollout です。
+`/sphica:init --history` を流すと、リポジトリの過去のセッションもホストのログから取り込みます。読むのは、Claude Code の `~/.claude/projects` の transcript と、Codex の `~/.codex/sessions` の rollout です。
 Claude Code は `cleanupPeriodDays`（既定 30 日）より古い transcript を消すので、入れたら早めに取り込んでください。
 
 記録と同じ形で書きます。取り込むのは、あなたの発言、ターンごとの最後の返答、AskUserQuestion の答え、編集ツールが変えたファイルです（git status で分かるファイルは取り込みません）。

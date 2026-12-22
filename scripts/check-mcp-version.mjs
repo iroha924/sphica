@@ -78,7 +78,7 @@ function main() {
   // The plugin channel version lives in several places (VERSION_SOURCES). Bumping only some of them does not deliver, so check all of them.
   // Measured (2026-09-09): while the Claude side was bumped 13 times, **the Codex side stayed at its initial 0.1.0
   // and was never bumped.** This gate only checked the Claude side, so the promise to stop a forgotten bump
-  // held for one side only. The npm package and every manifest move to the same version whenever shipped files change.
+  // held for one side only. The package and every manifest move to the same version whenever shipped files change.
   const PACKAGE = VERSION_SOURCES.package.file;
   const MANIFESTS = Object.entries(VERSION_SOURCES).filter(([name]) => name !== "package");
   const MANIFEST_FILES = new Set(MANIFESTS.map(([, v]) => v.file));
@@ -107,8 +107,8 @@ function main() {
   if (pluginVersion.localeCompare(packageVersion, undefined, { numeric: true }) > 0)
     fail({
       where: PACKAGE,
-      what: `the plugin channel is at ${pluginVersion}, ahead of the npm package at ${packageVersion}`,
-      why: "the marketplace installs the npm version its manifest names, so a channel ahead of npm points at a release that does not exist",
+      what: `the plugin channel is at ${pluginVersion}, ahead of plugin/package.json at ${packageVersion}`,
+      why: "the release makes the plugin tag from plugin/package.json's version, so a channel ahead of it points at a tag that will not exist",
       fix: `set ${PACKAGE} to ${pluginVersion}, or bring the manifests back to ${packageVersion}`,
     });
 
@@ -184,7 +184,7 @@ function main() {
     (!oldPackageVersion || compare(packageVersion, oldPackageVersion) > 0) &&
     (!oldPluginVersion || compare(pluginVersion, oldPluginVersion) > 0) &&
     packageVersion === pluginVersion;
-  // The exemption covers the bump only: npm and the plugin channel still have to agree
+  // The exemption covers the bump only: the package and the plugin channel still have to agree
   const dependenciesOnly = changed.every((f) => DEPENDENCY_INPUTS.has(f)) && packageVersion === pluginVersion;
   // On main there is no pull request CI to leave the decision to, so a direct commit there gets today's rule
   const onMain = (() => {
@@ -225,7 +225,7 @@ function main() {
       : []),
     finding({
       where: changed[0],
-      what: `${changed.length} package input(s) changed, but the npm package and the plugin manifests were not bumped together (${changed.join(", ")})`,
+      what: `${changed.length} package input(s) changed, but plugin/package.json and the plugin manifests were not bumped together (${changed.join(", ")})`,
       why: "Claude Code and Codex run a marketplace plugin from a copy cached per version, so without a bump the change never reaches a session (invariant version-sync)",
       fix: `bump ${PACKAGE} and the plugin manifests to one new version above ${oldPackageVersion ?? packageVersion}, after \`bun run release:plan\` reports the release kind`,
     }),
@@ -245,8 +245,8 @@ function main() {
     if (v.tree !== git("write-tree").trim()) return "the verdict is for another tree";
     // The base's release is what the tarball was compared with; a push to main reuses its pull request's verdict, whose base commit differs
     const released = sameName(ref) ? JSON.parse(at(ref, PACKAGE)).version : undefined;
-    if (v.npm?.version !== released)
-      return `the verdict compared with ${v.npm?.version ?? "no release"}, not the base's ${released ?? "release"}`;
+    if (v.release?.version !== released)
+      return `the verdict compared with ${v.release?.version ?? "no release"}, not the base's ${released ?? "release"}`;
     return null;
   }
 }

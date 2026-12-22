@@ -3,8 +3,8 @@
 
 // Looks after this machine's database (~/.sphica/sphica.db). The owner runs these locally, with the owner connection (no authorizer).
 //
-//   sphica init                 creates the database and applies db/schema.sql. Safe to run again (an older revision is migrated)
-//   sphica doctor --reindex     rebuilds the full-text index (FTS) when doctor finds it broken, and clears deleted text left in the file
+//   init                 creates the database and applies db/schema.sql. Safe to run again (an older revision is migrated)
+//   doctor --reindex     rebuilds the full-text index (FTS) when doctor finds it broken, and clears deleted text left in the file
 
 import fs from "node:fs";
 import path from "node:path";
@@ -17,12 +17,11 @@ import { clearDeletedText, connectWriter } from "./db-write.ts";
 import { dbFile, iso, SCHEMA_REVISION, sqliteCode } from "./db.ts";
 import { withFileLock } from "./file-lock.ts";
 import { outside } from "./panel.ts";
-import { packageVersionAt, ROOT } from "./plugin.ts";
 import { settleForMigration } from "./reconcile.ts";
 import { generationOf } from "./sqlite.ts";
-import { plural } from "./text.ts";
+import { plural, skill } from "./text.ts";
 
-/** Indented like other CLI output (the db command in cli.ts adds the heading and closing) */
+/** Indented like other CLI output (init in cli.ts adds the heading and closing) */
 const say = (text: string) => console.log(indent(text));
 
 // assets.ts alone decides where bundled files live (the shipped package and the working tree differ).
@@ -143,7 +142,7 @@ class Stop extends Error {
     super(
       advice
         ? advice(revision, rows)
-        : `The database has ${plural(rows.length, "row")} that revision ${revision} cannot take, and Sphica writes no such row (listed below). Fix the rows, or forget a listed source with /sphica:forget on the Sphica version that still opens this database, then run \`sphica init\` again`,
+        : `The database has ${plural(rows.length, "row")} that revision ${revision} cannot take, and Sphica writes no such row (listed below). Fix the rows, or forget a listed source with ${skill("forget")} on the Sphica version that still opens this database, then run ${skill("init")} again`,
     );
     this.list = listed(rows);
   }
@@ -232,7 +231,7 @@ export function migrate(file: string = dbFile(), dir: string = MIGRATIONS()): nu
         const script = MIGRATION(dir, r);
         if (!fs.existsSync(script))
           throw new Error(
-            `This Sphica has no migration script for revision ${r} (${script} is missing). Reinstall sphica (\`npm i -g sphica@${packageVersionAt(ROOT) ?? "latest"}\`), then run \`sphica init\` again.`,
+            `This Sphica has no migration script for revision ${r} (${script} is missing). Reinstall the Sphica plugin, then run ${skill("init")} again.`,
           );
         raw.exec("pragma foreign_keys = off");
         try {
@@ -275,7 +274,7 @@ export function migrate(file: string = dbFile(), dir: string = MIGRATIONS()): nu
         }
         const retry =
           sqliteCode(e) === SQLITE_BUSY
-            ? " Another process is writing to the database. Run `sphica init` again when it has finished."
+            ? ` Another process is writing to the database. Run ${skill("init")} again when it has finished.`
             : "";
         throw new Error(
           `${said}. No migration step was committed: the database is still at revision ${from}, and there is no need to replace it with a backup (${left}).${retry}${list}`,
@@ -285,7 +284,7 @@ export function migrate(file: string = dbFile(), dir: string = MIGRATIONS()): nu
       const state =
         now === null
           ? "The committed revision could not be confirmed after the failure"
-          : `The database is now at revision ${now} (this run, or another \`sphica init\` running at the same time, migrated it that far)`;
+          : `The database is now at revision ${now} (this run, or another init running at the same time, migrated it that far)`;
       throw new Error(
         `${said}. ${state}. The database before migrating is at ${outside(backup)} (anything recorded after it was made is not in it). To go back to it, close every session using Sphica, move ${outside(base)}, ${outside(base)}-wal, and ${outside(base)}-shm in ${outside(path.dirname(file))} aside, then copy the backup to ${outside(file)}.${list}`,
       );
@@ -319,7 +318,7 @@ export function dbInit(file: string = dbFile()): void {
     if (got === SCHEMA_REVISION) say(`Already exists: ${outside(file)} (revision ${got})`);
     else if (got > SCHEMA_REVISION)
       say(
-        `Already exists: ${outside(file)} (revision ${got}, made by a newer Sphica; this one expects ${SCHEMA_REVISION}. Update sphica.)`,
+        `Already exists: ${outside(file)} (revision ${got}, made by a newer Sphica; this one expects ${SCHEMA_REVISION}. Update the Sphica plugin.)`,
       );
     else {
       migrate(file);
@@ -350,7 +349,7 @@ export function dbInit(file: string = dbFile()): void {
     // Copying is not used: stopping midway leaves a partial database.
     const taken = () =>
       new Error(
-        `${outside(file)} already exists (another sphica init created it first). Run this again to check it.`,
+        `${outside(file)} already exists (another init created it first). Run this again to check it.`,
       );
     withFileLock(`${file}.init.lock`, () => {
       if (fs.existsSync(file)) throw taken();

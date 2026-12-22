@@ -16,7 +16,7 @@ import {
   withoutReleaseVersion,
 } from "./lib/release-scope.mjs";
 import { latestRun, verdictMismatch } from "./lib/release-verdict.mjs";
-import { observe, settingsState } from "./lib/repo-settings.mjs";
+import { repoSettings } from "./lib/repo-settings.mjs";
 import { runsFrom } from "./lib/same-tree.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -170,19 +170,12 @@ const actions =
         "read the /sphica:review result of the last head; fix or decline each finding and resolve every thread",
         `git tag v${packageVersion} <PR head> && git push origin v${packageVersion}`,
         "hand the run URL release.yml comments on the PR to the owner",
-        "owner: approve the npm-release environment on the run page (the run then publishes, merges, and creates the GitHub Release)",
+        "owner: approve the plugin-release environment on the run page (the run then pushes the plugin tag, merges, and creates the GitHub Release)",
         "gh run watch <run-id> --exit-status",
         "bun run release:status",
         "update the Claude and Codex plugin caches and restart sessions",
       ];
-const unseen = { status: null, body: null };
-const settings =
-  kind === "none"
-    ? []
-    : settingsState({
-        immutable: repo ? observe(gh, `repos/${repo}/immutable-releases`) : unseen,
-        actions: repo ? observe(gh, `repos/${repo}/actions/permissions`) : unseen,
-      });
+const settings = kind === "none" ? [] : repoSettings(gh, repo);
 const plan = {
   base: ref,
   compared: "index",
@@ -203,7 +196,7 @@ if (json) {
   console.log(`release kind: ${label}`);
   console.log(`compared: ${ref}..index (HEAD ${plan.commit})`);
   console.log(
-    `version: npm ${packageVersion} / plugin ${versions.claude} / marketplace ${versions.marketplace} / Codex ${versions.codex}`,
+    `version: package ${packageVersion} / plugin ${versions.claude} / marketplace ${versions.marketplace} / Codex ${versions.codex}`,
   );
   if (files.length) console.log(`inputs: ${files.map(shown).join(", ")}`);
   if (verdict) console.log(`release verdict: ${verdict.same ? "same" : "not usable"}: ${verdict.reason}`);
