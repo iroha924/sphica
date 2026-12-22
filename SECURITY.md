@@ -21,7 +21,7 @@ After a fix is released, a GitHub Security Advisory is published and the reporte
 In scope:
 
 - The Claude Code and Codex plugin released from this repository: the MCP servers, the hooks, the CLI, and the Skills
-- The `sphica` package on npm: it is deprecated, 0.6.78 is its last version, and it gets no fixes. Report one that shows the same problem in the current release
+- The `sphica` package on npm: 0.6.78 is its last version, and it gets no fixes. Report one that shows the same problem in the current release
 - The release pipeline in `.github/workflows/`
 
 Out of scope. Please report these to their own projects:

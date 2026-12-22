@@ -569,9 +569,8 @@ export const UPDATE_NOTE =
 const RELOAD = { claude: "/reload-plugins or a new session", codex: "reopening Codex" };
 
 /**
- * The plugin section of doctor. **The baseline is the repository** (or each host's installed version when absent); the running
- * CLI is never the baseline. Using the cached CLI on an old session's PATH as the baseline would call
- * the newer one "old".
+ * The plugin section of doctor. **The baseline is the repository**, or the newest install when there is none. The running copy is one
+ * of those installs, never the baseline for being the one that runs: an old session's copy would call the newer one "old".
  */
 export function report(
   s: Seen,
@@ -609,11 +608,12 @@ export function report(
       `${version}${i ? faint(outside(short(i.root))) : ""}${faint(aside)}${note ? `\n${indent}${caution(outside(note))}` : ""}`,
     );
   };
+  const claudes = unknown(s.claude) || !s.claude ? [] : [s.claude, ...(s.claudeAlso ?? [])];
   // **Usually there is no repository.** The two hosts are updated separately, so the newest install here shows which one is behind.
   // The running one comes first: at equal versions it is the baseline whose contents the others are compared with
   const base =
     s.repository ??
-    [s.cli, ...(unknown(s.claude) || !s.claude ? [] : [s.claude, ...(s.claudeAlso ?? [])]), ...s.codex]
+    [s.cli, ...claudes, ...s.codex]
       .filter((i) => i.version && fs.existsSync(i.root))
       .reduce<Install | null>(
         (best, i) => (best && compareVersions(i.version ?? "", best.version ?? "") <= 0 ? best : i),
@@ -654,7 +654,11 @@ export function report(
   if (s.repository) row("repository", s.repository);
   else say("none", "repository", "not visible. Comparing the installs with each other");
 
-  row("Running from", s.cli, against(s.cli).note);
+  const running = against(s.cli);
+  // Without a repository the newer one is installed already, so only this session is behind
+  const reload =
+    running.update && !s.repository ? `. Fix with ${RELOAD.claude} (in Codex, ${RELOAD.codex})` : "";
+  row("Running from", s.cli, running.note && `${running.note}${reload}`);
 
   if (unknown(s.claude)) say("none", "Claude Code", `unknown (${s.claude.unknown})`);
   else if (s.claude === null) say("none", "Claude Code", "not installed");
@@ -662,7 +666,7 @@ export function report(
     const several = s.claudeAlso?.length
       ? "installed from several marketplaces. Claude Code decides which one it uses"
       : undefined;
-    for (const i of [s.claude, ...(s.claudeAlso ?? [])]) {
+    for (const i of claudes) {
       const { note, update } = against(i);
       if (update) add(UPDATE.claude(i.market ?? UNNAMED));
       row("Claude Code", i, note ?? several);
@@ -735,11 +739,7 @@ export function report(
       continue;
     }
     const codex = r.root.startsWith(`${s.codexCache}/`);
-    const candidates = codex
-      ? s.codex
-      : unknown(s.claude) || !s.claude
-        ? []
-        : [s.claude, ...(s.claudeAlso ?? [])];
+    const candidates = codex ? s.codex : claudes;
     // Only the install of the same marketplace says whether this server is behind
     const installed = candidates.find((i) => path.dirname(i.root) === path.dirname(r.root ?? ""));
     const again = RELOAD[codex ? "codex" : "claude"];

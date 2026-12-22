@@ -14,7 +14,7 @@ Everything ships as one plugin, for Claude Code and Codex alike. Each release pu
 | `deliver.js` | The host's hooks, at session start and when a subagent starts, at each prompt, before a file is read or edited, and before a shell command | Finds the records that apply and hands them to the agent as context |
 | `mcp.js` | The host, as an MCP server | The read server: status, search, read, overview, export, fields, and the review tools |
 | `mcp-record.js` | The host, as an MCP server | The record server: the only way records are written, and the only way sources are removed |
-| `cli.js` | The agent, when the user calls the init, doctor, or uninstall Skill | `init`, `doctor`, and `uninstall` |
+| `cli.js` | The agent, in the init and uninstall Skills (only when the user calls them) and the doctor Skill | `init`, `doctor`, and `uninstall` |
 
 A sixth bundled file, `git-worker.js`, is a child process the others start when they need to compare the working tree: it runs git with a deadline, in a git directory of Sphica's own.
 
@@ -65,7 +65,7 @@ Write connections live in one module, and a check in CI proves the read server c
 
 ## Release
 
-A release is built by GitHub Actions from a tag on the head of a pull request whose checks passed. Only after the maintainer approves the release environment does it attest the built tarball and push its files as the tag `plugin-v<version>`, which nobody can replace or delete. The same run then merges the pull request, which makes `main` name the new tag, and creates the GitHub Release with the tarball. The tag comes before the merge, so the marketplace file on `main` never names a version that does not exist.
+A release is built by GitHub Actions from a tag on the head of a pull request whose checks passed. Only after the maintainer approves the release environment does it attest the built tarball and push its files as the tag `plugin-v<version>`, which a repository rule keeps anyone from replacing or deleting. The same run then merges the pull request, which makes `main` name the new tag, and creates the GitHub Release with the tarball. The tag comes before the merge, so the marketplace file on `main` never names a version that does not exist.
 
 ## Where things are
 

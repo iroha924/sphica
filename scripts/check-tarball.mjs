@@ -184,7 +184,7 @@ function main() {
         where: "sphica --version (tarball CLI)",
         what: `the CLI reports ${named}, but the package is ${version}`,
         why: "doctor and the hooks compare versions by what the CLI reports",
-        fix: "check that the bundle reads its version from plugin/package.json, then bundle and pack again",
+        fix: "check that the bundle reads its version from plugin/.claude-plugin/plugin.json, then bundle and pack again",
       });
     cli("--help");
     cli("doctor", "--help");

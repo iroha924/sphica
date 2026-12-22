@@ -27,7 +27,8 @@ const FAKES = {
 const a = process.argv.slice(2);
 fs.appendFileSync(process.env.CALLS, "git " + a.join(" ") + "\\n");
 if (a[0] === "rev-parse" && a[1].endsWith("^2")) console.log(process.env.FAKE_SECOND || "${COMMIT}");
-else if (a[0] === "rev-parse" && a[1].endsWith("^{tree}")) console.log(process.env.FAKE_TREE || "tree");
+else if (a[0] === "rev-parse" && a[1].endsWith("^{tree}")) console.log(a[1].startsWith("tree") ? "tree" : process.env.FAKE_TREE || "tree");
+else if (a[0] === "rev-parse" && a[1].endsWith(":plugin")) console.log(a[1].startsWith("tree") ? "plugin" : process.env.FAKE_PLUGIN || "plugin");
 else if (a[0] === "write-tree") console.log("tree");
 else if (a[0] === "show") console.log(JSON.stringify({ plugins: [{ name: "sphica", source: process.env.FAKE_NPM_SOURCE ? { source: "npm", version: "1.2.3" } : { ref: process.env.FAKE_MARKETPLACE || "plugin-v1.2.3" } }] }));
 else if (a[0] === "ls-remote" && a[2].startsWith("refs/tags/plugin-v")) { if (!process.env.FAKE_NO_PLUGIN_TAG) console.log("${"e".repeat(40)}\trefs/tags/plugin-v1.2.4\\n${"e".repeat(40)}\trefs/tags/plugin-v1.2.2\\n${"e".repeat(40)}\trefs/tags/plugin-v1.2.3"); }
@@ -216,6 +217,14 @@ test("release-finish --dry-run checks the release main names and creates or post
   assert.doesNotMatch(calls, /release create|release view|pr comment/);
   // Of the PRs that contain the tag commit, the release PR is the one whose head it is
   assert.match(calls, /gh api repos\/o\/r\/pulls\/7\n/);
+});
+
+// A pull request that changes the tag's .gitattributes would otherwise fail its own dry run, and so could never be released
+test("release-finish --dry-run compares only the plugin's files with a tag made before the change", () => {
+  assert.equal(finish(["--dry-run"], { FAKE_TREE: "other" }).status, 0);
+  const { status, stderr } = finish(["--dry-run"], { FAKE_PLUGIN: "other" });
+  assert.equal(status, 1);
+  assert.match(stderr, /plugin-v1\.2\.3 does not hold the files/);
 });
 
 test("release-finish --dry-run says there is no release to check while main names no plugin tag", () => {

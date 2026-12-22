@@ -94,7 +94,7 @@ test("a database of an older generation, a newer revision, or no schema is refus
   assert.throws(() => connectReader(empty), /\/sphica:init/);
 });
 
-// An empty file would look like zero records. Only `sphica init` creates the database.
+// An empty file would look like zero records. Only init creates the database.
 test("a missing database is not created, and it stops", () => {
   const missing = path.join(os.tmpdir(), `sphica-missing-${process.pid}.db`);
   assert.throws(() => connectReader(missing), /\/sphica:init/);

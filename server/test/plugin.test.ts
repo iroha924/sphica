@@ -170,21 +170,19 @@ test("doctor compares only regular files, and what it cannot read counts as diff
 
 test("a manifest is read through a link, but only as a regular file of a sane size", () => {
   const a = plugin("manifests", "0.1.0");
-  for (const [name, read] of [[".claude-plugin/plugin.json", versionAt]] as const) {
-    const at = path.join(a.root, name);
-    if (process.platform !== "win32") {
-      // Some package managers link each file of an install
-      fs.renameSync(at, `${at}.real`);
-      fs.symlinkSync(`${at}.real`, at);
-      assert.equal(read(a.root), "0.1.0", name);
-      fs.rmSync(at);
-      execFileSync("mkfifo", [at]);
-      assert.equal(read(a.root), null, name);
-      fs.rmSync(at);
-    }
-    fs.writeFileSync(at, `${" ".repeat(2 * 1024 * 1024)}{"name":"sphica","version":"0.1.0"}`);
-    assert.equal(read(a.root), null, name);
+  const at = path.join(a.root, ".claude-plugin/plugin.json");
+  if (process.platform !== "win32") {
+    // Some package managers link each file of an install
+    fs.renameSync(at, `${at}.real`);
+    fs.symlinkSync(`${at}.real`, at);
+    assert.equal(versionAt(a.root), "0.1.0");
+    fs.rmSync(at);
+    execFileSync("mkfifo", [at]);
+    assert.equal(versionAt(a.root), null);
+    fs.rmSync(at);
   }
+  fs.writeFileSync(at, `${" ".repeat(2 * 1024 * 1024)}{"name":"sphica","version":"0.1.0"}`);
+  assert.equal(versionAt(a.root), null);
 });
 
 // The hooks run in exec form (args), which Claude Code before 2.1.139 skips without a word: capture and delivery would stop
@@ -510,6 +508,20 @@ test("running from an old cached CLI does not call a newer install outdated", ()
   // The reason goes on the next line, so no newline means no reason
   assert.doesNotMatch(out.lines.find((l) => l.includes("Claude Code")) ?? "", /\n/);
   assert.deepEqual(out.updates, []);
+});
+
+test("without a repository, an old running copy is told how to reach the newer install", () => {
+  const out = report(
+    seen({
+      repository: null,
+      cli: plugin("claude/plugins/cache/sphica/sphica/0.10.18c", "0.10.18"),
+      claude: plugin("claude/plugins/cache/sphica/sphica/0.10.19c", "0.10.19"),
+    }),
+  );
+  assert.match(
+    out.lines.find((l) => l.includes("Running from")) ?? "",
+    /older than the newest installed here \(0\.10\.19\)\. Fix with \/reload-plugins or a new session/,
+  );
 });
 
 test("with the same version but different content, only the repository CLI shows as newer", () => {

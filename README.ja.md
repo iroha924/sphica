@@ -13,8 +13,8 @@ Sphica は、Claude Code や Codex と決めたことを、却下した案とそ
 
 <sub>実際のセッションを早送りしたものです。Claude Code は Sphica のツールを初めて使うときに許可を求めますが、このデモでは先に許可しています。</sub>
 
-[![Release](https://img.shields.io/github/v/release/iroha924/sphica?label=sphica)](https://github.com/iroha924/sphica/releases/latest)
-[![License](https://img.shields.io/github/license/iroha924/sphica)](https://github.com/iroha924/sphica/blob/main/LICENSE)
+[![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Firoha924%2Fsphica%2Fmain%2Fplugin%2Fpackage.json&query=%24.version&prefix=v&label=sphica&color=blue)](https://github.com/iroha924/sphica/releases/latest)
+[![License](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Firoha924%2Fsphica%2Fmain%2Fplugin%2Fpackage.json&query=%24.license&label=license&color=blue)](https://github.com/iroha924/sphica/blob/main/LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/iroha924/sphica/badge)](https://scorecard.dev/viewer/?uri=github.com/iroha924/sphica)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14787/badge)](https://www.bestpractices.dev/projects/14787)
 [![SLSA Build L2](https://img.shields.io/badge/SLSA-Build%20L2-green)](https://github.com/iroha924/sphica/blob/main/docs/ja/verify-release.md)
@@ -39,7 +39,7 @@ PR や過去のセッションの取り込み、レビュー、決定をファ�
 
 - Node.js 24.15 以上
 - Claude Code 2.1.139 以降か Codex（両方でもよい）
-- `git`（登録するリポジトリを見分けるため）
+- `git`（プラグインを入れるときと、登録するリポジトリを見分けるため）
 - GitHub から取り込む場合（`/sphica:harvest`、`/sphica:glean`）: GitHub CLI（`gh`）。`gh auth login` でログインしておく
 
 ## インストール

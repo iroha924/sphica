@@ -72,7 +72,7 @@ function finish({ tag, commit, merge, pull, tgz }) {
     // merged cannot be deleted
     run("git", ["fetch", "--quiet", "origin", "main"]);
     const live = marketplaceVersion("FETCH_HEAD");
-    // Only before 0.7.0, the first release from GitHub, is merged. Remove this case in the next pull request
+    // An entry that names no plugin tag has no release to check
     if (!live) {
       console.log("main names no plugin tag yet, so there is no release to check (dry run)");
       return;
@@ -127,7 +127,10 @@ function finish({ tag, commit, merge, pull, tgz }) {
     }
     const plugin = fetchPluginTag(git, version);
     if (!plugin) fail(`${pluginTag(version)} is not on origin`);
-    if (git(["rev-parse", `${plugin}^{tree}`]) !== treeOf(git, tgz, path.join(dir, "tag")))
+    // A change to what stands beside plugin/ must not fail its own dry run against a tag made before it
+    const part = dryRun ? ":plugin" : "^{tree}";
+    const packed = treeOf(git, tgz, path.join(dir, "tag"));
+    if (git(["rev-parse", `${plugin}${part}`]) !== git(["rev-parse", `${packed}${part}`]))
       fail(`${pluginTag(version)} does not hold the files of the attested tarball`);
 
     // 3. The merge made it what users install

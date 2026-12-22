@@ -435,8 +435,8 @@ export function mask(text: string): string {
  */
 export const reason = (e: unknown): string => explain(e, 0) || "unknown failure";
 
-/** A Sphica Skill as each host's user types it. The CLI is not on anyone's PATH, so no message names a `sphica` command */
-export const skill = (name: "init" | "doctor", flags = ""): string => {
+/** A Sphica Skill as each host's user types it. The CLI is not on anyone's PATH, so no message tells the user to run a `sphica` command */
+export const skill = (name: "init" | "doctor" | "glean", flags = ""): string => {
   const typed = `sphica:${name}${flags && ` ${flags}`}`;
   return `\`/${typed}\` (\`$${typed}\` in Codex)`;
 };

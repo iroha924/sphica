@@ -32,7 +32,7 @@ It exits 1 when something failed; the output is still the answer. These are all 
 
 | Flag | What it does |
 |---|---|
-| `--audit-quotes` | Lists saved decisions that rest on words someone else said. It only reads |
+| `--audit-quotes` | Lists saved adoptions and reasons that rest on quoted words. It only reads |
 | `--reindex` | Rebuilds the search index and clears deleted text left in the database file. It writes: use it only when the user asks for it, or agrees after you show that doctor calls the index broken |
 
 When a sandbox keeps it from reading `~/.sphica` or starting `claude` and `codex` (Codex may), ask the user to approve this one command

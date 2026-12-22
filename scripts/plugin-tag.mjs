@@ -2,7 +2,7 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Pushes the tag users install from, made from a packed tarball. release.yml's publish job runs it after the owner's approval.
+// Pushes the tag users install from, made from a packed tarball. release.yml's plugin-tag job runs it after the owner's approval.
 // Usage: node scripts/plugin-tag.mjs --tgz <tarball> [--remote <origin>] (pushing to GitHub needs GH_TOKEN or a gh login)
 // It never replaces a tag: a version that has one is released already.
 

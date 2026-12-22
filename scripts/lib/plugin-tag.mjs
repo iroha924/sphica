@@ -64,6 +64,7 @@ export function treeOf(git, tgz, work) {
     ...process.env,
     GIT_DIR: gitDir,
     GIT_WORK_TREE: tree,
+    GIT_INDEX_FILE: path.join(gitDir, "index"),
     GIT_OBJECT_DIRECTORY: git(["rev-parse", "--path-format=absolute", "--git-path", "objects"]),
     GIT_ATTR_NOSYSTEM: "1",
   };

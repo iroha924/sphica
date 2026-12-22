@@ -156,7 +156,7 @@ test("a change to README.md alone needs no version bump, staged on main or in a 
   }
 });
 
-test("even for server.ts, once shipped only via npm, bumping only the npm package version fails and matching the plugin channel passes", () => {
+test("for server.ts, bumping only the package version fails and bumping every version passes", () => {
   const r = repo();
   try {
     bump(r.dir, "1.0.0");
@@ -416,7 +416,7 @@ test("--verdict lets a dependency-only change through only on same, for this tre
     assert.match(same.stdout, /matches the last release/);
     for (const [fields, why] of [
       [{ verdict: "differs", reason: "1 shipped file(s) differ" }, /verdict is differs/],
-      [{ verdict: "unknown", reason: "sphica@1.0.0 is not published" }, /verdict is unknown/],
+      [{ verdict: "unknown", reason: "plugin-v1.0.0 is not on origin" }, /verdict is unknown/],
       [{ tree: "0".repeat(40) }, /another tree/],
       [{ release: { version: "0.9.0", commit: "x" } }, /compared with 0\.9\.0, not the base's 1\.0\.0/],
     ] as const) {
@@ -461,12 +461,12 @@ test("a same verdict for HEAD does not cover a dependency change staged after it
   }
 });
 
-test("neither --defer-deps nor a same verdict lets npm and the plugin channel versions part", () => {
+test("neither --defer-deps nor a same verdict lets the package and plugin versions part", () => {
   const r = repo();
   try {
     const base = dependencyChange(r);
     bumpPackage(r.dir, "1.0.1");
-    r.git("commit", "-qam", "bump npm alone");
+    r.git("commit", "-qam", "bump the package alone");
     for (const flag of [["--defer-deps"], ["--verdict", verdictFile(r, base)]]) {
       const res = check(r.dir, "--base", base, ...flag);
       assert.equal(res.status, 1, `${flag[0]}: ${res.stdout}`);

@@ -345,8 +345,7 @@ jobs:
     # Does not start until the owner approves
     environment: plugin-release
     permissions:
-      # Pushes the plugin tag
-      contents: write
+      contents: read
       pull-requests: read
       issues: read
       actions: read
@@ -443,6 +442,46 @@ jobs:
           subject-path: ${{ runner.temp }}/release/${{ needs.prepare.outputs.tgz }}
           sbom-path: ${{ runner.temp }}/sbom/sbom.cdx.json
 
+  # Apart from publish, so the token that can write to the repository is never in the job that can sign. It starts only after publish,
+  # and so after the owner's approval
+  plugin-tag:
+    name: plugin tag
+    needs: [prepare, publish]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.21.0"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tarball
+          path: ${{ runner.temp }}/release
+
+      - name: Is it the same tarball that was checked
+        env:
+          TGZ: ${{ needs.prepare.outputs.tgz }}
+          SHA512: ${{ needs.prepare.outputs.sha512 }}
+        run: |
+          set -e
+          actual="$(sha512sum "$RUNNER_TEMP/release/$TGZ" | cut -d' ' -f1)"
+          test "$actual" = "$SHA512"
+
       # The tag can never be replaced. Do not rerun this job after this step succeeds (to change what shipped, bump the version and release again)
       - name: Push the plugin tag
         env:
@@ -452,7 +491,7 @@ jobs:
 
   merge:
     name: merge
-    needs: [prepare, publish]
+    needs: [prepare, plugin-tag]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -559,7 +598,7 @@ jobs:
   # was pushed and the PR merged decides the recovery
   report-failure:
     name: report failure
-    needs: [sbom, prepare, publish, merge, finish]
+    needs: [sbom, prepare, publish, plugin-tag, merge, finish]
     if: always() && github.event_name == 'push' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5

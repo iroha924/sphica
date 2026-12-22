@@ -75,10 +75,11 @@ test("a version that has a tag is refused, and the tag stays as it was", () => {
 
 test("a git that rewrites line endings installs the tag's bytes unchanged", () => {
   const { publish, origin, git, work } = setup();
-  assert.equal(publish(tarball("1.2.3")).status, 0);
+  // Only LF: git leaves a file that already holds a CRLF alone, so the mixed one would pass without .gitattributes
+  assert.equal(publish(tarball("1.2.3", "one\ntwo\n")).status, 0);
   const installed = path.join(work, "installed");
   git("-c", "core.autocrlf=true", "clone", "--quiet", "--branch", "plugin-v1.2.3", origin, installed);
-  assert.equal(fs.readFileSync(path.join(installed, "plugin/dist/cli.js"), "utf8"), "lf\ncrlf\r\n");
+  assert.equal(fs.readFileSync(path.join(installed, "plugin/dist/cli.js"), "utf8"), "one\ntwo\n");
 });
 
 test("a fetched tag has the tree of the tarball it was made from, and only of that one", () => {
@@ -97,6 +98,20 @@ test("a fetched tag has the tree of the tarball it was made from, and only of th
   git("-C", origin, "update-ref", "refs/heads/refs/tags/plugin-v9.9.9", `${commit}`);
   git("-C", origin, "update-ref", "refs/tags/plugin-vnext", `${commit}`);
   assert.deepEqual(pluginTags(run), [{ version: "1.2.3", commit }]);
+});
+
+test("a git index named in the environment is left alone", (t) => {
+  const { clone, git } = setup();
+  fs.writeFileSync(path.join(clone, "staged"), "x\n");
+  git("-C", clone, "add", "staged");
+  const before = process.env.GIT_INDEX_FILE;
+  t.after(() => {
+    if (before === undefined) delete process.env.GIT_INDEX_FILE;
+    else process.env.GIT_INDEX_FILE = before;
+  });
+  process.env.GIT_INDEX_FILE = path.join(clone, ".git/index");
+  treeOf(gitIn(clone), tarball("1.2.3"), tempDir("plugin-tag-index-"));
+  assert.equal(git("-C", clone, "ls-files"), "staged");
 });
 
 test("a remote that cannot be read is a failure, not a missing tag", () => {

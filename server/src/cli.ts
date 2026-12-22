@@ -311,7 +311,7 @@ async function doctor(cwd: string): Promise<void> {
           say(
             "warn",
             "Records",
-            `${plural(twice.length, "set")} of live records hold the same words. Read them with Sphica's read and withdraw the extra ones with /sphica:glean`,
+            `${plural(twice.length, "set")} of live records hold the same words. Read them with Sphica's read and withdraw the extra ones with ${skill("glean")}`,
           );
         await adoptionStops(db, q.waiting, say);
         const rows = await db
