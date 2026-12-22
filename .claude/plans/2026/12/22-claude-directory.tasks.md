@@ -30,13 +30,14 @@ base: main
   - 完了条件: `bun run check` → 終了コード 0
   - コミット: `docs: add a privacy page`
   - 結果: `bun run check` → 終了コード 0
-- [ ] T02: アイコンと掲載用の欄を足し、0.6.77 にする
+- [x] T02: アイコンと掲載用の欄を足し、0.6.77 にする
   - 種別: 追加
   - 計画: S1
   - 依存: T01（検査が `docs/privacy.md` の在ることを見る）
   - 変更: `plugin/.claude-plugin/plugin.json`, `plugin/.claude-plugin/icon.png`, `docs/assets/icon.svg`, `server/test/tarball.test.ts`, `plugin/package.json`, `plugin/.codex-plugin/plugin.json`, `.claude-plugin/marketplace.json`
   - 完了条件: `node --test server/test/tarball.test.ts` → 全件成功。アイコンを外すと失敗する
   - コミット: `feat(plugin): add the icon and listing links`
+  - 結果: `node --test server/test/tarball.test.ts` → 4 件成功。アイコンを外すと ENOENT で 1 件失敗。`claude plugin validate ./plugin --profile directory --strict`（2.1.354）→ 指摘なし
 
 ## P2: 配布用ブランチを作れるようにする
 
