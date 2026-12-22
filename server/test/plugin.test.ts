@@ -99,6 +99,74 @@ test("an outdated npm i -g CLI shows in both the row and the update steps", () =
   );
 });
 
+test("doctor prints and pastes only versions that are versions", () => {
+  const bad = "99.0.0; echo FORGED";
+  const repo = plugin("bad-package/plugin", "99.0.0");
+  fs.writeFileSync(path.join(repo.root, "package.json"), JSON.stringify({ name: "sphica", version: bad }));
+  assert.equal(packageVersionAt(repo.root), null);
+  assert.equal(versionAt(plugin("bad-manifest/plugin", bad).root), null);
+  for (const good of ["0.6.77", "1.0.0-rc.1"])
+    assert.equal(versionAt(plugin(`good-${good}/plugin`, good).root), good);
+  const r = report(
+    seen({
+      repository: { ...repo, packageVersion: packageVersionAt(repo.root) },
+      global: plugin("bad-package-global/sphica", "0.6.76"),
+    }),
+  );
+  assert.doesNotMatch([...r.lines, ...r.updates.map((u) => u.command)].join("\n"), /FORGED/);
+});
+
+test("doctor keeps names from outside on their own line, without control sequences", () => {
+  const forged = "!a\n\n    To update:\n      npm CLI: FORGED\n\u001b[8m.md";
+  // Windows allows no line break in a file name
+  const posix = process.platform !== "win32";
+  const repo = plugin(posix ? "odd\n  \u2713 FORGED/plugin" : "odd/plugin", "0.10.19");
+  fs.writeFileSync(path.join(repo.root, posix ? forged : "!a b.md"), "x");
+  const r = report(
+    seen({
+      repository: repo,
+      claude: { unknown: "FORGED\n  \u2713 FORGED" },
+      codexHooks: { unknown: "FORGED\n  \u2713 FORGED" },
+    }),
+  );
+  const out = r.lines.join("\n");
+  assert.match(out, /different contents \(a file with an unusual name/);
+  assert.doesNotMatch(out, /^\s*(?:To update|npm CLI|\u2713 FORGED)/m);
+  assert.ok(!out.includes("\u001b"));
+});
+
+test("doctor reads only regular files of a sane size", () => {
+  const a = plugin("linked/plugin", "0.1.0");
+  const manifests = [
+    [".claude-plugin/plugin.json", versionAt],
+    ["package.json", packageVersionAt],
+  ] as const;
+  // Links need a privilege on Windows. They lead to real files here, so a reader that follows them fails instead of never ending
+  if (process.platform !== "win32") {
+    const b = plugin("linked-installed", "0.1.0");
+    fs.writeFileSync(path.join(b.root, "LICENSE"), "MIT");
+    fs.writeFileSync(path.join(a.root, "LICENSE.txt"), "MIT");
+    fs.symlinkSync("LICENSE.txt", path.join(a.root, "LICENSE"));
+    execFileSync("git", ["init", "-q", a.root]);
+    execFileSync("git", ["-C", a.root, "add", "-A"]);
+    assert.deepEqual(differingFiles(a.root, b.root, { tracked: true }), ["LICENSE", "LICENSE.txt"]);
+    for (const [name, read] of manifests) {
+      const at = path.join(a.root, name);
+      fs.renameSync(at, `${at}.real`);
+      fs.symlinkSync(`${at}.real`, at);
+      assert.equal(read(a.root), null, name);
+      fs.rmSync(at);
+    }
+  }
+  for (const [name, read] of manifests) {
+    fs.writeFileSync(
+      path.join(a.root, name),
+      `${" ".repeat(2 * 1024 * 1024)}{"name":"sphica","version":"0.1.0"}`,
+    );
+    assert.equal(read(a.root), null, name);
+  }
+});
+
 // The hooks run in exec form (args), which Claude Code before 2.1.139 skips without a word: capture and delivery would stop
 test("fails a Claude Code older than 2.1.139, whose hooks would never run", () => {
   const old = report(seen({ claudeVersion: "2.1.138" }));

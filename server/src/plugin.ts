@@ -14,19 +14,43 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CODEX_TRUST_VERIFIED, type HookTrust, hookTrust, readHookStates } from "./codex-trust.ts";
 import { listFiles } from "./git.ts";
-import { caution, faint, type Mark, mark, pad, width } from "./panel.ts";
+import { caution, faint, inline, type Mark, mark, pad, width } from "./panel.ts";
 
 const MANIFEST = path.join(".claude-plugin", "plugin.json");
 const PACKAGE = "package.json";
 
+/**
+ * A version as text safe to print and to paste after `npm i -g sphica@`. It comes from files of whatever directory doctor runs in, and
+ * from other programs, so anything else is read as no version.
+ */
+const asVersion = (v: unknown): string | null =>
+  typeof v === "string" && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(v) ? v : null;
+
+/** Far above any manifest */
+const MANIFEST_MAX = 1024 * 1024;
+
+/** The size of a regular file, or null. A link is not followed: in a checkout it may lead to a device that never ends */
+function regularSize(file: string): number | null {
+  const st = fs.lstatSync(file, { throwIfNoEntry: false });
+  return st?.isFile() ? st.size : null;
+}
+
+function readManifest(file: string): { name?: unknown; version?: unknown } {
+  const size = regularSize(file);
+  if (size === null || size > MANIFEST_MAX) throw new Error("not a manifest");
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+function sameContents(p: string, q: string): boolean {
+  const size = regularSize(p);
+  return size !== null && size === regularSize(q) && fs.readFileSync(p).equals(fs.readFileSync(q));
+}
+
 /** The version when root is a sphica package. null for a removed cache or another plugin. */
 export function versionAt(root: string): string | null {
   try {
-    const m = JSON.parse(fs.readFileSync(path.join(root, MANIFEST), "utf8")) as {
-      name?: unknown;
-      version?: unknown;
-    };
-    return m.name === "sphica" && typeof m.version === "string" ? m.version : null;
+    const m = readManifest(path.join(root, MANIFEST));
+    return m.name === "sphica" ? asVersion(m.version) : null;
   } catch {
     return null;
   }
@@ -35,11 +59,8 @@ export function versionAt(root: string): string | null {
 /** The version when root is the sphica npm package. It can move independently of the plugin channel version. */
 export function packageVersionAt(root: string): string | null {
   try {
-    const m = JSON.parse(fs.readFileSync(path.join(root, PACKAGE), "utf8")) as {
-      name?: unknown;
-      version?: unknown;
-    };
-    return m.name === "sphica" && typeof m.version === "string" ? m.version : null;
+    const m = readManifest(path.join(root, PACKAGE));
+    return m.name === "sphica" ? asVersion(m.version) : null;
   } catch {
     return null;
   }
@@ -128,7 +149,7 @@ export function differingFiles(a: string, b: string, { tracked = false } = {}): 
     .filter((rel) => {
       const p = x.get(rel);
       const q = y.get(rel);
-      return !p || !q || !fs.readFileSync(p).equals(fs.readFileSync(q));
+      return !p || !q || !sameContents(p, q);
     })
     .sort();
 }
@@ -280,7 +301,7 @@ export function observe(
       // The same id appears per scope. Only the user install is checked, matching the README install steps and `claude plugin update`
       // below (user scope by default). project / local installs only affect sessions elsewhere.
       const m = list.find((p) => p.id.startsWith("sphica@") && p.scope === "user");
-      claude = m?.installPath ? { version: m.version ?? null, root: m.installPath } : null;
+      claude = m?.installPath ? { version: asVersion(m.version), root: m.installPath } : null;
     } catch {
       claude = { unknown: "claude plugin list --json failed" };
     }
@@ -342,7 +363,7 @@ export function observe(
         if (now === null && !cached) return [];
         // Shows the version at start. For removed or recreated caches, the directory name is that version. The working tree
         // changes after start, so when the bundle or manifest is newer than the start time, it cannot claim the current version.
-        let version = cwd.replaced || now === null ? (cached ? path.basename(root) : null) : now;
+        let version = cwd.replaced || now === null ? (cached ? asVersion(path.basename(root)) : null) : now;
         if (!cached && version !== null) {
           try {
             const touched = Math.max(
@@ -527,11 +548,13 @@ export function report(
   const todo = new Set<keyof typeof UPDATE>();
   const home = os.homedir();
   const short = (p: string) => (p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p);
-  const say = (m: Mark, label: string, text: string) => {
+  const put = (m: Mark, label: string, text: string) => {
     if (m === "warn" || m === "fail") issues.push(label);
     if (m === "fail") failures.push(label);
     lines.push(`  ${mark(m)} ${pad(label, 19)}${text}`);
   };
+  // Paths, file names, and reasons come from outside: kept on one line, so none can pass for a row or a command of doctor's own
+  const say = (m: Mark, label: string, text: string) => put(m, label, inline(text));
   // The reason goes on the next line aligned with the path column, not after the path (with a long path it wraps off the right edge)
   const row = (
     label: string,
@@ -542,10 +565,10 @@ export function report(
   ) => {
     const version = pad(i?.version ?? "unknown", 9);
     const indent = " ".repeat(2 + 2 + width(pad(label, 19)) + width(version));
-    say(
+    put(
       m,
       label,
-      `${version}${i ? faint(short(i.root)) : ""}${faint(aside)}${note ? `\n${indent}${caution(note)}` : ""}`,
+      `${version}${i ? faint(inline(short(i.root))) : ""}${faint(aside)}${note ? `\n${indent}${caution(inline(note))}` : ""}`,
     );
   };
   const packageInstall = (i: Install): Install => ({ version: i.packageVersion ?? null, root: i.root });
@@ -602,7 +625,11 @@ export function report(
     // no notion of tracking; the shipped files are on both sides as is.
     const diff = differingFiles(base.root, i.root, { tracked: Boolean(s.repository) });
     if (!diff.length) return {};
-    const files = `${diff.slice(0, 3).join(", ")}${diff.length > 3 ? " and more" : ""}`;
+    // A checkout chooses its file names, so one that could read as doctor's own text is not repeated
+    const named = diff
+      .slice(0, 3)
+      .map((f) => (/^[\w./-]{1,80}$/.test(f) ? f : "a file with an unusual name"));
+    const files = `${named.join(", ")}${diff.length > 3 ? " and more" : ""}`;
     return {
       note: s.repository
         ? `same version, different contents (${files}). Repository changes do not arrive until the version is bumped and merged to main`
