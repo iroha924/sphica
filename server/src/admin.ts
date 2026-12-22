@@ -21,7 +21,7 @@ import { settleForMigration } from "./reconcile.ts";
 import { generationOf } from "./sqlite.ts";
 import { plural, skill } from "./text.ts";
 
-/** Indented like other CLI output (the db command in cli.ts adds the heading and closing) */
+/** Indented like other CLI output (init in cli.ts adds the heading and closing) */
 const say = (text: string) => console.log(indent(text));
 
 // assets.ts alone decides where bundled files live (the shipped package and the working tree differ).
@@ -142,7 +142,7 @@ class Stop extends Error {
     super(
       advice
         ? advice(revision, rows)
-        : `The database has ${plural(rows.length, "row")} that revision ${revision} cannot take, and Sphica writes no such row (listed below). Fix the rows, or forget a listed source with /sphica:forget on the Sphica version that still opens this database, then run ${skill("init")} again`,
+        : `The database has ${plural(rows.length, "row")} that revision ${revision} cannot take, and Sphica writes no such row (listed below). Fix the rows, or forget a listed source with ${skill("forget")} on the Sphica version that still opens this database, then run ${skill("init")} again`,
     );
     this.list = listed(rows);
   }
@@ -318,7 +318,7 @@ export function dbInit(file: string = dbFile()): void {
     if (got === SCHEMA_REVISION) say(`Already exists: ${outside(file)} (revision ${got})`);
     else if (got > SCHEMA_REVISION)
       say(
-        `Already exists: ${outside(file)} (revision ${got}, made by a newer Sphica; this one expects ${SCHEMA_REVISION}. Update sphica.)`,
+        `Already exists: ${outside(file)} (revision ${got}, made by a newer Sphica; this one expects ${SCHEMA_REVISION}. Update the Sphica plugin.)`,
       );
     else {
       migrate(file);

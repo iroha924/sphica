@@ -23,13 +23,13 @@ export const PACKAGE_PREFIXES = ["plugin/", "server/src/", "db/", "scripts/licen
 export const pluginTag = (version) => `plugin-v${version}`;
 
 /** The version a plugin tag names, undefined for any other ref */
-const taggedVersion = (ref) =>
+export const taggedVersion = (ref) =>
   typeof ref === "string" ? /^plugin-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(ref)?.[1] : undefined;
 
 const entry = (j, name) => (Array.isArray(j?.plugins) ? j.plugins.find((x) => x?.name === name) : undefined);
 
 /**
- * Every place a release writes its version, by name: the package and the 3 plugin channel manifests.
+ * Every place a release writes its version, by name: the package, both plugin manifests, and the tag the marketplace entry names.
  * A release moves them all to one version; each check reads them from here.
  */
 export const VERSION_SOURCES = {

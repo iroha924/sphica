@@ -350,7 +350,6 @@ export function observe(
   cwdRoot: string,
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
-  execPath: string = process.execPath,
 ): Seen {
   const repository =
     [path.dirname(ROOT), cwdRoot]
@@ -395,7 +394,7 @@ export function observe(
       codexHome,
       platform,
       env,
-      execPath,
+      process.execPath,
     );
 
   let running: Seen["running"];
@@ -655,9 +654,14 @@ export function report(
   else say("none", "repository", "not visible. Comparing the installs with each other");
 
   const running = against(s.cli);
-  // Without a repository the newer one is installed already, so only this session is behind
-  const reload =
-    running.update && !s.repository ? `. Fix with ${RELOAD.claude} (in Codex, ${RELOAD.codex})` : "";
+  // Only an install of the same host and marketplace is what a reload would start
+  const newer = [...claudes, ...s.codex].some(
+    (i) =>
+      path.dirname(i.root) === path.dirname(s.cli.root) &&
+      compareVersions(i.version ?? "", s.cli.version ?? "") > 0,
+  );
+  const again = RELOAD[s.cli.root.startsWith(`${s.codexCache}/`) ? "codex" : "claude"];
+  const reload = newer ? `. Fix with ${again}` : "";
   row("Running from", s.cli, running.note && `${running.note}${reload}`);
 
   if (unknown(s.claude)) say("none", "Claude Code", `unknown (${s.claude.unknown})`);

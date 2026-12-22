@@ -682,7 +682,7 @@ async function main([name, ...rest]: string[]): Promise<void> {
     if (rest.includes("--help") || rest.includes("-h")) return console.log(usage(name, command));
     await command.run(parse(rest, command.flags));
   } catch (e) {
-    console.error(failure(heading, told(e)));
+    console.error(failure(heading, told(e), process.stderr));
     process.exitCode = 1;
   }
 }

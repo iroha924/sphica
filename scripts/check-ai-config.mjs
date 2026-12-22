@@ -364,7 +364,7 @@ for (const [anchor, owner] of [
     });
   }
 }
-// Sentences end at a period before whitespace, not at the dots in `release.yml` or `npm@11.19.0`. Each table cell counts as one.
+// Sentences end at a period before whitespace, not at the dots in `release.yml` or `v1.2.3`. Each table cell counts as one.
 const releaseSentences = releaseSteps.split(/\.(?=\s)|\n\s*\n|\n(?=\s*(?:\d+\.|-) )|\|/);
 for (const sentence of releaseSentences) {
   if (/\bClaude\b/i.test(sentence) && /\bapprov/i.test(sentence)) {

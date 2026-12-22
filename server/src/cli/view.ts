@@ -20,29 +20,41 @@ const clean = (text: string): string =>
     .map((piece, i) => (i % 2 ? piece : plain(piece)))
     .join("");
 
+type Stream = NodeJS.WriteStream;
+
 /**
- * In a terminal, breaks a line before the terminal would, and starts each continuation with lead. A character outside ASCII counts as
- * two columns, the most one takes. A pipe gets the line whole: its reader could not rejoin a path cut midway
+ * In a terminal, breaks a line between words before the terminal would break it, and starts each continuation with lead. A character
+ * outside ASCII counts as two columns, the most one takes. A pipe gets the line whole: its reader could not rejoin a path cut midway
  */
-function wrap(line: string, lead: string): string {
-  const room = process.stdout.isTTY ? Math.max(20, process.stdout.columns || 80) : Number.POSITIVE_INFINITY;
-  let out = "";
-  let column = 0;
-  for (const [i, piece] of line.split(SGR).entries()) {
-    if (i % 2) {
-      out += piece;
-      continue;
+function wrap(line: string, lead: string, stream: Stream): string {
+  if (!stream.isTTY) return line;
+  const room = Math.max(20, stream.columns || 80);
+  // In a narrow terminal the blanks at the start leave room for the text
+  const blanks = (text: string) => text.slice(0, Math.floor(room / 2));
+  const next = `\n${blanks(lead)}`;
+  const widthOf = (text: string) => [...text].reduce((sum, c) => sum + (c === "\t" ? 8 : c > "~" ? 2 : 1), 0);
+  let out = blanks(/^ */.exec(line)?.[0] ?? "");
+  let column = out.length;
+  let gap = "";
+  const put = (text: string) => {
+    if (column + widthOf(gap + text) > room) {
+      out += next;
+      column = next.length - 1;
+      gap = "";
     }
-    for (const character of piece) {
-      const width = character === "\t" ? 8 : character > "~" ? 2 : 1;
-      if (column + width > room) {
-        out += `\n${lead}`;
-        column = lead.length;
-        if (character === " ") continue;
+    out += gap + text;
+    column += widthOf(gap + text);
+    gap = "";
+  };
+  for (const [i, piece] of line.trimStart().split(SGR).entries()) {
+    if (i % 2) out += piece;
+    else
+      for (const word of piece.match(/\s+|\S+/g) ?? []) {
+        if (/^\s/.test(word)) gap += word;
+        // A word that no line holds, such as a long path, breaks anywhere
+        else if (widthOf(word) > room - next.length + 1) for (const c of word) put(c);
+        else put(word);
       }
-      out += character;
-      column += width;
-    }
   }
   return out;
 }
@@ -50,27 +62,31 @@ function wrap(line: string, lead: string): string {
 /** Joins into one line (headings, closing lines). Callers pass outside text through plain / inline first */
 const oneLine = (text: string) => clean(text).replace(/[\n\t]+/g, " ");
 
-export const title = (text: string): string => wrap(oneLine(text), "  ");
+export const title = (text: string, stream: Stream = process.stdout): string =>
+  wrap(oneLine(text), "  ", stream);
 
 /** A section heading (after a blank line with gap) */
 export const section = (text: string, gap = false): string =>
-  `${gap ? "\n" : ""}${wrap(`  ${oneLine(text)}`, "    ")}`;
+  `${gap ? "\n" : ""}${wrap(`  ${oneLine(text)}`, "    ", process.stdout)}`;
 
 /** Content lines, each indented by 2 or more */
-export const indent = (text: string): string =>
+export const indent = (text: string, stream: Stream = process.stdout): string =>
   clean(text)
     .split("\n")
-    .map((l) => (l ? wrap(`  ${l}`, `  ${/^ */.exec(l)?.[0]}  `) : ""))
+    .map((l) => (l ? wrap(`  ${l}`, `  ${/^ */.exec(l)?.[0]}  `, stream) : ""))
     .join("\n");
 
 /** The closing line. It is the only line besides the heading at the line start, so newlines collapse into one line (no forged lines) */
-export const closing = (text: string): string => wrap(oneLine(text), "  ");
+export const closing = (text: string, stream: Stream = process.stdout): string =>
+  wrap(oneLine(text), "  ", stream);
 
 /** The reason and the Stopped line that close output already opened with title */
-export const stopped = (reason: string): string =>
-  [indent(reason), closing(`${mark("fail")} Stopped`)].join("\n");
+export const stopped = (reason: string, stream: Stream = process.stdout): string =>
+  [indent(reason, stream), closing(`${mark("fail")} Stopped`, stream)].join("\n");
 
-export const failure = (head: string, reason: string): string => [title(head), stopped(reason)].join("\n");
+/** A whole output for something that stopped before it opened. stream is where the caller prints it */
+export const failure = (head: string, reason: string, stream: Stream = process.stdout): string =>
+  [title(head, stream), stopped(reason, stream)].join("\n");
 
 /** One step of a command to run. after is what to do once it has run */
 export type Step = { who: string; command: string; after: string | null };

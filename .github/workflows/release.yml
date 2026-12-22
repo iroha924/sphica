@@ -1,8 +1,8 @@
 # Builds the plugin in CI and releases it once the owner approves the `plugin-release` environment; the approval is the only gate before users.
 #
 # Runs when a `v<version>` tag is pushed to the PR head (before the merge). prepare checks the tag, PR, CI, and environment and builds the tarball,
-# then comments on the PR with this run's URL. After the owner's approval, publish attests the same tarball and pushes its files as the tag
-# `plugin-v<version>`, merge merges the PR, whose marketplace entry names that tag (users get the version from here), and finish checks both and
+# then comments on the PR with this run's URL. After the owner's approval, publish attests the same tarball, plugin-tag pushes its files as
+# the tag `plugin-v<version>`, merge merges the PR, whose marketplace entry names that tag (users get the version from here), and finish checks both and
 # creates the GitHub Release with the tarball (.agents/skills/plugin-release/SKILL.md).
 # prepare does not rerun verify: the gate requires the PR's check (verify on both Node lines) to have succeeded on the same commit,
 # and the PR's dry run runs this same build path.
@@ -482,7 +482,7 @@ jobs:
           actual="$(sha512sum "$RUNNER_TEMP/release/$TGZ" | cut -d' ' -f1)"
           test "$actual" = "$SHA512"
 
-      # The tag can never be replaced. Do not rerun this job after this step succeeds (to change what shipped, bump the version and release again)
+      # The tag can never be replaced: to change what shipped, bump the version and release again
       - name: Push the plugin tag
         env:
           GH_TOKEN: ${{ github.token }}

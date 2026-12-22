@@ -12,5 +12,4 @@ export function verdictFor(o: {
   packed: string;
   version: string;
   work: string;
-  remote?: string;
 }): Verdict;

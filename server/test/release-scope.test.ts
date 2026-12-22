@@ -18,7 +18,7 @@ import {
   withoutReleaseVersion,
 } from "../../scripts/lib/release-scope.mjs";
 
-test("separates no-release changes from plugin ones (the web UI is gone, so there are no npm-only releases)", () => {
+test("separates no-release changes from plugin ones", () => {
   assert.equal(releaseKind(["README.ja.md", ".agents/skills/plugin-release/SKILL.md"]), "none");
   // README.md goes into the tarball, but a change to it alone waits for the next release
   assert.equal(releaseKind(["README.md"]), "none");
@@ -81,7 +81,7 @@ test("the dependency files a tarball verdict can excuse are package inputs, and 
   for (const file of DEPENDENCY_INPUTS) assert.ok(isPackageInput(file), file);
 });
 
-test("the package, the 3 plugin channel manifests, and the marketplace entry carry the release version", () => {
+test("the package, both plugin manifests, and the tag the marketplace entry names carry the release version", () => {
   const files: Record<string, unknown> = {
     "plugin/package.json": { version: "1.2.3" },
     "plugin/.claude-plugin/plugin.json": { version: "1.2.3" },

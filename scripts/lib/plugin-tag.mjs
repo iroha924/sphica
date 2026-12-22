@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { taggedVersion } from "./release-scope.mjs";
 
 // Without it, a git with core.autocrlf rewrites the files' line endings when it installs them (Windows)
 const ATTRIBUTES = "* -text\n";
@@ -24,22 +25,22 @@ export const gitIn =
       ...options,
     }).trim();
 
-/** Every plugin-v tag on the remote, as { version, commit }. Throws when the remote cannot be read, so that is never taken for "none" */
-export function pluginTags(git, remote = "origin") {
-  return git(["ls-remote", remote, "refs/tags/plugin-v*"])
+/** Every plugin-v tag on origin, as { version, commit }. Throws when origin cannot be read, so that is never taken for "none" */
+export function pluginTags(git) {
+  return git(["ls-remote", "origin", "refs/tags/plugin-v*"])
     .split("\n")
     .map((line) => line.split("\t"))
     .flatMap(([commit, ref]) => {
-      const version = /^refs\/tags\/plugin-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(ref ?? "")?.[1];
+      const version = ref?.startsWith("refs/tags/") && taggedVersion(ref.slice("refs/tags/".length));
       return version ? [{ version, commit }] : [];
     });
 }
 
-/** The commit of a version's plugin tag, fetched from the remote, or null when the remote has none */
-export function fetchPluginTag(git, version, remote = "origin") {
-  const found = pluginTags(git, remote).find((tag) => tag.version === version);
+/** The commit of a version's plugin tag, fetched from origin, or null when origin has none */
+export function fetchPluginTag(git, version) {
+  const found = pluginTags(git).find((tag) => tag.version === version);
   if (!found) return null;
-  git(["fetch", "--quiet", "--no-tags", remote, found.commit]);
+  git(["fetch", "--quiet", "--no-tags", "origin", found.commit]);
   return found.commit;
 }
 

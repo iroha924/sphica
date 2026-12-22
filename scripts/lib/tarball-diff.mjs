@@ -56,17 +56,17 @@ function checkout(git, commit, dir) {
 }
 
 /**
- * Compares the packed tarball with version's plugin tag on the remote. work is an empty directory for both sets of files.
+ * Compares the packed tarball with version's plugin tag on origin. work is an empty directory for both sets of files.
  * Returns { verdict: "same" | "differs" | "unknown", paths, reason, release }.
  */
-export function verdictFor({ git, packed, version, work, remote = "origin" }) {
+export function verdictFor({ git, packed, version, work }) {
   const tag = pluginTag(version);
   const unknown = (reason, release = null) => ({ verdict: "unknown", paths: [], reason, release });
   let commit;
   try {
-    commit = fetchPluginTag(git, version, remote);
+    commit = fetchPluginTag(git, version);
   } catch {
-    return unknown(`${remote} could not be read`);
+    return unknown("origin could not be read");
   }
   if (!commit) return unknown(`${tag} does not exist`);
   const release = { version, commit };

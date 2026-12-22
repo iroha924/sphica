@@ -121,7 +121,7 @@ These are set up once, before the first release (without them, the release stops
    Neither findings nor a failed scan stop the release; `publish` waits only for the scan to finish. When the job fails before it can scan,
    the summary or the comment says so. Claude tells the owner the line when handing over the URL
 6. The owner approves the `plugin-release` environment on the run page. `publish` then runs both checks again, compares the SHA-512 of the same tarball,
-   and attests its provenance and SBOM. Then `plugin-tag`, the only one of the two jobs that can write to the repository, compares the SHA-512 again and runs `node scripts/plugin-tag.mjs --tgz <tgz>`, which pushes the tag `plugin-v<version>` with the run's own token. It stops when that tag exists. Users do not get the version yet: main still names the last one
+   and attests its provenance and SBOM. Then `plugin-tag`, the only one of the two jobs that can write to the repository, compares the SHA-512 again and runs `node scripts/plugin-tag.mjs --tgz <tgz>`, which pushes the tag `plugin-v<version>` with the run's own token. It stops when that tag exists with other files. Users do not get the version yet: main still names the last one
 7. `merge` merges the PR with `gh pr merge <PR> --merge --match-head-commit <head>` using the run's token. **Users get the version from here**, since main's marketplace entry now names the new tag. A merge by that token starts no other workflow,
    so `refresh-scans` then starts `osv-scanner.yml` and `scorecard.yml` on main with `gh workflow run` (a dispatch by the token does start them)
    and lists each run's URL in its summary. A failed dispatch only warns; the release does not fail for it
@@ -145,14 +145,14 @@ When a job fails or is cancelled (a job over its timeout is), `report-failure` c
   When the cause needs no change in the repository, run `gh run rerun <run-id> --failed` without bumping the version; the owner approves once more.
   `scripts/release-gate.mjs` and the Release notes check run again in the rerun, and it needs the run's artifacts, which are kept for 7 days. A fix in the repository, or a new harden-runner pin,
   changes the tagged commit: a new head, a version bump, and a new tag
-- The plugin tag was not pushed (failed in `prepare`, `publish`, or `plugin-tag` for any other reason): nothing shipped. When `plugin-tag` failed for a cause outside the repository, run `gh run rerun <run-id> --failed`. Otherwise fix it, bump the version, and ship again with a new tag
-- The plugin tag was pushed but `merge` failed: users still get the last version, since main does not name the new tag. Fix the cause. When it needs no change in the
-  repository, run `gh run rerun <run-id> --failed`; otherwise bump the version and ship again with a new tag, and leave the unused `plugin-v` tag where it is
+- The plugin tag was not pushed (failed in `prepare`, `publish`, or `plugin-tag` for any other reason): nothing shipped. When `plugin-tag` failed for a cause outside the repository, rerun it as the next item says. Otherwise fix it, bump the version, and ship again with a new tag
+- The plugin tag was pushed but `plugin-tag` or `merge` still failed: users still get the last version, since main does not name the new tag. Fix the cause. When it needs no change in the
+  repository, run `gh run rerun <run-id> --failed`, after confirming that main and the PR's Release notes have not changed since the approval (this rerun does not run
+  `scripts/release-gate.mjs` again). `plugin-tag` leaves a tag that already holds these files as it is and goes on. Otherwise bump the version and ship again with a new tag, and leave the unused `plugin-v` tag where it is
 - A released version turns out to be broken: ship a fixed one. When that takes long, the owner decides whether main's marketplace entry goes back to the last good
   `plugin-v` tag in the meantime (a PR that changes the versions back is refused by the version check, so ask the owner how to merge it). Clients that updated already keep the broken one until the next version
 - `finish` failed after the merge: the version is out. Fix the cause and rerun the failed job with `gh run rerun <run-id> --failed` (creating the Release is skipped
   when it exists; a draft one is refused, so delete the draft first, not the tag), or run the failed check by hand with the commands in step 8
-- Do not rerun `plugin-tag` after it succeeded: it stops at the tag it made
 - `refresh-scans` warned that a dispatch failed, or a scan run it started failed: the release and the merge are done, so nothing is released again.
   Start the scan on main by hand with `gh workflow run <osv-scanner.yml or scorecard.yml> --repo iroha924/sphica --ref main` and watch that run
 

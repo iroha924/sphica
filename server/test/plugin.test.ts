@@ -524,6 +524,25 @@ test("without a repository, an old running copy is told how to reach the newer i
   );
 });
 
+test("a running copy whose own host has nothing newer is not told to reload", () => {
+  const codex = plugin("codex/plugins/cache/sphica/sphica/0.10.18d", "0.10.18");
+  const out = report(
+    seen({
+      repository: null,
+      cli: codex,
+      codex: [codex],
+      claude: plugin("claude/plugins/cache/sphica/sphica/0.10.19d", "0.10.19"),
+    }),
+  );
+  const line = out.lines.find((l) => l.includes("Running from")) ?? "";
+  assert.match(line, /older than the newest installed here/);
+  assert.doesNotMatch(line, /Fix with/, "the host update below is the fix");
+  assert.deepEqual(
+    out.updates.map((u) => u.who),
+    ["Codex"],
+  );
+});
+
 test("with the same version but different content, only the repository CLI shows as newer", () => {
   const repository = plugin("r3/plugin", "0.10.18", "new");
   const r = report(

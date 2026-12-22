@@ -52,21 +52,58 @@ test("a failure is an indented reason and ✗ Stopped at the line start", () => 
   );
 });
 
-test("in a terminal no line is wider than the terminal, so outside text never reaches column 0", (t) => {
-  const was = { isTTY: process.stdout.isTTY, columns: process.stdout.columns };
-  t.after(() => Object.assign(process.stdout, was));
-  Object.assign(process.stdout, { isTTY: true, columns: 40 });
-  const text = `/${"a".repeat(38)}done. Nothing to fix ${"日本語".repeat(12)}\tend`;
-  for (const out of [indent(text), indent(`    ${text}`), title(text), closing(text), section(text)]) {
-    const [first = "", ...rest] = out.split("\n");
-    assert.ok(rest.length > 1, out);
-    for (const line of rest) assert.match(line, /^ {2,}\S/, out);
-    // Every character outside ASCII takes at most 2 columns
-    for (const line of [first, ...rest])
-      assert.ok(line.replace(/[^\x20-\x7e]/g, "xx").replace(/\t/g, "x".repeat(8)).length <= 40, line);
+/** Runs fn with a stream standing for a terminal of that width, or for a pipe when columns is 0 */
+function terminal(stream: NodeJS.WriteStream, columns: number, fn: () => void) {
+  const was = { isTTY: stream.isTTY, columns: stream.columns };
+  try {
+    Object.assign(stream, { isTTY: columns > 0, columns });
+    fn();
+  } finally {
+    Object.assign(stream, was);
   }
-  const green = "\u001b[32m✓\u001b[39m";
-  assert.equal(indent(`${green} ok`), `  ${green} ok`, "colors take no width");
-  Object.assign(process.stdout, { isTTY: false });
-  assert.equal(indent(text), `  ${text}`, "a pipe gets the line whole");
+}
+
+// Every character outside ASCII takes at most 2 columns, and a tab at most 8
+const columnsOf = (line: string) =>
+  line.replace(/[^\x20-\x7e\t]/g, "xx").replace(/\t/g, "x".repeat(8)).length;
+
+test("in a terminal of any width no line is wider than it, so outside text never reaches column 0", () => {
+  const text = `/${"a".repeat(130)} done. Nothing to fix ${"日本語".repeat(40)}\tend of it`;
+  terminal(process.stderr, 0, () => {
+    for (let width = 20; width <= 130; width++)
+      terminal(process.stdout, width, () => {
+        const outs = [0, 4, 34, 60].map((lead) => indent(" ".repeat(lead) + text));
+        for (const out of [...outs, title(text), closing(text), section(text)]) {
+          const [first = "", ...rest] = out.split("\n");
+          assert.ok(rest.length > 1, out);
+          for (const line of rest) assert.match(line, /^ {2,}\S/, `${width}: ${out}`);
+          for (const line of [first, ...rest]) assert.ok(columnsOf(line) <= width, `${width}: ${line}`);
+          assert.equal(out.replace(/\s/g, ""), text.replace(/\s/g, ""), "nothing is lost");
+        }
+      });
+  });
+});
+
+test("a terminal line breaks between words, colors take no width, and a pipe gets the line whole", () => {
+  const text = "Register the project with `/sphica:init` to send its recordings";
+  terminal(process.stderr, 0, () => {
+    terminal(process.stdout, 40, () => {
+      assert.equal(
+        indent(text),
+        "  Register the project with\n    `/sphica:init` to send its\n    recordings",
+      );
+      const line = `\u001b[32m✓\u001b[39m ${"a".repeat(34)}`;
+      assert.equal(indent(line), `  ${line}`);
+    });
+    terminal(process.stdout, 0, () => assert.equal(indent(text.repeat(9)), `  ${text.repeat(9)}`));
+  });
+});
+
+test("a failure on stderr is wrapped to the terminal when only stdout is a pipe", () => {
+  terminal(process.stdout, 0, () =>
+    terminal(process.stderr, 40, () => {
+      for (const line of failure("sphica init", `/${"a".repeat(90)}`, process.stderr).split("\n"))
+        assert.ok(columnsOf(line) <= 40, line);
+    }),
+  );
 });

@@ -63,13 +63,18 @@ test("the tag holds the tarball's files under plugin/, in a commit without a par
   assert.equal(git("-C", clone, "status", "--porcelain"), "", "the checkout is left alone");
 });
 
-test("a version that has a tag is refused, and the tag stays as it was", () => {
+test("a version whose tag holds other files is refused, and the same files again change nothing", () => {
   const { publish, origin, git } = setup();
   assert.equal(publish(tarball("1.2.3")).status, 0);
   const before = git("-C", origin, "rev-parse", "plugin-v1.2.3");
+  // The push of a job that then failed: its rerun must let the merge go on
+  const rerun = publish(tarball("1.2.3"));
+  assert.equal(rerun.status, 0, rerun.stderr);
+  assert.match(rerun.stdout, /already on origin with the files/);
+  assert.equal(git("-C", origin, "rev-parse", "plugin-v1.2.3"), before);
   const again = publish(tarball("1.2.3", "other\n"));
   assert.equal(again.status, 1);
-  assert.match(again.stderr, /plugin-v1\.2\.3 is already on origin/);
+  assert.match(again.stderr, /plugin-v1\.2\.3 is on origin with other files/);
   assert.equal(git("-C", origin, "rev-parse", "plugin-v1.2.3"), before);
 });
 
