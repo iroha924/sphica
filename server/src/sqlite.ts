@@ -12,6 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { constants as C, DatabaseSync } from "node:sqlite";
+import { outside } from "./panel.ts";
 import { packageVersionAt, ROOT } from "./plugin.ts";
 
 /** Schema generation (the `sphica_generation` table). A database of another generation is refused without being changed. */
@@ -44,7 +45,8 @@ export function requireRuntime(): void {
 
 /** Never create a missing database silently (an empty file looks like "no records"). Only `sphica init` creates it. */
 export function requireFile(file: string): void {
-  if (!fs.existsSync(file)) throw new Error(`No database at ${file}. Create it with \`sphica init\`.`);
+  if (!fs.existsSync(file))
+    throw new Error(`No database at ${outside(file)}. Create it with \`sphica init\`.`);
 }
 
 /**

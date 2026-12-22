@@ -111,6 +111,28 @@
       "rules": {
         "sphica/no-skipped-tests": "error"
       }
+    },
+    {
+      "files": [
+        "server/src/cli.ts",
+        "server/src/admin.ts",
+        "server/src/audit-quotes.ts",
+        "server/src/plugin.ts"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "./panel.ts",
+                "importNames": ["inline"],
+                "message": "The CLI prints these lines: use outside, so a name cannot pass for one of its own."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

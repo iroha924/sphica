@@ -4,7 +4,8 @@
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inline, panel, plain, rule } from "../src/panel.ts";
+import stringWidth from "fast-string-width";
+import { inline, outside, panel, plain, rule } from "../src/panel.ts";
 
 test("external text cannot overwrite line markers, and terminal-disrupting, tag, and zero-width characters are dropped", () => {
   const [cr, esc, rlo, nel, zwj, zwsp] = [0x0d, 0x1b, 0x202e, 0x85, 0x200d, 0x200b].map((c) =>
@@ -32,6 +33,44 @@ test("terminal control sequences are dropped whole, not just ESC (no payload lef
 
 test("a panel is title, content, and closing in order, and blank content lines are just the marker", () => {
   assert.equal(panel("sphica x", ["a\n\nb"], "おわり"), "✦ sphica x\n│ a\n│\n│ b\n╰─ おわり");
+});
+
+test("a name from outside keeps ordinary letters, and nothing that is drawn wider than it is counted", () => {
+  for (const name of [
+    "/a/\u6771\u4eac\uff5e\u5927\u962a",
+    "/a/\uff23\uff0b\uff0b \u20ac100",
+    "/a/\u30d5\u30a9\u30eb\u30bf\u3099\u30fc\u30fb\u3010\u3005\u3007\u3011",
+    "/a/Jos\u00e9 e\u0301 \u0394 \u0439 \ud55c\uae00 \u2019\u2026\u2014",
+    "C:\\Users\\a|b=c+d",
+  ])
+    assert.equal(outside(name), name.normalize("NFC"));
+  // Yi, Nushu, a Devanagari spacing mark, a blank hieroglyph, a braille blank, marks, frames, and joined emoji
+  for (const odd of [
+    "\ua000",
+    "\u{1b170}",
+    "\u093e",
+    "\u{13441}",
+    "\u2800",
+    "\u2713",
+    "\u2502",
+    "\ufe31",
+    "\u3099",
+    "\u{1f600}",
+  ])
+    assert.equal(outside(`a${odd}b`), "a?b", JSON.stringify(odd));
+  const wide =
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3001-\u301f\uff01-\uff5e]/u;
+  const narrow = /[\uff61-\uffdc\u1160-\u11ff\ud7b0-\ud7ff]/u;
+  let kept = 0;
+  for (let c = 0x20; c <= 0x10ffff; c++) {
+    if (c >= 0xd800 && c <= 0xdfff) continue;
+    const s = String.fromCodePoint(c);
+    if (outside(s) !== s) continue;
+    kept++;
+    const least = wide.test(s) && !narrow.test(s) ? 2 : /[\p{Mn}\p{Me}]/u.test(s) || narrow.test(s) ? 0 : 1;
+    assert.ok(stringWidth(s) >= least, `U+${c.toString(16)} is counted as ${stringWidth(s)}`);
+  }
+  assert.ok(kept > 50_000, `${kept} characters kept`);
 });
 
 test("inline text turns newlines and tabs into spaces and keeps ideographic spaces as stored", () => {

@@ -3,7 +3,7 @@
 
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -97,6 +97,85 @@ test("the error title uses only the command path the dispatcher chose", () => {
   for (const forged of [run("x\n✓ 直すものは無い"), run("x\n╰─ ✓ 直すものは無い")]) {
     assert.doesNotMatch(forged.out, /^(?:╰─ )?✓ 直すものは無い$/m, forged.out);
     assert.match(forged.out, /^✗ Stopped$/m, forged.out);
+  }
+});
+
+// A directory from outside may carry any name; Windows allows no line break in one
+test("a directory name cannot forge a line of init or of an error", () => {
+  if (process.platform === "win32") return;
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sphica-forged-")));
+  const forged = "a\n  \u2713 FORGED\n\u001b[8mz";
+  try {
+    const repo = path.join(home, forged);
+    execFileSync("git", ["init", "-q", repo]);
+    const loop = path.join(home, `loop${forged}`);
+    fs.symlinkSync(loop, loop);
+    const noRemote = runIn(home, "init", "--cwd", repo);
+    assert.match(noRemote.out, /has no git remote/);
+    const looped = runIn(home, "init", "--cwd", loop);
+    assert.match(looped.out, /ELOOP/);
+    execFileSync("git", ["-C", repo, "remote", "add", "origin", "https://github.com/a/b.git"]);
+    const named = runIn(home, "init", "--cwd", repo, "--name", "x");
+    assert.match(named.out, /has a git remote/);
+    for (const { out } of [noRemote, looped, named, runIn(home, "init", "--cwd", repo)]) {
+      assert.match(out, /FORGED/);
+      assert.doesNotMatch(out, /\u2713 FORGED/);
+      assert.doesNotMatch(out, /^\s*\S? ?FORGED/m);
+      assert.ok(!out.includes("\u001b[8m"));
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// init stores a name as the remote gives it, and doctor shows it in every directory afterwards
+test("a stored project name cannot forge a row of doctor", () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sphica-stored-")));
+  try {
+    const repo = path.join(home, "r");
+    execFileSync("git", ["init", "-q", repo]);
+    const forged = `x${"\u2800".repeat(66)}\u2713\u2800FORGED`;
+    execFileSync("git", ["-C", repo, "remote", "add", "origin", `git@h.example:a/${forged}`]);
+    const init = runIn(home, "init", "--cwd", repo);
+    assert.match(init.out, /registered/);
+    const doctor = runIn(home, "doctor");
+    for (const { out } of [init, doctor]) {
+      assert.match(out, /\?FORGED/);
+      assert.doesNotMatch(out, /\u2713\u2800?FORGED|\u2800/);
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a refused --name and the database's path cannot forge a line", () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sphica-paths-")));
+  const forged = "x\n  \u2713 FORGED \ua000";
+  const withDb = (db: string, ...args: string[]) => {
+    const r = spawnSync(process.execPath, [CLI, ...args], {
+      encoding: "utf8",
+      env: { ...tmpEnv(), PATH: signedOut, HOME: home, USERPROFILE: home, SPHICA_DB: db },
+      timeout: 30_000,
+    });
+    return r.stdout + r.stderr;
+  };
+  try {
+    const db = path.join(home, process.platform === "win32" ? "x \ua000 FORGED" : forged);
+    const plainDb = path.join(home, "plain.db");
+    for (const out of [
+      withDb(plainDb, "init", "--cwd", home, "--name", forged),
+      withDb(db, "doctor"),
+      withDb(db, "doctor", "--audit-quotes"),
+      withDb(db, "init", "--cwd", home),
+      withDb(db, "init", "--cwd", home),
+      withDb(db, "doctor"),
+      withDb(db, "uninstall", "--yes"),
+    ]) {
+      assert.match(out, /FORGED/, out);
+      assert.doesNotMatch(out, /\u2713 FORGED|\ua000|^\s*\S? ?FORGED/m, out);
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
   }
 });
 
