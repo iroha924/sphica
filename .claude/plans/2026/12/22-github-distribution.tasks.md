@@ -22,12 +22,13 @@ base: main
 
 プラグインの中身と入手先を変える。
 
-- [ ] T01: 入手先を GitHub のタグに変え、0.7.0 にする
+- [x] T01: 入手先を GitHub のタグに変え、0.7.0 にする
   - 種別: 変更
   - 計画: S1
   - 依存: なし
-  - 変更: `.claude-plugin/marketplace.json`, `plugin/package.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`, `scripts/lib/release-scope.mjs`, `scripts/check-mcp-version.mjs`, `scripts/check-tarball.mjs`, `server/test/release-scope.test.ts`, `server/test/check-mcp-version.test.ts`
+  - 変更: `.claude-plugin/marketplace.json`, `plugin/package.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`, `scripts/lib/release-scope.mjs`, `scripts/check-mcp-version.mjs`, `scripts/check-ai-config.mjs`, `scripts/bundle.mjs`, `scripts/release-plan.mjs`, `server/test/release-scope.test.ts`, `server/test/check-mcp-version.test.ts`, `server/test/release-plan.test.ts`
   - 完了条件: `cd server && node --test test/release-scope.test.ts test/check-mcp-version.test.ts` → 全部通る
+  - 結果: `node --test test/release-scope.test.ts test/check-mcp-version.test.ts test/release-plan.test.ts` → 30 件通過、失敗 0
   - コミット: `feat(plugin): install from a GitHub tag instead of npm`
 
 - [ ] T02: init、doctor、uninstall の Skill を足す
@@ -152,3 +153,4 @@ base: main
   - コミット: `docs(release): rewrite the release rules for GitHub distribution`
 
 ## 記録
+- 2026-12-22 T01: 変更欄から `scripts/check-tarball.mjs` を外し（案内の文は T03 で変える）、入手先を固定している `check-ai-config.mjs` と、`bin` が無くなって不要になった実行権限の付与（`bundle.mjs`）、表示（`release-plan.mjs`）を足した

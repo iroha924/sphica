@@ -2,8 +2,8 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Assembles the shipped files under plugin/. **plugin/ itself is the npm package root**:
-// Claude Code installs it from the marketplace npm source, and Codex from the same tarball.
+// Assembles the shipped files under plugin/. **plugin/ itself is the package root**:
+// both hosts install it from the plugin tag, whose files come from the tarball packed here.
 //
 // **Generated files are not tracked by git.** They are built at publish time, so they are not compared with commits.
 
@@ -73,11 +73,8 @@ fs.copyFileSync(path.join(root, "db", "schema.sql"), path.join(db, "schema.sql")
 if (fs.existsSync(path.join(root, "db", "migrations")))
   fs.cpSync(path.join(root, "db", "migrations"), path.join(db, "migrations"), { recursive: true });
 
-// Shows the README on the npm package page. The source of truth is README.md at the repository root
+// Ships the README with the plugin. The source of truth is README.md at the repository root
 fs.copyFileSync(path.join(root, "README.md"), path.join(root, "plugin", "README.md"));
-
-// On Windows, npm reads the shebang to create a .cmd, so the file must be executable.
-for (const entry of ["cli"]) fs.chmodSync(path.join(dist, `${entry}.js`), 0o755);
 
 // **Bundling does not remove the obligation to include notices.** They are rebuilt for every package from the current node_modules and scripts/licenses/embedded.
 run("node", ["scripts/third-party-notices.mjs"]);

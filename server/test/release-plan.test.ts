@@ -42,7 +42,7 @@ function repo() {
     dir,
     ".claude-plugin/marketplace.json",
     JSON.stringify({
-      plugins: [{ name: "sphica", source: { source: "npm", package: "sphica", version: "1.0.0" } }],
+      plugins: [{ name: "sphica", source: { source: "git-subdir", path: "plugin", ref: "plugin-v1.0.0" } }],
     }),
   );
   write(dir, "plugin/skills/a.md", "a");

@@ -13,24 +13,34 @@ export const EXACT_PACKAGE_INPUTS = new Set([
   "scripts/third-party-notices.mjs",
   // Reads the list of packages the MCP SDK embeds, which the notices in the tarball carry
   "scripts/lib/embedded.mjs",
-  // Changing the source (such as the npm package name) changes what users install
+  // Changing the source (such as the repository or the folder) changes what users install
   ".claude-plugin/marketplace.json",
 ]);
 
 export const PACKAGE_PREFIXES = ["plugin/", "server/src/", "db/", "scripts/licenses/"];
 
+/** The tag that holds a release's plugin files, which the marketplace entry points at (scripts/plugin-tag.mjs makes it) */
+export const pluginTag = (version) => `plugin-v${version}`;
+
+/** The version a plugin tag names, undefined for any other ref */
+const taggedVersion = (ref) =>
+  typeof ref === "string" ? /^plugin-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(ref)?.[1] : undefined;
+
 const entry = (j, name) => (Array.isArray(j?.plugins) ? j.plugins.find((x) => x?.name === name) : undefined);
 
 /**
- * Every place a release writes its version, by name: the npm package and the 3 plugin channel manifests.
+ * Every place a release writes its version, by name: the package and the 3 plugin channel manifests.
  * A release moves them all to one version; each check reads them from here.
  */
 export const VERSION_SOURCES = {
   package: { file: "plugin/package.json", pick: (j) => j?.version },
   claude: { file: "plugin/.claude-plugin/plugin.json", pick: (j) => j?.version },
   codex: { file: "plugin/.codex-plugin/plugin.json", pick: (j) => j?.version },
-  // The version lives in the entry's source: a version in the entry too makes Claude Code prefer plugin.json without a word
-  marketplace: { file: ".claude-plugin/marketplace.json", pick: (j) => entry(j, "sphica")?.source?.version },
+  // The version lives in the tag the entry's source names: a version in the entry too makes Claude Code prefer plugin.json without a word
+  marketplace: {
+    file: ".claude-plugin/marketplace.json",
+    pick: (j) => taggedVersion(entry(j, "sphica")?.source?.ref),
+  },
 };
 
 /** The files VERSION_SOURCES reads, each once */
@@ -60,7 +70,7 @@ export function withoutReleaseVersion(text) {
     delete value.version;
     for (const plugin of Array.isArray(value.plugins) ? value.plugins : []) {
       delete plugin.version;
-      if (plugin.source && typeof plugin.source === "object") delete plugin.source.version;
+      if (taggedVersion(plugin.source?.ref)) delete plugin.source.ref;
     }
     return JSON.stringify(value);
   } catch {

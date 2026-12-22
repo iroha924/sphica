@@ -43,7 +43,9 @@ function bump(dir: string, version: string) {
     dir,
     ".claude-plugin/marketplace.json",
     JSON.stringify({
-      plugins: [{ name: "sphica", source: { source: "npm", package: "sphica", version } }],
+      plugins: [
+        { name: "sphica", source: { source: "git-subdir", path: "plugin", ref: `plugin-v${version}` } },
+      ],
     }),
   );
   write(dir, "plugin/.claude-plugin/plugin.json", JSON.stringify({ version }));
@@ -186,9 +188,9 @@ test("fails a commit that changes only the marketplace source without a version 
     r.git("add", "-A");
     r.git("commit", "-qm", "base");
     const base = r.git("rev-parse", "HEAD");
-    // Only the npm package name changes: every version still agrees, so only the input check can catch it
+    // Only the folder the plugin comes from changes: every version still agrees, so only the input check can catch it
     const market = JSON.parse(fs.readFileSync(path.join(r.dir, ".claude-plugin/marketplace.json"), "utf8"));
-    market.plugins[0].source.package = "sphica-fork";
+    market.plugins[0].source.path = "fork";
     write(r.dir, ".claude-plugin/marketplace.json", JSON.stringify(market));
     r.git("commit", "-qam", "change only the source");
     const missed = check(r.dir, "--base", base);

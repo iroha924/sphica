@@ -600,27 +600,30 @@ try {
   const marketplace = manifest(MARKETPLACE);
   const entry = marketplace.plugins?.[0];
   const src = entry?.source;
-  if (src?.source !== "npm" || src?.package !== "sphica") {
+  const { ref, ...from } = src ?? {};
+  if (
+    JSON.stringify(sorted(from)) !==
+    JSON.stringify({ path: "plugin", source: "git-subdir", url: "https://github.com/iroha924/sphica.git" })
+  )
     fail({
       where: MARKETPLACE,
       what: `the source is ${JSON.stringify(src)}`,
-      why: "the marketplace installs Sphica from npm, so its source must name that package",
-      fix: 'set source to { "source": "npm", "package": "sphica", "version": "<exact version>" }',
+      why: "both hosts install Sphica from the plugin folder of a release tag in this repository, and another source would install something nobody released",
+      fix: 'set source to { "source": "git-subdir", "url": "https://github.com/iroha924/sphica.git", "path": "plugin", "ref": "plugin-v<version>" }',
     });
-  } else if (!/^\d+\.\d+\.\d+$/.test(src.version ?? "")) {
+  else if (!/^plugin-v\d+\.\d+\.\d+$/.test(ref ?? ""))
     fail({
       where: MARKETPLACE,
-      what: `source.version is ${JSON.stringify(src.version)}, not an exact version`,
-      why: "a range or latest would make the same commit install different tarballs over time",
-      fix: "set source.version to the exact version the package is at",
+      what: `source.ref is ${JSON.stringify(ref)}, not a release's plugin tag`,
+      why: "a branch would make the same commit install different files over time",
+      fix: "set source.ref to plugin-v<version>, with the version the package is at",
     });
-  }
   if (entry?.version !== undefined) {
     fail({
       where: MARKETPLACE,
-      what: "the plugin entry has a version beside the one in source",
+      what: "the plugin entry has a version beside the one source.ref names",
       why: "with both set, Claude Code takes plugin.json's version without a warning and ignores the marketplace value",
-      fix: "remove version from the entry and keep it only inside source",
+      fix: "remove version from the entry and keep it only in source.ref",
     });
   }
   if (marketplace.renames?.["sphica-pane"] !== null) {
