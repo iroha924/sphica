@@ -510,37 +510,25 @@ test("running from an old cached CLI does not call a newer install outdated", ()
   assert.deepEqual(out.updates, []);
 });
 
-test("without a repository, an old running copy is told how to reach the newer install", () => {
-  const out = report(
-    seen({
-      repository: null,
-      cli: plugin("claude/plugins/cache/sphica/sphica/0.10.18c", "0.10.18"),
-      claude: plugin("claude/plugins/cache/sphica/sphica/0.10.19c", "0.10.19"),
-    }),
-  );
-  assert.match(
-    out.lines.find((l) => l.includes("Running from")) ?? "",
-    /older than the newest installed here \(0\.10\.19\)\. Fix with \/reload-plugins or a new session/,
-  );
-});
-
-test("a running copy whose own host has nothing newer is not told to reload", () => {
-  const codex = plugin("codex/plugins/cache/sphica/sphica/0.10.18d", "0.10.18");
-  const out = report(
-    seen({
-      repository: null,
-      cli: codex,
-      codex: [codex],
-      claude: plugin("claude/plugins/cache/sphica/sphica/0.10.19d", "0.10.19"),
-    }),
-  );
-  const line = out.lines.find((l) => l.includes("Running from")) ?? "";
-  assert.match(line, /older than the newest installed here/);
-  assert.doesNotMatch(line, /Fix with/, "the host update below is the fix");
-  assert.deepEqual(
-    out.updates.map((u) => u.who),
-    ["Codex"],
-  );
+// Which host runs doctor is not guessed from its path: separators and links differ, and the wrong host's fix would be named
+test("without a repository, an old running copy is told how to tell whether only its session is behind", () => {
+  for (const [name, cli] of [
+    ["Claude Code", "claude/plugins/cache/sphica/sphica/0.10.18c"],
+    ["Codex", "codex/plugins/cache/sphica/sphica/0.10.18c"],
+    ["reached through a link", "elsewhere/0.10.18c"],
+  ] as const) {
+    const out = report(
+      seen({
+        repository: null,
+        cli: plugin(cli, "0.10.18"),
+        claude: plugin("claude/plugins/cache/sphica/sphica/0.10.19c", "0.10.19"),
+      }),
+    );
+    const line = (out.lines.find((l) => l.includes("Running from")) ?? "").replace(/\s+/g, " ");
+    assert.match(line, /older than the newest installed here \(0\.10\.19\)/, name);
+    assert.match(line, /If your host's row below has a check mark, only this session is behind/, name);
+    assert.match(line, /\/reload-plugins in Claude Code, or reopen Codex/, name);
+  }
 });
 
 test("with the same version but different content, only the repository CLI shows as newer", () => {

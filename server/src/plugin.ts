@@ -654,14 +654,11 @@ export function report(
   else say("none", "repository", "not visible. Comparing the installs with each other");
 
   const running = against(s.cli);
-  // Only an install of the same host and marketplace is what a reload would start
-  const newer = [...claudes, ...s.codex].some(
-    (i) =>
-      path.dirname(i.root) === path.dirname(s.cli.root) &&
-      compareVersions(i.version ?? "", s.cli.version ?? "") > 0,
-  );
-  const again = RELOAD[s.cli.root.startsWith(`${s.codexCache}/`) ? "codex" : "claude"];
-  const reload = newer ? `. Fix with ${again}` : "";
+  // The newest install may be the other host's, and the host's own row tells
+  const reload =
+    running.update && !s.repository
+      ? ". If your host's row below has a check mark, only this session is behind: run /reload-plugins in Claude Code, or reopen Codex"
+      : "";
   row("Running from", s.cli, running.note && `${running.note}${reload}`);
 
   if (unknown(s.claude)) say("none", "Claude Code", `unknown (${s.claude.unknown})`);

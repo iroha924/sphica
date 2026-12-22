@@ -5,7 +5,7 @@
 // release:plan and release:status read them locally with the owner's gh and report each one as on, off, or unknown.
 
 // Users install what a plugin tag holds, so whoever could move one would ship code past the owner's approval. Creating one stays allowed,
-// as release.yml's token does: the plugin-tag job stops at a version that has one, and nothing points users at a tag but a merge into main
+// as release.yml's token does: the plugin-tag job stops at one with other files, and nothing points users at a tag but a merge into main
 const guardsPluginTags = (ruleset) => {
   const types = (ruleset?.rules ?? []).map((rule) => rule.type);
   const { include, exclude } = ruleset?.conditions?.ref_name ?? {};

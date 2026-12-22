@@ -67,7 +67,7 @@ function terminal(stream: NodeJS.WriteStream, columns: number, fn: () => void) {
 const columnsOf = (line: string) =>
   line.replace(/[^\x20-\x7e\t]/g, "xx").replace(/\t/g, "x".repeat(8)).length;
 
-test("in a terminal of any width no line is wider than it, so outside text never reaches column 0", () => {
+test("in a terminal of 20 columns or more no line is wider than it, so outside text never reaches column 0", () => {
   const text = `/${"a".repeat(130)} done. Nothing to fix ${"日本語".repeat(40)}\tend of it`;
   terminal(process.stderr, 0, () => {
     for (let width = 20; width <= 130; width++)

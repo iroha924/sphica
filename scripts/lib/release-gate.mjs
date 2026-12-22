@@ -26,7 +26,7 @@ export function gateProblems({
     for (const [key, version] of Object.entries(versions))
       if (version !== match[1]) problems.push(`tag ${tag} does not match ${key} version ${version}`);
 
-  // The plugin-tag job refuses an existing plugin tag, but only after the owner approves. Stop a released version here
+  // The plugin-tag job refuses a plugin tag with other files, but only after the owner approves. Stop a released version here
   if (published) problems.push(`plugin-${tag} is already released. Bump the version and tag again`);
 
   // If main is an ancestor of the tag commit, the tree of the trial merge commit PR CI checked equals the tag commit's tree
