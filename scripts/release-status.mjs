@@ -2,10 +2,11 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { branchReport } from "./lib/directory-branch.mjs";
 import { releaseVersions } from "./lib/release-scope.mjs";
 import { observe, settingsState } from "./lib/repo-settings.mjs";
 
@@ -57,20 +58,29 @@ try {
   tags = null;
 }
 const remoteTags = attempt("git", ["ls-remote", "--tags", "origin"]);
+// It fetches a tarball and its attestation, so it gets longer than one command does
+const directory = branchReport(
+  spawnSync(process.execPath, [path.join(root, "scripts/directory-branch.mjs"), "--dry-run"], {
+    cwd: root,
+    stdio: "ignore",
+    timeout: 120_000,
+  }).status,
+);
 const globalRoot = attempt("npm", ["root", "-g"]);
 const globalPackage = globalRoot
   ? manifestVersion(path.join(globalRoot, "sphica"), "package.json")
   : { status: "unknown", version: null };
 const claudeText = attempt("claude", ["plugin", "list", "--json"]);
-let claudeCache = null;
+let claudeCaches = [];
 let claudeObserved = false;
 try {
   const plugins = claudeText ? JSON.parse(claudeText) : [];
   claudeObserved = claudeText !== null;
-  claudeCache =
-    plugins.find((entry) => entry.id?.startsWith("sphica@") && entry.scope === "user")?.version ?? null;
+  claudeCaches = plugins
+    .filter((entry) => entry.id?.startsWith("sphica@") && entry.scope === "user")
+    .map((entry) => entry.version ?? "unknown");
 } catch {
-  claudeCache = null;
+  claudeCaches = [];
 }
 const codexRoot = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), ".codex"), "plugins", "cache");
 const codexCaches = [];
@@ -118,7 +128,7 @@ console.log("plugin channel");
 console.log(`  marketplace: ${marketplace ?? "unknown"}`);
 console.log(`  Claude manifest: ${claudeManifest}`);
 console.log(`  Codex manifest: ${codexManifest}`);
-console.log(`  Claude cache: ${claudeObserved ? (claudeCache ?? "not found") : "unknown"}`);
+console.log(`  Claude cache: ${claudeObserved ? claudeCaches.join(", ") || "not found" : "unknown"}`);
 console.log(
   `  Codex cache: ${
     codexObserved
@@ -130,6 +140,8 @@ console.log(
       : "unknown"
   }`,
 );
+
+console.log(`  Claude directory branch: ${directory.line}`);
 
 // Only an admin can read these, so they are checked here with the owner's gh rather than in release.yml
 const repo = attempt("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]);
@@ -166,7 +178,7 @@ const channel = Object.entries(versions).filter(([name]) => name !== "package");
 if (new Set(channel.map(([, version]) => version)).size !== 1) {
   issues.push("plugin channel manifests and marketplace differ");
 }
-if (marketplace && claudeObserved && claudeCache !== marketplace) {
+if (marketplace && claudeObserved && (!claudeCaches.length || claudeCaches.some((v) => v !== marketplace))) {
   issues.push("Claude cache differs from marketplace");
 }
 if (marketplace && codexObserved && (codexCaches.length !== 1 || codexCaches[0] !== marketplace)) {
@@ -175,6 +187,8 @@ if (marketplace && codexObserved && (codexCaches.length !== 1 || codexCaches[0] 
 if (marketplace && tags?.latest && marketplace.localeCompare(tags.latest, undefined, { numeric: true }) > 0) {
   issues.push("plugin channel is ahead of npm latest");
 }
+if (directory.issue) issues.push(directory.issue);
+if (directory.unknown) unknowns.push(directory.unknown);
 if (tags === null) unknowns.push("cannot observe npm dist-tags");
 if (remoteTags === null) unknowns.push("cannot observe remote tags");
 if (globalPackage.status === "unknown") unknowns.push("cannot observe the npm i -g CLI");

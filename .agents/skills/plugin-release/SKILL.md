@@ -21,6 +21,7 @@ description: Ships changes to Sphica's MCP servers, CLI, capture and delivery ho
 
 **The source of truth is a single npm package**, and the Claude Code and Codex plugins point to it through the marketplace's `npm` source.
 Claude Code resolves the package with the npm client and unpacks the tarball into the plugin cache.
+Anthropic's plugin directory cannot read npm: it reads the branch `claude-directory`, which holds the published tarball's files (step 4 of "Confirming it arrived").
 
 - **No install scripts run, and no dependencies are installed.** The tarball must be self-contained
   (it ships one file each, bundled with `bun build`). The DB is `node:sqlite` (built into Node), so there are no native dependencies
@@ -97,6 +98,8 @@ Once, before the first release, the owner sets these up in the web UI (without t
 - GitHub: the `npm-release` environment: the owner as the only required reviewer, self-review prevention off (the owner's account pushes the tag),
   admin bypass off, deployments allowed only from tags `v*`. `scripts/release-env.mjs` stops the release in `prepare` and again in `publish` if any of this drifts
 - GitHub: a ruleset limiting creating, updating, and deleting tags `v*` to the owner
+- GitHub: a ruleset on the branch `claude-directory` limiting creating, updating, deleting, and force pushing, with the admin role as its only bypass (the owner is the only admin). Plugin directory users run what
+  is on it, and no `npm-release` approval guards it; `scripts/directory-branch.mjs` pushes nothing until it finds that
 - npm: trusted publisher (repository `iroha924/sphica`, workflow `release.yml`, environment `npm-release`, direct `npm publish` allowed),
   2FA required, publishing with tokens disallowed. A connection cannot be edited: to change one, delete it and create it again
 
@@ -183,12 +186,17 @@ in open sessions. `sphica doctor` shows "npm package versions" and "Plugin chann
    In sessions without an interactive terminal, MCP stays at the old version until the next session.
    In Codex, ask the owner to open `/hooks` and trust Sphica's hooks: Codex records trust per hook, so a hook added or changed by the update
    stays skipped until trusted (capture keeps running, which hides it)
-4. In `sphica doctor`, check that the npm package matches between the repository and the global CLI, that the plugin channel matches between the repository
+4. Run `node scripts/directory-branch.mjs`. It puts the tarball npm serves on the `claude-directory` branch after checking its SBOM attestation. When the branch
+   already holds those files it does nothing; otherwise it puts npm `latest` on top as a normal commit, whatever was there (an older release, one npm
+   went back from, files someone else pushed), and never forces. When it replaced a commit you did not expect, look at the commit it names and find out
+   who pushed it. `bun run release:status` says when the branch differs from npm `latest` or is not protected. After an unpublish or a dist-tag rollback,
+   run it again
+5. In `sphica doctor`, check that the npm package matches between the repository and the global CLI, that the plugin channel matches between the repository
    and both hosts' caches, and that no reconnect instruction remains for the running MCP
-5. From a session after the update, call `status` and `search`, and check the contents of the changed MCP tools, Skills, and Agents. If capture
+6. From a session after the update, call `status` and `search`, and check the contents of the changed MCP tools, Skills, and Agents. If capture
    changed, also check that this session's messages are found by `search` with `sources: true`, and that the "Recording" line in `sphica doctor`
    has nothing waiting. If delivery changed, read and then edit a file with an anchored record and check the hook's context arrived (a read shows each record once per session)
-6. Claude also runs the installed plugin headless, pointing `SPHICA_DB` at a temporary database so the owner's `~/.sphica` is untouched: in a scratch
+7. Claude also runs the installed plugin headless, pointing `SPHICA_DB` at a temporary database so the owner's `~/.sphica` is untouched: in a scratch
    repository with one anchored record, `claude -p` (a prompt that reads the file, and the user's own review command) and `codex exec` (the same, after
    the owner trusted the hooks in `/hooks`; `--dangerously-bypass-hook-trust` shows only that the hooks work, not that they are trusted). Check the
    delivery rows, the first Sphica tool call, and the final answer. Report how many runs showed the behavior, not one run as proof

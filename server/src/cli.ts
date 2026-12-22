@@ -56,7 +56,7 @@ import { refusalText, workerPlace } from "./git.ts";
 import { ghUser } from "./github.ts";
 import { readLogs, unrecorded, written } from "./history.ts";
 import { type Mark, mark, outside, pad, plain, width } from "./panel.ts";
-import { observe, packageVersionAt, ROOT, report, UPDATE_NOTE } from "./plugin.ts";
+import { observe, packageVersionAt, removalSteps, ROOT, report, UPDATE_NOTE } from "./plugin.ts";
 import { checkLocalName, identify, nameLocal, repositoryRoot } from "./project.ts";
 import { splitLine } from "./split-check.ts";
 import { requireRuntime, sphicaHome } from "./sqlite.ts";
@@ -345,7 +345,7 @@ async function doctor(cwd: string): Promise<void> {
     say(
       "none",
       "Last prune",
-      `${plural(q.pruned.count, "held recording")} expired at ${new Date(q.pruned.at).toLocaleString("sv-SE")}`,
+      `${plural(q.pruned.count, "waiting recording")} dropped at ${new Date(q.pruned.at).toLocaleString("sv-SE")}`,
     );
   if (q.dirs.calls.files)
     say(
@@ -631,19 +631,7 @@ async function uninstall(yes: boolean): Promise<void> {
     console.log(
       steps(
         "To remove the rest",
-        [
-          {
-            who: "Claude Code",
-            command: "claude plugin uninstall sphica@sphica && claude plugin marketplace remove sphica",
-            after: null,
-          },
-          {
-            who: "Codex",
-            command: "codex plugin remove sphica@sphica && codex plugin marketplace remove sphica",
-            after: null,
-          },
-          { who: "CLI", command: "npm uninstall -g sphica", after: null },
-        ],
+        [...removalSteps(), { who: "CLI", command: "npm uninstall -g sphica", after: null }],
         "Sphica does not run these for you",
       ),
     );

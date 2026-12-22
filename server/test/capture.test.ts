@@ -20,6 +20,7 @@ import {
   fit,
   flush,
   HOLD_DAYS,
+  HOLD_MAX,
   isOwnerTurn,
   MAX_MESSAGE,
   type Observation,
@@ -1268,7 +1269,7 @@ test("without a database, session start reports it in the same box format", () =
   const missing = path.join(home, "無い.db");
   assert.equal(
     captureNotice(missing),
-    `✦ sphica: no database, so conversations are not recorded\n│ ${missing}\n╰─ Create it with sphica init`,
+    `✦ sphica: no database yet\n│ ${missing}\n│ Conversations in repositories with a remote wait in the queue\n╰─ Create it with sphica init`,
   );
 });
 
@@ -1759,6 +1760,61 @@ test("held records of a project registered later are sent, and expired ones are 
     );
   } finally {
     await db.done();
+  }
+});
+
+test("before sphica init the queue keeps only recent records, and a database out of reach loses none", async () => {
+  const own = path.join(home, ".sphica", "sphica.db");
+  const day = 24 * 60 * 60 * 1000;
+  const fill = () => {
+    reset();
+    fs.mkdirSync(callsDir(), { recursive: true });
+    const add = (t: number, i: number) => {
+      queue(spoolDir(), t, i, owned(registered, i));
+      const call: Observation = { ...observed, toolUse: `toolu_${i}` };
+      fs.writeFileSync(path.join(callsDir(), `${t}-1-${i}.json`), JSON.stringify(call));
+    };
+    add(Date.now() - (HOLD_DAYS + 1) * day, 0);
+    for (let i = 1; i <= HOLD_MAX + 5; i++) add(Date.now() - day + i, i);
+  };
+  const all = HOLD_MAX + 6;
+  assert.equal(fs.existsSync(own), false);
+  try {
+    fill();
+    await assert.rejects(flush(own), /No database/);
+    // Record tool calls are never dropped: they are what lifts a stop on the AI's decisions
+    assert.deepEqual([left(spoolDir()), left(callsDir())], [HOLD_MAX, all]);
+    assert.equal(readState().pruned?.count, 6);
+    assert.match(
+      captureNotice(own) ?? "",
+      /repositories with a remote wait in the queue for up to 30 days and 1,000 records/,
+    );
+    // SPHICA_DB on a volume that is not there, and a file in the place of a directory
+    fs.writeFileSync(path.join(home, "file"), "");
+    for (const other of [
+      path.join(home, "gone", "sphica.db"),
+      path.join(home, "file", "sphica.db"),
+      "none.db",
+    ]) {
+      fill();
+      await assert.rejects(flush(other));
+      assert.equal(left(spoolDir()), all, other);
+      assert.doesNotMatch(captureNotice(other) ?? "", /up to/);
+    }
+    // The default path as a link to such a volume, then as a file that is no database
+    for (const make of [
+      () => fs.symlinkSync(path.join(home, "gone", "sphica.db"), own),
+      () => fs.writeFileSync(own, "not a database"),
+    ]) {
+      make();
+      fill();
+      await assert.rejects(flush(own));
+      assert.equal(left(spoolDir()), all);
+      fs.rmSync(own, { force: true });
+    }
+  } finally {
+    fs.rmSync(own, { force: true });
+    reset();
   }
 });
 

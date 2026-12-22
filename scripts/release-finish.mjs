@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { releaseMerge, releaseNotes } from "./lib/release-finish.mjs";
+import { attestationArgs, releaseMerge, releaseNotes } from "./lib/release-finish.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -103,19 +103,7 @@ function finish({ tag, commit, merge, pull }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sphica-release-finish-"));
   try {
     const tgz = run("npm", ["pack", `sphica@${version}`, "--silent", "--pack-destination", dir]);
-    const attested = succeeds("gh", [
-      "attestation",
-      "verify",
-      path.join(dir, tgz),
-      "--repo",
-      repo,
-      "--predicate-type",
-      "https://cyclonedx.org/bom",
-      "--signer-workflow",
-      `${repo}/.github/workflows/release.yml`,
-      "--source-ref",
-      `refs/tags/${tag}`,
-    ]);
+    const attested = succeeds("gh", attestationArgs(path.join(dir, tgz), repo, tag));
     if (!attested) fail(`the npm tarball of ${version} has no SBOM attestation from release.yml at ${tag}`);
 
     // 3. The approval made it the default install

@@ -481,7 +481,7 @@ test("doctor queue: the recording queue as it is, and the record tool calls that
     );
     assert.match(row(out, "Rejected records"), /2 records .*rejected.*: unknown 1, unreadable 1/);
     assert.match(row(out, "Held recordings"), /git:example\/held 1 \(oldest 2 days\)/);
-    assert.match(row(out, "Last prune"), /3 held recordings expired at 2026-10-01/);
+    assert.match(row(out, "Last prune"), /3 waiting recordings dropped at 2026-10-01/);
     assert.match(row(out, "Observations to resend"), /1 record tool observation waits in .*calls/);
     assert.match(row(out, "Observations not sent"), /1 file .*calls.rejected.*: shape 1/);
     assert.doesNotMatch(row(out, "Observations not sent"), /adopt/);

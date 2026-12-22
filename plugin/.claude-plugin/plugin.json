@@ -1,7 +1,8 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "sphica",
-  "version": "0.6.77",
+  "displayName": "Sphica",
+  "version": "0.6.78",
   "description": "Records Claude Code and Codex sessions on your machine and keeps past implementation and decisions, with their sources, for your agent to find.",
   "author": {
     "name": "iroha924",
@@ -9,6 +10,10 @@
   },
   "homepage": "https://github.com/iroha924/sphica",
   "repository": "https://github.com/iroha924/sphica",
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://github.com/iroha924/sphica/blob/main/README.md",
+  "supportUrl": "https://github.com/iroha924/sphica/issues",
+  "privacyPolicyUrl": "https://github.com/iroha924/sphica/blob/main/docs/privacy.md",
   "keywords": [
     "knowledge",
     "rag",
