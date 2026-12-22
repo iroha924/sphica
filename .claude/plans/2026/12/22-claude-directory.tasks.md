@@ -68,5 +68,14 @@ base: main
   - 完了条件: `node --test server/test/directory-branch.test.ts` → 全件成功
   - コミット: `fix(release): compare the directory branch's files with npm`
   - 結果: `node --test server/test/directory-branch.test.ts` → 直す前は 4 件失敗、直した後は全件成功。本物の npm 0.6.76 への `--dry-run` は終了コード 2（ブランチがまだ無い）
+- [x] T06: `doctor` と `uninstall` の案内に、実際の入手元の名前を使う
+  - 種別: 修正
+  - 計画: S1
+  - 依存: なし
+  - 変更: `server/src/plugin.ts`, `server/src/cli.ts`, `server/test/plugin.test.ts`, `docs/data.md`, `docs/ja/data.md`, `docs/privacy.md`, `docs/ja/privacy.md`
+  - red: `node server/test/plugin.test.ts` → 直す前は、入手元が official でも `sphica@sphica` を案内する
+  - 完了条件: `node server/test/plugin.test.ts` → 全件成功
+  - コミット: `fix(cli): name the marketplace Sphica was installed from`
+  - 結果: `node server/test/plugin.test.ts` → 全件成功。直す前のコードに同じ入力を渡すと `sphica@sphica` を案内し、直した後は `sphica@official` を案内する
 
 ## 記録

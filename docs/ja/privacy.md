@@ -32,7 +32,7 @@ Claude Code と Codex のセッション（Codex では、あなたが自分で�
 
 ## 送り先
 
-データは `~/.sphica` に置きます。Sphica 自身はネットワークに接続しません。GitHub を読むときは、あなたがサインインした `gh` を流します。`sphica doctor` は、バージョンを確かめるために `npm`・`claude`・`codex` を流します。`/sphica:export` は、頼まれたときに記録をファイルへ書き出します。
+データは `~/.sphica` に置きます。Sphica 自身はネットワークに接続しません。GitHub を読むときは、あなたがサインインした `gh` を流します。`sphica doctor` は、バージョンを確かめるために `npm`・`claude`・`codex` を流します。`sphica uninstall` は、どこから入れたかを見るために `claude` を流します。`/sphica:export` は、頼まれたときに記録をファイルへ書き出します。
 
 Sphica がエージェントに見せたものは、そのセッションの一部になります。そのため、使っているモデルの提供元（Anthropic など）へ、あなたとその提供元との契約のもとで送られます。
 

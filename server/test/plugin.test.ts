@@ -21,10 +21,13 @@ import {
   differingFiles,
   findExe,
   type Install,
+  marketOf,
   npmCli,
   observe,
   packageVersionAt,
   parsePs,
+  removalSteps,
+  removals,
   report,
   type Seen,
   versionAt,
@@ -243,6 +246,77 @@ test("installs older than the repository show update steps for both hosts", () =
       after: "reopen Codex",
     },
   ]);
+});
+
+test("update steps name the marketplace each host installed from", () => {
+  const repository = plugin("m1/plugin", "0.10.19");
+  const old = (host: string, market: string) => ({
+    ...plugin(`${host}/plugins/cache/${market}/sphica/0.10.18`, "0.10.18"),
+    market,
+  });
+  const updates = report(
+    seen({ repository, cli: repository, claude: old("claude", "official"), codex: [old("codex", "other")] }),
+  ).updates.map((u) => u.command);
+  assert.deepEqual(updates, [
+    "claude plugin marketplace update official && claude plugin update sphica@official",
+    "codex plugin marketplace upgrade other && codex plugin add sphica@other",
+  ]);
+});
+
+test("removal steps cover every marketplace Sphica came from, and remove only Sphica's own", () => {
+  const at = (market: string) => ({ version: "0.10.19", root: "/x", market });
+  assert.deepEqual(
+    removals([at("sphica"), at("official")], [at("sphica")]).map((r) => r.command),
+    [
+      "claude plugin uninstall sphica@sphica && claude plugin marketplace remove sphica",
+      "claude plugin uninstall sphica@official",
+      "codex plugin remove sphica@sphica && codex plugin marketplace remove sphica",
+    ],
+  );
+  // Nothing seen (no claude on PATH, say): the README's install is assumed
+  assert.deepEqual(
+    removals([], []).map((r) => r.command),
+    [
+      "claude plugin uninstall sphica@sphica && claude plugin marketplace remove sphica",
+      "codex plugin remove sphica@sphica && codex plugin marketplace remove sphica",
+    ],
+  );
+});
+
+test("doctor and uninstall read the marketplace from claude's list and Codex's cache", () => {
+  const listed = plugin("list/plugins/cache/official/sphica/0.10.18", "0.10.18");
+  const bin = path.join(tmp, "listing-claude-bin");
+  fs.mkdirSync(bin);
+  const list = [
+    { id: "sphica@elsewhere", scope: "project", installPath: listed.root },
+    { id: "sphica@official", scope: "user", version: "0.10.18", installPath: listed.root },
+  ];
+  fs.writeFileSync(
+    path.join(bin, "claude"),
+    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify(list))});\n`,
+    { mode: 0o755 },
+  );
+  plugin("list-codex/plugins/cache/other/sphica/0.10.18", "0.10.18");
+  const env = { ...process.env, CODEX_HOME: path.join(tmp, "list-codex") };
+  const before = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${before}`;
+  try {
+    assert.deepEqual(
+      removalSteps(process.platform, env).map((u) => u.command),
+      ["claude plugin uninstall sphica@official", "codex plugin remove sphica@other"],
+    );
+    const s = observe(tmp, process.platform, env);
+    assert.equal(s.claude && "market" in s.claude ? s.claude.market : undefined, "official");
+    assert.equal(s.codex[0]?.market, "other");
+  } finally {
+    process.env.PATH = before;
+  }
+});
+
+test("a marketplace name that is not a plain name never reaches a command to paste", () => {
+  assert.equal(marketOf("sphica@claude-plugins-official"), "claude-plugins-official");
+  for (const id of ["sphica@x;rm -rf ~", "sphica@$(id)", "sphica@", "sphica@-f", "sphica@a\nb"])
+    assert.equal(marketOf(id), undefined, id);
 });
 
 test("running from an old cached CLI does not call a newer install outdated", () => {

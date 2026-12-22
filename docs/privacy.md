@@ -32,7 +32,7 @@ To find earlier decisions and implementation, and to show the relevant ones to y
 
 ## Where it goes
 
-Data is stored under `~/.sphica`. Sphica makes no network connections itself. It runs `gh`, with your own sign-in, to read from GitHub, and `sphica doctor` runs `npm`, `claude`, and `codex` to check versions. `/sphica:export` writes records to a file when you ask.
+Data is stored under `~/.sphica`. Sphica makes no network connections itself. It runs `gh`, with your own sign-in, to read from GitHub, and `sphica doctor` runs `npm`, `claude`, and `codex` to check versions. `sphica uninstall` runs `claude` to see where Sphica was installed from. `/sphica:export` writes records to a file when you ask.
 
 What Sphica shows your agent becomes part of that session, so it is sent to the provider of the model you use (such as Anthropic), under your agreement with them.
 

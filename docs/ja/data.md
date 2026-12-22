@@ -58,7 +58,7 @@ forget はすべての写しには届かないので、その秘密情報も変�
 
 ## ネットワーク
 
-Sphica にはアカウント登録も外部のサービスもテレメトリもなく、Sphica 自身はネットワークに接続しません。`/sphica:harvest` と `/sphica:glean` は PR と issue を読むため、あなたの認証情報で `gh api` を流します。`sphica init` はあなたの GitHub アカウントを知るため `gh api user` を流します。`sphica doctor` は入っているバージョンを確かめるため `npm`・`claude`・`codex` を流します。`gh api` の送り先は常に github.com です。
+Sphica にはアカウント登録も外部のサービスもテレメトリもなく、Sphica 自身はネットワークに接続しません。`/sphica:harvest` と `/sphica:glean` は PR と issue を読むため、あなたの認証情報で `gh api` を流します。`sphica init` はあなたの GitHub アカウントを知るため `gh api user` を流します。`sphica doctor` は入っているバージョンを確かめるため `npm`・`claude`・`codex` を流します。`sphica uninstall` は、どのマーケットプレイスから外すかを示すため `claude` を流します。`gh api` の送り先は常に github.com です。
 
 ## ほかの人が書いた文章
 

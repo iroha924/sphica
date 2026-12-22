@@ -18,6 +18,8 @@ import { caution, faint, type Mark, mark, pad, width } from "./panel.ts";
 
 const MANIFEST = path.join(".claude-plugin", "plugin.json");
 const PACKAGE = "package.json";
+/** The marketplace the README installs from */
+const MARKET = "sphica";
 
 /** The version when root is a sphica package. null for a removed cache or another plugin. */
 export function versionAt(root: string): string | null {
@@ -189,7 +191,13 @@ const CLAUDE_CODE_MIN = "2.1.139";
 
 const CACHED = /\/plugins\/cache\/[^/]+\/sphica\/[^/]+$/;
 
-export type Install = { version: string | null; packageVersion?: string | null; root: string };
+export type Install = {
+  version: string | null;
+  packageVersion?: string | null;
+  root: string;
+  /** The marketplace the host installed it from. Absent for the repository, the CLI, and a name marketOf refuses */
+  market?: string;
+};
 /** Something doctor could not inspect, and why. Kept apart from "not installed". */
 type Unknown = { unknown: string };
 type Running = {
@@ -246,6 +254,84 @@ export function findExe(name: string, pathEnv: string, platform: NodeJS.Platform
   return null;
 }
 
+/** The marketplace in a plugin id. Only a plain name: it goes into commands the owner pastes into a shell. */
+export const marketOf = (id: string): string | undefined => /^sphica@([A-Za-z0-9][\w.-]*)$/.exec(id)?.[1];
+
+/** Sphica's user installs in Claude Code, one per marketplace. Throws when claude cannot list them. */
+function claudeInstalls(claudeExe: string): Install[] {
+  const list = JSON.parse(
+    execFileSync(claudeExe, ["plugin", "list", "--json"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 30_000,
+    }),
+  ) as { id: string; version?: string; installPath?: string; scope?: string }[];
+  // The same id appears per scope. Only the user install is checked, matching the README install steps and `claude plugin update`
+  // (user scope by default). project / local installs only affect sessions elsewhere.
+  return list.flatMap((p) =>
+    p.id.startsWith("sphica@") && p.scope === "user" && p.installPath
+      ? [{ version: p.version ?? null, root: p.installPath, market: marketOf(p.id) }]
+      : [],
+  );
+}
+
+/** Codex's cache directory and the Sphica installs in it */
+function codexInstalls(env: NodeJS.ProcessEnv): { codexHome: string; codexCache: string; codex: Install[] } {
+  // `codex plugin list --json` takes 7 seconds and cannot tell whether the version comes from the cache or the source.
+  // Read the cache location directly.
+  // lsof returns paths with symlinks resolved, so the side matched with the running MCP resolves them too.
+  // Resolve on the CODEX_HOME side so it works even when the whole cache is gone.
+  let codexHome = env.CODEX_HOME ?? path.join(os.homedir(), ".codex");
+  try {
+    codexHome = fs.realpathSync(codexHome);
+  } catch {
+    // When missing, the scan below is empty and reports "not found".
+  }
+  const codexCache = path.join(codexHome, "plugins", "cache");
+  const codex = safeDirs(codexCache).flatMap((market) =>
+    safeDirs(path.join(codexCache, market, "sphica")).map((v): Install => {
+      const root = path.join(codexCache, market, "sphica", v);
+      return {
+        version: versionAt(root),
+        packageVersion: packageVersionAt(root),
+        root,
+        market: marketOf(`sphica@${market}`),
+      };
+    }),
+  );
+  return { codexHome, codexCache, codex };
+}
+
+/** The commands that remove what uninstall leaves to the owner, for where Sphica is installed on this machine */
+export function removalSteps(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): Update[] {
+  const exe = platform === "win32" ? findExe("claude", env.PATH ?? env.Path ?? "", platform) : "claude";
+  let claude: Install[] = [];
+  try {
+    if (exe) claude = claudeInstalls(exe);
+  } catch {
+    // Not installed, or it cannot list: the README's install is assumed
+  }
+  return removals(claude, codexInstalls(env).codex);
+}
+
+/** Another marketplace carries other plugins too, so only Sphica's own is removed with it. */
+export function removals(claude: Install[], codex: Install[]): Update[] {
+  const markets = (installs: Install[]) =>
+    installs.length ? [...new Set(installs.map((i) => i.market ?? MARKET))] : [MARKET];
+  const step = (who: string, cli: string, verb: string) => (market: string) => ({
+    who,
+    command: `${cli} plugin ${verb} sphica@${market}${market === MARKET ? ` && ${cli} plugin marketplace remove ${market}` : ""}`,
+    after: null,
+  });
+  return [
+    ...markets(claude).map(step("Claude Code", "claude", "uninstall")),
+    ...markets(codex).map(step("Codex", "codex", "remove")),
+  ];
+}
+
 /** Observations that run external commands live here. report() decides; tests build Seen and pass it. */
 export function observe(
   cwdRoot: string,
@@ -270,17 +356,7 @@ export function observe(
   if (!claudeExe) claude = { unknown: "no claude.exe on PATH (an npm install puts claude.cmd there)" };
   else
     try {
-      const list = JSON.parse(
-        execFileSync(claudeExe, ["plugin", "list", "--json"], {
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "ignore"],
-          timeout: 30_000,
-        }),
-      ) as { id: string; version?: string; installPath?: string; scope?: string }[];
-      // The same id appears per scope. Only the user install is checked, matching the README install steps and `claude plugin update`
-      // below (user scope by default). project / local installs only affect sessions elsewhere.
-      const m = list.find((p) => p.id.startsWith("sphica@") && p.scope === "user");
-      claude = m?.installPath ? { version: m.version ?? null, root: m.installPath } : null;
+      claude = claudeInstalls(claudeExe)[0] ?? null;
     } catch {
       claude = { unknown: "claude plugin list --json failed" };
     }
@@ -298,29 +374,18 @@ export function observe(
       // Not shown: the plugin row above already says whether claude could be inspected
     }
 
-  // `codex plugin list --json` takes 7 seconds and cannot tell whether the version comes from the cache or the source.
-  // Read the cache location directly.
-  // lsof returns paths with symlinks resolved, so the side matched with the running MCP resolves them too.
-  // Resolve on the CODEX_HOME side so it works even when the whole cache is gone.
-  let codexHome = env.CODEX_HOME ?? path.join(os.homedir(), ".codex");
-  try {
-    codexHome = fs.realpathSync(codexHome);
-  } catch {
-    // When missing, the scan below is empty and reports "not found".
-  }
-  const codexCache = path.join(codexHome, "plugins", "cache");
-  const codex: Install[] = [];
-  const markets: string[] = [];
-  for (const market of safeDirs(codexCache)) {
-    for (const v of safeDirs(path.join(codexCache, market, "sphica"))) {
-      codex.push(install(path.join(codexCache, market, "sphica", v)));
-      markets.push(market);
-    }
-  }
+  const { codexHome, codexCache, codex } = codexInstalls(env);
   let codexHooks: Seen["codexHooks"];
   if (codex.length > 1) codexHooks = { unknown: "more than one Codex cache" };
-  else if (codex[0] && markets[0])
-    codexHooks = codexHookTrust(codex[0].root, `sphica@${markets[0]}`, codexHome, platform, env, execPath);
+  else if (codex[0])
+    codexHooks = codexHookTrust(
+      codex[0].root,
+      `sphica@${codex[0].market ?? MARKET}`,
+      codexHome,
+      platform,
+      env,
+      execPath,
+    );
 
   let running: Seen["running"];
   if (platform === "win32") running = { unknown: "not checked on Windows" };
@@ -492,18 +557,17 @@ function safeDirs(dir: string): string[] {
 // /reload-plugins moves them to the new path (official plugins-reference). Codex needs to be reopened.
 /** How to fix an old install: the command to run and what to do after it (after) */
 const UPDATE = {
-  global: { who: "npm CLI", command: "npm i -g sphica@<version>", after: null },
-  claude: {
+  claude: (market: string): Update => ({
     who: "Claude Code",
-    command: "claude plugin marketplace update sphica && claude plugin update sphica@sphica",
+    command: `claude plugin marketplace update ${market} && claude plugin update sphica@${market}`,
     after: "run /reload-plugins in open sessions",
-  },
-  codex: {
+  }),
+  codex: (market: string): Update => ({
     who: "Codex",
-    command: "codex plugin marketplace upgrade sphica && codex plugin add sphica@sphica",
+    command: `codex plugin marketplace upgrade ${market} && codex plugin add sphica@${market}`,
     after: "reopen Codex",
-  },
-} as const;
+  }),
+};
 
 export type Update = { who: string; command: string; after: string | null };
 
@@ -524,7 +588,9 @@ export function report(
   const lines: string[] = [];
   const issues: string[] = [];
   const failures: string[] = [];
-  const todo = new Set<keyof typeof UPDATE>();
+  // By command, so several caches of one marketplace give one step
+  const todo = new Map<string, Update>();
+  const add = (u: Update) => todo.set(u.command, u);
   const home = os.homedir();
   const short = (p: string) => (p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p);
   const say = (m: Mark, label: string, text: string) => {
@@ -569,7 +635,8 @@ export function report(
   else if (s.global === null) say("none", "npm i -g CLI", "not installed");
   else if (s.global && path.resolve(s.global.root) !== path.resolve(s.cli.root)) {
     const { note, update } = packageAgainst(s.global);
-    if (update) todo.add("global");
+    if (update)
+      add({ who: "npm CLI", command: `npm i -g sphica@${packageBase.version ?? "<version>"}`, after: null });
     row("npm i -g CLI", packageInstall(s.global), note);
   }
   lines.push("");
@@ -620,7 +687,7 @@ export function report(
   else if (s.claude === null) say("none", "Claude Code", "not installed");
   else {
     const { note, update } = against(s.claude);
-    if (update) todo.add("claude");
+    if (update) add(UPDATE.claude(s.claude.market ?? MARKET));
     row("Claude Code", s.claude, note);
   }
 
@@ -641,7 +708,7 @@ export function report(
       s.codex.length > 1
         ? { note: "multiple caches. Codex decides which one it uses", update: true }
         : against(x);
-    if (update) todo.add("codex");
+    if (update) add(UPDATE.codex(x.market ?? MARKET));
     row("Codex", x, note);
   }
 
@@ -713,12 +780,5 @@ export function report(
     row(label, { version: r.version, root: r.root }, note, aside);
   }
 
-  // The npm CLI's target version is known, so fill it in (a command that can be run as is)
-  const updates = [...todo].map((k): Update => {
-    const u = UPDATE[k];
-    return k === "global" && packageBase.version
-      ? { ...u, command: `npm i -g sphica@${packageBase.version}` }
-      : { ...u };
-  });
-  return { lines, issues, failures, updates };
+  return { lines, issues, failures, updates: [...todo.values()] };
 }
