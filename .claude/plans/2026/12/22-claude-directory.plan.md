@@ -95,7 +95,7 @@ Codex とは比べていない。Claude が比べた案だけを書く。
 - A1: `caffeinate -i mise exec -- bun run verify` → 終了コード 0
 - A2: `mise exec -- bun run bundle && claude plugin validate ./plugin --profile directory --strict` → 指摘なし、終了コード 0
 - A3: `bun run release:plan -- --base v0.6.76` → `plugin`
-- A4: 使い捨ての HOME の Claude Code 2.1.139 で `claude plugin install sphica@<手元のマーケットプレイス>` と起動 → 読み込んだ hook とスキルの数が、足した欄を外した場合と同じ
+- A4: 使い捨ての HOME と Claude Code 2.1.139 で導入して起動 `claude plugin install sphica@<手元のマーケットプレイス>` → 読み込んだ hook とスキルの数が、足した欄を外した場合と同じ
 - A5: 0.6.77 の公開後に `node scripts/directory-branch.mjs` → `claude-directory` ができ、木が npm の配布物と一致する
 - A6: 2 回目の `node scripts/directory-branch.mjs` → 何もせず終了コード 0
 - A7: `claude-directory` を使い捨ての場所に clone し、`claude plugin validate <clone> --profile directory --strict` → 指摘なし
