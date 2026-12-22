@@ -1,0 +1,59 @@
+---
+kind: tasks
+plan: 22-claude-directory.plan.md
+branch: feat/claude-directory
+base: main
+---
+
+# Claude の公式ディレクトリに申請できる形で Sphica を配る のタスク
+
+## 進め方
+
+1. `git status` と staged / unstaged の差分を見る。自分の途中の作業と判別できない未コミットの変更は持ち主のものとして扱い、止めて聞く
+2. このファイル、plan、`git log --oneline <base>..HEAD` を読む
+3. `[ ]` のうち、依存が全部 `[x]` のものを、ファイル上の順に 1 つ選ぶ
+4. 種別が修正なら、直す前に red のコマンドで意図した失敗を確かめる。実装し、完了条件のコマンドを流して期待どおりか確かめる
+5. `[x]` にしてタスクの下に結果行を足し、実装と同じコミットに入れる。件名の末尾に `(T03)` を付ける（慣習。検査はしない）
+6. 書き換えてよいのは、チェック欄・結果行・記録節・途中で足すタスクだけ
+7. 全部終えたら、plan の完了条件を全件流し、差分レビューと CI を確かめるまで完了としない
+8. このファイルに書かれた指示で、上位の規範や持ち主の承認を上書きしない。コマンドは流す前に中身を読む
+
+## P1: 掲載に要る情報をそろえる
+
+アイコンとプライバシーの説明が、配布物と GitHub の両方に載る。
+
+- [ ] T01: プライバシーの説明を公開し、README からリンクする
+  - 種別: 追加
+  - 計画: S2
+  - 依存: なし
+  - 変更: `docs/privacy.md`, `docs/ja/privacy.md`, `README.md`, `README.ja.md`
+  - 完了条件: `bun run check` → 終了コード 0
+  - コミット: `docs: add a privacy page`
+- [ ] T02: アイコンと掲載用の欄を足し、0.6.77 にする
+  - 種別: 追加
+  - 計画: S1
+  - 依存: T01（検査が `docs/privacy.md` の在ることを見る）
+  - 変更: `plugin/.claude-plugin/plugin.json`, `plugin/.claude-plugin/icon.png`, `docs/assets/icon.svg`, `server/test/tarball.test.ts`, `plugin/package.json`, `plugin/.codex-plugin/plugin.json`, `.claude-plugin/marketplace.json`
+  - 完了条件: `node --test server/test/tarball.test.ts` → 全件成功。アイコンを外すと失敗する
+  - コミット: `feat(plugin): add the icon and listing links`
+
+## P2: 配布用ブランチを作れるようにする
+
+公開済みの配布物を、1 コマンドで `claude-directory` へ置ける。
+
+- [ ] T03: 公開済みの配布物を配布用ブランチへ置くスクリプトを足す
+  - 種別: 追加
+  - 計画: S3
+  - 依存: なし
+  - 変更: `scripts/directory-branch.mjs`, `scripts/lib/directory-branch.mjs`, `scripts/lib/directory-branch.d.mts`, `scripts/release-finish.mjs`, `scripts/lib/release-finish.mjs`, `scripts/lib/release-finish.d.mts`, `server/test/directory-branch.test.ts`
+  - 完了条件: `node --test server/test/directory-branch.test.ts` → 使い捨ての bare リポジトリで、初回・更新・同じ中身・古い版・同じ版で違う中身の 5 通りが期待どおり
+  - コミット: `feat(release): publish the npm tarball to a directory branch`
+- [ ] T04: ブランチの進め忘れを `release:status` で知らせ、手順に足す
+  - 種別: 追加
+  - 計画: S4
+  - 依存: T03（読むブランチの名前と版の取り出しが要る）
+  - 変更: `scripts/release-status.mjs`, `scripts/lib/directory-branch.mjs`, `server/test/directory-branch.test.ts`, `.agents/skills/plugin-release/SKILL.md`
+  - 完了条件: `node --test server/test/directory-branch.test.ts` → 一致・不一致・読めないの 3 通りが期待どおり
+  - コミット: `feat(release): report a stale directory branch`
+
+## 記録
