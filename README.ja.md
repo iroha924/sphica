@@ -2,13 +2,16 @@
 
 # Sphica
 
-**Claude Code と Codex のための、過去の実装と判断の記憶。**
+**コーディングエージェントは、あなたが断った理由を忘れます。Sphica は忘れません。**
 
 [English](https://github.com/iroha924/sphica/blob/main/README.md) | 日本語
 
-Sphica は開発のセッションを記録し、決めたこと・捨てたこと・保留にしたこと・作ったことを、それぞれ元の言葉を引用した記録として残します。
-エージェントは検索で記録を探せるほか、記録に関係するファイルを読んだり編集したりするときには、その記録が自動で届きます。
-DB は手元の SQLite の 1 ファイルです。
+Sphica は、Claude Code や Codex と決めたことを、却下した案とその理由も含めて覚えておき、関係するコードをエージェントが編集する前に見せます。
+どの記録も元の言葉を引用し、すべて手元のマシンの SQLite ファイル 1 つに収まります。
+
+<img alt="最初のセッションで、利用者は動かすサービスを増やしたくないという理由で Redis を断る。新しいセッションで Redis を頼むと、エージェントはその理由を引用し、何も変更せずに進めてよいか聞く。" src="https://raw.githubusercontent.com/iroha924/sphica/main/docs/assets/demo.gif" width="800">
+
+<sub>実際のセッションを早送りしたものです（画面は英語）。Claude Code は Sphica のツールを初めて使うときに許可を求めますが、このデモでは先に許可しています。</sub>
 
 [![npm](https://img.shields.io/npm/v/sphica?logo=npm&label=sphica)](https://www.npmjs.com/package/sphica)
 [![License](https://img.shields.io/npm/l/sphica)](https://github.com/iroha924/sphica/blob/main/LICENSE)

@@ -2,13 +2,16 @@
 
 # Sphica
 
-**Local memory of past implementation and decisions for Claude Code and Codex.**
+**Your coding agent forgets why you said no. Sphica doesn't.**
 
 English | [日本語](https://github.com/iroha924/sphica/blob/main/README.ja.md)
 
-Sphica records your coding sessions, and keeps what was decided, rejected, deferred, and built, each record quoting the words it came from.
-Your agent finds those records when it searches, and sees the relevant ones on its own when it reads or edits a file they apply to.
-The database is a single SQLite file on your machine.
+Sphica remembers the decisions you make with Claude Code and Codex, including what you rejected and why, and shows them to your agent before it edits the code they apply to.
+Every record quotes the words it came from, and it all stays in one SQLite file on your machine.
+
+<img alt="In one session the user turns down Redis because they do not want another service to run. In a new session they ask for Redis, and the agent quotes that reason and asks before changing anything." src="https://raw.githubusercontent.com/iroha924/sphica/main/docs/assets/demo.gif" width="800">
+
+<sub>A real session, sped up. Claude Code asks for permission the first time Sphica's tools run; the demo allowed them beforehand.</sub>
 
 [![npm](https://img.shields.io/npm/v/sphica?logo=npm&label=sphica)](https://www.npmjs.com/package/sphica)
 [![License](https://img.shields.io/npm/l/sphica)](https://github.com/iroha924/sphica/blob/main/LICENSE)
