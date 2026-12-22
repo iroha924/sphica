@@ -55,7 +55,7 @@ import { dbFile, inTransaction, type Reads, SCHEMA_REVISION } from "./db.ts";
 import { refusalText, workerPlace } from "./git.ts";
 import { ghUser } from "./github.ts";
 import { readLogs, unrecorded, written } from "./history.ts";
-import { inline, type Mark, mark, pad, plain, width } from "./panel.ts";
+import { inline, type Mark, mark, outside, pad, plain, width } from "./panel.ts";
 import { observe, packageVersionAt, ROOT, report, UPDATE_NOTE } from "./plugin.ts";
 import { checkLocalName, identify, nameLocal, repositoryRoot } from "./project.ts";
 import { splitLine } from "./split-check.ts";
@@ -89,6 +89,10 @@ const describeScannerError = (e: ArgumentScannerError): string =>
     InvalidNegatedFlagSyntaxError: (x) => `--no-${x.externalFlagName} takes no value`,
   });
 
+/** The reason as shown. A file error quotes its path, which a checkout may have chosen; our own messages keep their lines */
+const told = (e: unknown): string =>
+  e instanceof Error && "path" in e ? outside(reason(e)) : plain(reason(e));
+
 /** Usage and failure text. Only stricli's text is overridden here; its layout is not rebuilt. */
 const TEXT: ApplicationText = {
   ...text_en,
@@ -112,9 +116,7 @@ const TEXT: ApplicationText = {
     ),
   exceptionWhileParsingArguments: (e) =>
     failed(e instanceof ArgumentScannerError ? describeScannerError(e) : reason(e)),
-  // A file error quotes its path, and a checkout chooses names with line breaks in them
-  exceptionWhileRunningCommand: (e) =>
-    failed(e instanceof Error && "path" in e ? inline(reason(e)) : reason(e)),
+  exceptionWhileRunningCommand: (e) => failed(told(e)),
   commandErrorResult: (e) => failed(e.message),
 };
 
@@ -280,7 +282,7 @@ async function doctor(cwd: string): Promise<void> {
           : "healthy",
       );
     } catch (e) {
-      say("fail", "DB", `cannot read: ${plain(reason(e))}`);
+      say("fail", "DB", `cannot read: ${told(e)}`);
     }
   }
   const s = readState();
@@ -337,7 +339,7 @@ async function doctor(cwd: string): Promise<void> {
     say(
       "none",
       "Held recordings",
-      `for projects not registered, in ${inline(unregisteredDir())}: ${q.held.map((h) => `${inline(h.project)} ${h.count} (oldest ${minutes(h.oldestMs)})`).join(" / ")}. Register a project with sphica init to send its recordings`,
+      `for projects not registered, in ${inline(unregisteredDir())}: ${q.held.map((h) => `${outside(h.project)} ${h.count} (oldest ${minutes(h.oldestMs)})`).join(" / ")}. Register a project with sphica init to send its recordings`,
     );
   if (q.pruned)
     say(
@@ -421,7 +423,7 @@ async function doctor(cwd: string): Promise<void> {
           );
       });
     } catch (e) {
-      say("fail", "DB", `cannot read: ${plain(reason(e))}`);
+      say("fail", "DB", `cannot read: ${told(e)}`);
     }
   }
   // Count by rows, not unique names (multiple Codex caches or projects with the same name still count separately).
@@ -531,17 +533,17 @@ async function importPast(place: { key: string; legacyKey?: string; root: string
 async function init(flags: { cwd?: string; name?: string; history?: boolean }): Promise<void> {
   const cwd = flags.cwd ?? process.cwd();
   if (!fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory())
-    throw new Error(`${cwd} is not a directory`);
+    throw new Error(`${outside(cwd)} is not a directory`);
   const found = identify(cwd);
   if (flags.name !== undefined) {
     checkLocalName(flags.name);
     if (found?.key.startsWith("git:"))
       throw new Error(
-        `${found.root} has a git remote, so its key is ${found.key}. Run sphica init without --name`,
+        `${outside(found.root)} has a git remote, so its key is ${outside(found.key)}. Run sphica init without --name`,
       );
     if (found && found.key !== `local:${flags.name}`)
       throw new Error(
-        `${found.root} is already named ${found.name}. Its records stay under that name, so keep it`,
+        `${outside(found.root)} is already named ${outside(found.name)}. Its records stay under that name, so keep it`,
       );
   }
   await boxed("sphica init", async () => {
@@ -553,7 +555,9 @@ async function init(flags: { cwd?: string; name?: string; history?: boolean }): 
       const root = repositoryRoot(cwd);
       if (root)
         console.log(
-          indent(`${mark("warn")} ${root} has no git remote. Register it with \`sphica init --name <name>\``),
+          indent(
+            `${mark("warn")} ${outside(root)} has no git remote. Register it with \`sphica init --name <name>\``,
+          ),
         );
       return;
     }
@@ -568,7 +572,7 @@ async function init(flags: { cwd?: string; name?: string; history?: boolean }): 
       );
       console.log(
         indent(
-          `${mark(added ? "ok" : "none")} ${inline(place.name)} ${added ? "registered" : "already registered"} (${inline(place.key)}, ${inline(place.root)})`,
+          `${mark(added ? "ok" : "none")} ${outside(place.name)} ${added ? "registered" : "already registered"} (${outside(place.key)}, ${outside(place.root)})`,
         ),
       );
       if (added && !flags.history)
@@ -654,7 +658,7 @@ async function auditReport(): Promise<void> {
   try {
     audit = await withDb("reader", (db) => auditQuotes(db));
   } catch (e) {
-    console.log(failure(head, plain(reason(e))));
+    console.log(failure(head, told(e)));
     process.exitCode = 1;
     return;
   }
@@ -675,7 +679,7 @@ async function boxed(head: string, fn: () => unknown): Promise<void> {
   try {
     outcome = await fn();
   } catch (e) {
-    console.log(stopped(plain(reason(e))));
+    console.log(stopped(told(e)));
     process.exitCode = 1;
     return;
   }

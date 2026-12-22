@@ -14,6 +14,7 @@ import { leaves } from "./anchors.ts";
 import type { Reads } from "./db.ts";
 import { replaceFile, withFileLock } from "./file-lock.ts";
 import { originUrl, topLevel } from "./git.ts";
+import { outside } from "./panel.ts";
 import { sphicaHome } from "./sqlite.ts";
 
 export type Place = { key: string; root: string; name: string };
@@ -172,7 +173,9 @@ export function nameLocal(dir: string, name: string): Place {
   // With a remote, the key comes from the remote and the named key is never looked up (the entry would be unreachable).
   const place = identify(dir);
   if (place?.key.startsWith("git:"))
-    throw new Error(`${place.root} has a git remote, so its key is ${place.key}. Add it without --name.`);
+    throw new Error(
+      `${outside(place.root)} has a git remote, so its key is ${outside(place.key)}. Add it without --name.`,
+    );
   const root = rootOf(dir);
   // **Create the directory first.** `sphica init` creates ~/.sphica/, but a user may name a project before that.
   // Writing without it fails with ENOENT, and the project cannot be named.

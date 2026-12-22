@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CODEX_TRUST_VERIFIED, type HookTrust, hookTrust, readHookStates } from "./codex-trust.ts";
 import { listFiles } from "./git.ts";
-import { caution, faint, inline, type Mark, mark, pad, width } from "./panel.ts";
+import { caution, faint, type Mark, mark, outside, pad, width } from "./panel.ts";
 import { readLimited } from "./read-limited.ts";
 
 const MANIFEST = path.join(".claude-plugin", "plugin.json");
@@ -319,7 +319,7 @@ export function observe(
         stdio: ["ignore", "pipe", "ignore"],
         timeout: 10_000,
       });
-      claudeVersion = /^\s*(\d+\.\d+\.\d+)/.exec(out)?.[1];
+      claudeVersion = asVersion(/^\s*(\d+\.\d+\.\d+)/.exec(out)?.[1]) ?? undefined;
     } catch {
       // Not shown: the plugin row above already says whether claude could be inspected
     }
@@ -558,9 +558,7 @@ export function report(
     if (m === "fail") failures.push(label);
     lines.push(`  ${mark(m)} ${pad(label, 19)}${text}`);
   };
-  // Paths, file names, and reasons come from outside: kept on one line, so none can pass for a row or a command of doctor's own. Runs of
-  // spaces become one, or a terminal wraps a padded path into lines that start where rows do
-  const outside = (text: string) => inline(text).replace(/\s+/g, " ");
+  // Paths, file names, and reasons come from outside, and none may pass for a row or a command of doctor's own
   const say = (m: Mark, label: string, text: string) => put(m, label, outside(text));
   // The reason goes on the next line aligned with the path column, not after the path (with a long path it wraps off the right edge)
   const row = (

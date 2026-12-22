@@ -71,6 +71,15 @@ export const plain = (s: string): string =>
 export const inline = (s: string): string => plain(s).replace(/[\n\t]+/g, " ");
 
 /**
+ * A path or name from outside, for a line of the CLI's own: letters, digits, punctuation, ASCII, and single spaces. Anything else becomes
+ * `?`: marks and frames could pass for ours, and blanks or joined emoji let a terminal wrap the text to where our lines start.
+ */
+export const outside = (s: string): string =>
+  inline(s)
+    .replace(/\s+/g, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\p{P} -~]|\p{Default_Ignorable_Code_Point}/gu, "?");
+
+/**
  * An approximation of terminal display width. Characters above U+00FF count as 2 columns, so full-width text is right and extended Latin and symbols are overcounted
  * (columns only shift slightly). length and padEnd count full-width characters as 1 column, which misaligns columns with full-width text.
  */

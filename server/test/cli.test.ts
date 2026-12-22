@@ -100,6 +100,34 @@ test("the error title uses only the command path the dispatcher chose", () => {
   }
 });
 
+// A directory from outside may carry any name; Windows allows no line break in one
+test("a directory name cannot forge a line of init or of an error", () => {
+  if (process.platform === "win32") return;
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sphica-forged-")));
+  const forged = "a\n  \u2713 FORGED\n\u001b[8mz";
+  try {
+    const repo = path.join(home, forged);
+    execFileSync("git", ["init", "-q", repo]);
+    const loop = path.join(home, `loop${forged}`);
+    fs.symlinkSync(loop, loop);
+    const noRemote = runIn(home, "init", "--cwd", repo);
+    assert.match(noRemote.out, /has no git remote/);
+    const looped = runIn(home, "init", "--cwd", loop);
+    assert.match(looped.out, /ELOOP/);
+    execFileSync("git", ["-C", repo, "remote", "add", "origin", "https://github.com/a/b.git"]);
+    const named = runIn(home, "init", "--cwd", repo, "--name", "x");
+    assert.match(named.out, /has a git remote/);
+    for (const { out } of [noRemote, looped, named, runIn(home, "init", "--cwd", repo)]) {
+      assert.match(out, /FORGED/);
+      assert.doesNotMatch(out, /\u2713 FORGED/);
+      assert.doesNotMatch(out, /^\s*\S? ?FORGED/m);
+      assert.ok(!out.includes("\u001b[8m"));
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("no arguments and --help print usage listing init, doctor, and uninstall", () => {
   for (const args of [[], ["--help"], ["-H"]]) {
     const r = run(...args);

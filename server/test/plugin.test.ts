@@ -140,10 +140,20 @@ test("a padded path cannot line up with doctor's rows when a terminal wraps it",
   const root = path.join(tmp, `z${" ".repeat(110)}\u2713 DB${" ".repeat(17)}healthy${" ".repeat(90)}x`);
   const { lines } = report(seen({ claude: { version: "0.10.19", root } }));
   const row = lines.find((l) => l.includes("healthy")) ?? "";
-  assert.match(row, /z \u2713 DB healthy x/);
+  assert.match(row, /z \? DB healthy x/);
+  // Blanks that are not white space, and emoji a terminal may draw wider than they are counted
+  for (const odd of ["\u2800".repeat(40), "\u{1f600}\u200d".repeat(22), "\u2502", "\ufe0f"]) {
+    const { lines: drawn } = report(
+      seen({ claude: { version: "0.10.19", root: path.join(tmp, `z${odd}y`) } }),
+    );
+    assert.ok(!drawn.join("\n").includes(odd), JSON.stringify(odd));
+  }
+  // Decomposed, as macOS names it
+  const ja = path.join(tmp, "\u30d5\u30a9\u30eb\u30bf\u3099 (1)");
+  assert.ok(report(seen({ claude: { version: "0.10.19", root: ja } })).lines.some((l) => l.includes(ja)));
 });
 
-test("doctor compares only regular files, and what it cannot read counts as different", () => {
+test("doctor compares only regular files, and what it cannot read counts as different", (t) => {
   const a = plugin("compared/plugin", "0.1.0");
   const b = plugin("compared-installed", "0.1.0");
   fs.mkdirSync(path.join(a.root, "skills"));
@@ -165,10 +175,25 @@ test("doctor compares only regular files, and what it cannot read counts as diff
   }
   for (const name of ["LICENSE", "NOTICE"]) fs.writeFileSync(path.join(b.root, name), "");
   fs.symlinkSync("/dev/null", path.join(a.root, "LICENSE"));
-  execFileSync("mkfifo", [path.join(a.root, "NOTICE")]);
+  fs.writeFileSync(path.join(a.root, "NOTICE"), "");
   execFileSync("git", ["init", "-q", a.root]);
-  execFileSync("git", ["-C", a.root, "add", "LICENSE", "dist", "skills", ".claude-plugin", "package.json"]);
+  execFileSync("git", [
+    "-C",
+    a.root,
+    "add",
+    "LICENSE",
+    "NOTICE",
+    "dist",
+    "skills",
+    ".claude-plugin",
+    "package.json",
+  ]);
+  // git tracks no FIFO, but one may take a tracked file's place
+  fs.rmSync(path.join(a.root, "NOTICE"));
+  execFileSync("mkfifo", [path.join(a.root, "NOTICE")]);
+  const whole = t.mock.method(fs, "readFileSync");
   assert.deepEqual(differingFiles(a.root, b.root, { tracked: true }), ["LICENSE", "NOTICE", "skills/big.md"]);
+  assert.equal(whole.mock.callCount(), 0, "a checkout's file is read only up to the installed one's size");
 });
 
 test("a manifest is read through a link, but only as a regular file of a sane size", () => {
