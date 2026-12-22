@@ -2,16 +2,17 @@
 
 # Sphica
 
-**コーディングエージェントは、あなたが断った理由を忘れます。Sphica は忘れません。**
+**一度断った案を、AI がまた出してくる。Sphica は、断った理由まで覚えています。**
 
 [English](https://github.com/iroha924/sphica/blob/main/README.md) | 日本語
 
-Sphica は、Claude Code や Codex と決めたことを、却下した案とその理由も含めて覚えておき、関係するコードをエージェントが編集する前に見せます。
-どの記録も元の言葉を引用し、すべて手元のマシンの SQLite ファイル 1 つに収まります。
+Claude Code や Codex と決めたことを、断った案とその理由も一緒に残しておくプラグインです。
+エージェントが関係するコードを編集する前に、そのときの決定をエージェントに見せます。
+記録には元の発言がそのまま付き、データは手元の SQLite ファイル 1 つに入ります。
 
 <img alt="最初のセッションで、利用者は動かすサービスを増やしたくないという理由で Redis を断る。新しいセッションで Redis を頼むと、エージェントはその理由を挙げ、何も変更せずに進めてよいか聞く。" src="https://raw.githubusercontent.com/iroha924/sphica/main/docs/assets/demo.ja.gif" width="800">
 
-<sub>実際のセッションを早送りしたものです。Claude Code は Sphica のツールを初めて使うときに許可を求めますが、このデモでは先に許可しています。</sub>
+<sub>実際のセッションを早送りしています。Sphica のツールを初めて使うときは Claude Code が許可を求めますが、デモでは先に許可してあります。</sub>
 
 [![Release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Firoha924%2Fsphica%2Fmain%2Fplugin%2Fpackage.json&query=%24.version&prefix=v&label=sphica&color=blue)](https://github.com/iroha924/sphica/releases/latest)
 [![License](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Firoha924%2Fsphica%2Fmain%2Fplugin%2Fpackage.json&query=%24.license&label=license&color=blue)](https://github.com/iroha924/sphica/blob/main/LICENSE)
@@ -21,32 +22,32 @@ Sphica は、Claude Code や Codex と決めたことを、却下した案とそ
 
 <a href="https://github.com/iroha924/sphica/blob/main/README.ja.md#インストール"><img alt="Sphica を無料でインストール" src="https://img.shields.io/badge/Sphica-Install_for_free-2ea44f?style=for-the-badge" height="44"></a>
 
-<sub>バッジが示すもの: リリースのビルドと公開の仕組みは[セキュリティ](https://github.com/iroha924/sphica/blob/main/README.ja.md#セキュリティ)にあります。バッジがあっても、バグや脆弱性が無いという意味ではありません。</sub>
+<sub>バッジについて: リリースをどうビルドして公開しているかは[セキュリティ](https://github.com/iroha924/sphica/blob/main/README.ja.md#セキュリティ)に書いています。バッジは、バグや脆弱性が無いことを保証するものではありません。</sub>
 
 </div>
 
 ## できること
 
-- **自動で記録する。** あなたの発言、各ターンのエージェントの最後の応答、変わったファイルのパスを残します。
-- **出典付きの記録を作る。** `/sphica:trace` で、セッションから記録を作ります。捨てた案とその理由を含む決定、制約、実装、発見、うまくいかなかった試み、未解決の疑問です。どの記録も元の発言をそのまま引用し、エージェントが自分で決めたことには AI の判断の印が付きます。
-- **必要なときに見せる。** セッションの開始時には今の作業を、ファイルを読む・編集する前にはそのファイルに関係する判断を、エージェントに渡します。
-- **前に聞いたことを探す。** 前にも同じようなことを聞いたかをエージェントに尋ねると、以前の発言と、そのとき決まったことを探します。
-- **残すべきでなかったものを消す。** `/sphica:forget` で、あなたが選んだ発言・PR の項目・ファイルの抜粋を、確認のうえで消します。
+- **会話を自動で残す。** あなたの発言と、ターンごとのエージェントの最後の返答、変更したファイルのパスを保存します。
+- **会話を記録にまとめる。** `/sphica:trace` を実行すると、決めたこと（断った案と理由も）、制約、実装したこと、分かったこと、試してだめだったこと、まだ決まっていないことを、セッションから拾って記録にします。どの記録にも元の発言がそのまま付きます。エージェントが自分で決めたことには、AI の判断だと分かる印が付きます。
+- **必要なときに思い出させる。** セッションの始めには今進めている作業を、ファイルを読んだり編集したりする前にはそのファイルに関わる決定を、エージェントに見せます。
+- **前に聞いたことを探す。** 「これ、前にも聞いたっけ？」とエージェントに聞けば、過去の発言と、そのとき決めたことを探してくれます。
+- **残したくないものを消す。** 発言や PR のやり取り、ファイルの抜粋を選んで `/sphica:forget` で消せます。消す前に確認が入ります。
 
-PR や過去のセッションの取り込み、レビュー、決定をファイルで共有する機能などは、[機能の一覧](https://github.com/iroha924/sphica/blob/main/docs/ja/features.md)にあります。
+PR や過去のセッションの取り込み、レビュー、決定をファイルにして共有する機能もあります。詳しくは[機能の一覧](https://github.com/iroha924/sphica/blob/main/docs/ja/features.md)へ。
 
 ## 必要なもの
 
 - Node.js 24.15 以上
-- Claude Code 2.1.139 以降か Codex（両方でもよい）
-- `git`（プラグインを入れるときと、登録するリポジトリを見分けるため）
-- GitHub から取り込む場合（`/sphica:harvest`、`/sphica:glean`）: GitHub CLI（`gh`）。`gh auth login` でログインしておく
+- Claude Code 2.1.139 以上、または Codex（両方でも使えます）
+- `git`（プラグインのインストールと、リポジトリの識別に使います）
+- GitHub から取り込むとき（`/sphica:harvest`、`/sphica:glean`）は、GitHub CLI（`gh`）も必要です。`gh auth login` でログインしておいてください
 
 ## インストール
 
-Sphica は plugin です。このリポジトリから入り、必要なものは全部その中に入っています。
+Sphica はプラグインで、このリポジトリから直接インストールします。必要なライブラリは全部入っています。
 
-**1. plugin を入れる**
+**1. プラグインを入れる**
 
 Claude Code:
 
@@ -62,82 +63,83 @@ codex plugin marketplace add iroha924/sphica --ref main
 codex plugin add sphica@sphica
 ```
 
-Codex では `/hooks` を開き、Sphica のフックを信頼済みにしてください。**信頼するまでは、自動記録が始まりません。** plugin の更新でフックが変わったら、もう一度信頼してください。
+Codex の場合は、`/hooks` を開いて Sphica のフックを信頼済みにしてください。**信頼するまで会話は記録されません。** 更新でフックが変わったときも、もう一度信頼が必要です。
 
-**2. リポジトリで準備する**
+**2. リポジトリを登録する**
 
-そのリポジトリで Claude Code か Codex を開き、次のように打ちます:
+記録したいリポジトリで Claude Code か Codex を開いて、次のように打ちます。
 
 ```text
 /sphica:init
 ```
 
-Codex では `$sphica:init` と打ちます。ホームディレクトリに書き込むので、Codex がコマンドの許可を求めることがあります。
+Codex では `$sphica:init` です。ホームディレクトリに書き込むので、Codex が許可を求めてくることがあります。
 
-`~/.sphica/sphica.db` を作り、リポジトリを登録します（すでにあればそのまま使います）。記録したいリポジトリごとに流してください。`origin` の remote が無いリポジトリでは、名前を聞かれます。
-`gh` にログインしていれば、そのアカウントを[あなたの GitHub アカウント](https://github.com/iroha924/sphica/blob/main/docs/ja/settings.md#あなたの-github-アカウント)として登録し、PR でのあなたの発言をあなたの判断として扱います。登録するのは最初の 1 つだけで、後から変えるコマンドはありません。
+これで `~/.sphica/sphica.db` ができ、リポジトリが登録されます。記録したいリポジトリごとに実行してください。もう一度実行しても、DB と登録はそのまま残ります。`origin` の remote が無いリポジトリでは、名前を聞かれます。
 
-Claude Code と Codex のログから[過去のセッションも取り込む](https://github.com/iroha924/sphica/blob/main/docs/ja/features.md#過去のセッションを取り込む)なら、`/sphica:init --history` と打ちます。Claude Code は既定で 30 日より古い transcript を消すので、早めに流してください。
+`gh` にログインしていれば、そのアカウントを[あなたの GitHub アカウント](https://github.com/iroha924/sphica/blob/main/docs/ja/settings.md#あなたの-github-アカウント)として登録し、PR での発言もあなたの決定として扱います。登録されるのは最初の 1 つだけで、あとから変えるコマンドはありません。
 
-**3. 確かめる**
+Claude Code と Codex に残っている[過去のセッションも取り込む](https://github.com/iroha924/sphica/blob/main/docs/ja/features.md#過去のセッションを取り込む)なら、`/sphica:init --history` を使います。Claude Code は、標準の設定だと 30 日より古い会話のログを消してしまうので、早めに実行してください。
+
+**3. 動いているか確かめる**
 
 ```text
 /sphica:doctor
 ```
 
-何かおかしいときは、まずこれを流してください。
+うまく動かないときも、まずこれを実行してください。
 
 ## 使い始める
 
-登録したリポジトリで、いつもどおり作業してください。ターミナルから新しいセッションを始めると、Sphica はエージェントに、あなたの依頼が片づいた後で最近のセッションを記録にするよう頼みます（自動の trace）。それ以外では、自分で `/sphica:trace` を流してください。
+登録したリポジトリで、いつもどおり作業してください。ターミナルから新しいセッションを始めると、最近のセッションを記録にまとめるよう、Sphica がエージェントに頼みます（自動の trace）。まとめるのは、あなたが頼んだ作業が終わったあとです。ターミナル以外から使うときは、自分で `/sphica:trace` を実行してください。
 
-以前の判断を知りたいときは、エージェントに聞いてください:
+前に決めたことを知りたいときは、エージェントに聞いてください。
 
-- 「ここのリトライの扱いって、もう決めてたっけ？」
-- 「なぜこのやり方にしたの？何を捨てた？」
-- 「サムネイルをワーカーで作ろうとしたことはある？」
+- 「ここのリトライって、どうするか決めてたっけ？」
+- 「なんでこのやり方にしたの？ほかの案は？」
+- 「サムネイルをワーカーで作るの、前に試した？」
 
-聞かなくても届く記録については、[エージェントに自動で見せるもの](https://github.com/iroha924/sphica/blob/main/docs/ja/delivery.md)を見てください。
+聞かなくても、Sphica がエージェントに見せる記録もあります。いつ見せるかは[エージェントに自動で見せるもの](https://github.com/iroha924/sphica/blob/main/docs/ja/delivery.md)に書いています。
 
 ## コマンド
 
-Claude Code の中で使うもの（Codex では `/sphica:` を `$sphica:` に読み替えてください）:
+Claude Code での書き方です。Codex では `/sphica:` を `$sphica:` に置き換えてください。
 
 | コマンド | すること |
 |---|---|
-| `/sphica:init` | DB を作り、今のリポジトリを登録する |
-| `/sphica:doctor` | バージョン、DB、記録、登録したプロジェクトを確かめる |
-| `/sphica:trace` | 今のセッションをすぐ記録にする。`/sphica:trace pending` で、まだ trace していないセッションを一覧にする |
+| `/sphica:init` | DB を作って、今のリポジトリを登録する |
+| `/sphica:doctor` | バージョン、DB、記録の状態、登録したプロジェクトを調べる |
+| `/sphica:trace` | 今のセッションをすぐ記録にまとめる。`/sphica:trace pending` なら、まだまとめていないセッションの一覧を出す |
 | `/sphica:harvest <番号>` | GitHub の PR で決まったことを記録する |
-| `/sphica:glean` | 後から見つけた根拠を、既存の記録に足す |
-| `/sphica:review` | 変更をレビューし、過去の判断と照らし合わせる |
-| `/sphica:forget` | 残すべきでなかった発言などを消す |
-| `/sphica:export` | 選んだ決定を、共有用の Markdown ファイルに書き出す |
-| `/sphica:rules` | 記録から CLAUDE.md や AGENTS.md 向けの行を下書きする |
-| `/sphica:memory-check` | エージェントのメモリを記録と照らし合わせる |
-| `/sphica:fields` | 記録に持たせた自分の項目を見る（試用） |
-| `/sphica:uninstall` | 確認のうえ `~/.sphica` を消し、plugin の外し方を表示する |
+| `/sphica:glean` | あとから見つけた根拠を、今ある記録に足す |
+| `/sphica:review` | 変更をレビューする。過去の決定と食い違っていないかも見る |
+| `/sphica:forget` | 残したくない発言などを消す |
+| `/sphica:export` | 選んだ決定を、共有用の Markdown に書き出す |
+| `/sphica:rules` | 記録をもとに、CLAUDE.md や AGENTS.md に書く文を下書きする |
+| `/sphica:memory-check` | エージェントのメモリと記録を見比べる |
+| `/sphica:fields` | 記録に自分で足した項目を見る（試用） |
+| `/sphica:uninstall` | 確認してから `~/.sphica` を消し、プラグインの外し方を表示する |
 
 ## 設定
 
-自動の trace の止め方と、自分のレビューコマンドの登録は[設定](https://github.com/iroha924/sphica/blob/main/docs/ja/settings.md)にあります。
+自動の trace を止めたり、自分のレビューコマンドを登録したりできます。やり方は[設定](https://github.com/iroha924/sphica/blob/main/docs/ja/settings.md)へ。
 
 ## 何を記録し、どこに置くか
 
-- **場所。** Sphica が残すものは、すべて手元のマシンの `~/.sphica` に置きます。DB に入るのは登録したリポジトリのセッションだけです。それ以外は手元のキューで待ち、30 日を過ぎたものと、1,000 件を超えた分の古いものは捨てます。
-- **秘密情報。** 既知の接頭辞を持つキーのように、パターンで見分けられる秘密情報だけを伏せます。**それ以外は打ったとおりに残るので、セッションに秘密情報を貼らないでください。** 入ってしまったら、それを含む発言を `/sphica:forget` で消せます。ただし、記録の本文に写っていればそこには残るので、その秘密情報も変更してください。
-- **ネットワーク。** アカウント登録も外部のサービスもテレメトリもありません。GitHub を読むのは、あなたの `gh` を通すときだけです。エージェントに見せた記録はセッションの一部になるので、使っているモデルの提供元へ送られます。
+- **保存場所。** データはすべて、手元のマシンの `~/.sphica` に入ります。DB に入るのは登録したリポジトリのセッションだけです。登録していないリポジトリの分は、登録されるまで手元のキューで待ちます。30 日を過ぎたものは捨て、1,000 件を超えたら古いものから捨てます。
+- **秘密情報。** 決まった文字で始まる API キーのように、見た目で分かるものだけを伏せ字にします。**それ以外は打ったとおりに残るので、会話に秘密情報を貼らないでください。** 貼ってしまったら、その発言を `/sphica:forget` で消せます。ただし、記録の本文に書き写されていた場合はそこに残るので、キーやパスワード自体も変更してください。
+- **通信。** アカウント登録は不要で、専用のサーバーも、利用状況の送信もありません。GitHub を読むときは、あなたの `gh` を使います。エージェントに見せた記録は会話の一部になるので、使っているモデルの提供元には送られます。
 
-残すもの・残さないもの・伏せるもの・消しても残るものの詳細は、[何を記録し、どこに置くか](https://github.com/iroha924/sphica/blob/main/docs/ja/data.md)にあります。集めるもの・使い道・残す期間は[プライバシー](https://github.com/iroha924/sphica/blob/main/docs/ja/privacy.md)にまとめています。
+何を残して何を残さないか、何を伏せるか、消したあとに何が残るかは、[何を記録し、どこに置くか](https://github.com/iroha924/sphica/blob/main/docs/ja/data.md)に詳しく書いています。集めるものと使い道、残す期間は[プライバシー](https://github.com/iroha924/sphica/blob/main/docs/ja/privacy.md)にまとめました。
 
 ## まだできないこと
 
-- 記録を見せても、エージェントがそれに従うとは限りません。
-- 記録になるのは、trace・harvest・glean したものだけです。それ以外の会話は、残した原文として検索できます。
-- 自動の trace はエージェントへの依頼なので、流されないこともあります。流したときは、サブスクリプションの使用量を使います。
-- DB はマシンごとにあり、マシンの間で共有しません。
+- 記録を見せても、エージェントが必ず従うとは限りません。
+- 記録になるのは、trace、harvest、glean でまとめた分だけです。それ以外の会話は、保存した発言と返答を元の文のまま検索できます。
+- 自動の trace はエージェントに頼む形なので、やってくれないこともあります。動いたときは、サブスクリプションの使用量を消費します。
+- DB はマシンごとに別々で、ほかのマシンとは共有できません。
 
-シェルのコマンド、レビュー、Codex、エージェントが自分で決めたことについては、[まだできないことの一覧](https://github.com/iroha924/sphica/blob/main/docs/ja/limitations.md)にあります。
+シェルのコマンド、レビュー、Codex、エージェントが自分で決めたことにも、できないことがあります。[まだできないことの一覧](https://github.com/iroha924/sphica/blob/main/docs/ja/limitations.md)を見てください。
 
 ## 更新
 
@@ -155,7 +157,7 @@ codex plugin marketplace upgrade sphica
 codex plugin add sphica@sphica
 ```
 
-更新したら、開いているセッションを開き直してください。DB が変わる更新では、`/sphica:init` を 1 回流すよう Sphica が案内します。DB をその場で移行し、記録はそのまま残ります。それまでは Sphica が使えません。Claude Code と Codex の両方で使っているなら、先に両方を更新してください。古いほうは、移行した DB を読めません。
+更新したら、開いているセッションを開き直してください。DB の構造が変わる更新では、`/sphica:init` を 1 回実行するよう案内が出ます。実行するまで Sphica は使えませんが、今までの記録はそのまま引き継がれます。Claude Code と Codex の両方で使っているなら、`/sphica:init` の前に両方を更新してください。古いほうは、新しくなった DB を読めません。
 
 ## アンインストール
 
@@ -163,7 +165,7 @@ codex plugin add sphica@sphica
 /sphica:uninstall
 ```
 
-確認のうえ `~/.sphica`（DB と記録のキュー）を消し、plugin を外すコマンドを表示します:
+確認してから `~/.sphica`（DB と、DB に入る前の会話のキュー）を消し、プラグインを外すコマンドを表示します。
 
 ```bash
 claude plugin uninstall sphica@sphica && claude plugin marketplace remove sphica
@@ -172,32 +174,32 @@ codex plugin remove sphica@sphica && codex plugin marketplace remove sphica
 
 ## 困ったとき
 
-まず `/sphica:doctor` を流してください。古くなっているところや、動いていないところを教えてくれます。
+まず `/sphica:doctor` を実行してください。古いままのところや、動いていないところが分かります。
 
-何も記録されないときは、`doctor` の Projects にそのリポジトリがあるかを確かめてください。Codex では、Sphica のフックを信頼済みにしたかも確かめてください。
-そのほかの症状は[困ったとき](https://github.com/iroha924/sphica/blob/main/docs/ja/troubleshooting.md)にあります。
+何も記録されないときは、`doctor` の Projects にそのリポジトリが出ているかを見てください。Codex なら、Sphica のフックを信頼しているかも確認してください。
+ほかの症状は[困ったとき](https://github.com/iroha924/sphica/blob/main/docs/ja/troubleshooting.md)にまとめています。
 
 ## セキュリティ
 
-脆弱性は [SECURITY.md](https://github.com/iroha924/sphica/blob/main/SECURITY.md) の手順で、非公開で報告してください。
+脆弱性を見つけたら、公開の issue には書かず、[SECURITY.md](https://github.com/iroha924/sphica/blob/main/SECURITY.md) の手順で知らせてください。
 
-リリースは、CI が通った PR の head に打った tag から GitHub Actions がビルドし、メンテナーが承認してから公開します。
-署名が付いているので、`gh attestation verify` で[自分で確かめられます](https://github.com/iroha924/sphica/blob/main/docs/ja/verify-release.md)。
+リリースは、CI が通った PR の最新のコミットにタグを付け、そこから GitHub Actions でビルドします。メンテナーが承認するまで公開されません。
+署名も付けているので、`gh attestation verify` で[自分でも確かめられます](https://github.com/iroha924/sphica/blob/main/docs/ja/verify-release.md)。
 
-全体の作りは [ARCHITECTURE.md](https://github.com/iroha924/sphica/blob/main/ARCHITECTURE.md)、セキュリティの主張が成り立つ理由は [ASSURANCE.md](https://github.com/iroha924/sphica/blob/main/ASSURANCE.md) にあります（どちらも英語）。
+全体の構成は [ARCHITECTURE.md](https://github.com/iroha924/sphica/blob/main/ARCHITECTURE.md)、セキュリティをどう守っているかとその根拠は [ASSURANCE.md](https://github.com/iroha924/sphica/blob/main/ASSURANCE.md) にあります（どちらも英語）。
 
 ## 貢献
 
-一緒に面白いものを作りましょう。Sphica はまだ小さく、作りたいものがたくさん残っています。アイデア、バグ報告、質問、PR、どれも歓迎です。誤字の修正や「ここが分かりにくかった」の一言のような小さなものでも、十分な最初の一歩です。
+Sphica はまだ小さく、作りたいものがたくさん残っています。よかったら一緒に作りませんか。アイデア、バグ報告、質問、PR、なんでも歓迎です。誤字の修正や「ここが分かりにくかった」の一言だけでも助かります。
 
-- **どこから始めればいいか分からないとき。** issue で、やってみたいことや困ったことを教えてください。大きな変更は、コードを書く前にここで方向を相談してください。
-- **変更ができたら。** リポジトリを fork して PR を出してください。準備、検査、コミットの決まり、レビューの流れは [CONTRIBUTING.md](https://github.com/iroha924/sphica/blob/main/CONTRIBUTING.md)（英語）にあります。
-- **そのあと。** PR は、メンテナーが読んで受け入れてから入ります。途中で質問や修正のお願いをすることがあります。マージするのはメンテナーだけです。
+- **何から始めるか迷ったら。** issue に、やってみたいことや困ったことを書いてください。大きな変更は、コードを書く前に issue で相談してもらえると助かります。
+- **変更ができたら。** リポジトリを fork して PR を出してください。準備のしかた、チェック、コミットのルール、レビューの流れは [CONTRIBUTING.md](https://github.com/iroha924/sphica/blob/main/CONTRIBUTING.md)（英語）にあります。
+- **PR を出したあと。** メンテナーが読んで、受け入れると決めたらマージします。途中で質問や修正をお願いすることもあります。マージできるのはメンテナーだけです。
 
-動作を追加・変更する PR には、自動テストも一緒に入れます。CI が PR ごとに `bun run verify` を実行します。
+動作を足したり変えたりする PR には、自動テストも入れてください。CI が PR ごとに `bun run verify` を実行します。
 
-参加する人はみな、[行動規範](https://github.com/iroha924/sphica/blob/main/CODE_OF_CONDUCT.md)に従います。誰が何を決めるかは [GOVERNANCE.md](https://github.com/iroha924/sphica/blob/main/GOVERNANCE.md)、これから何をするかは [ROADMAP.md](https://github.com/iroha924/sphica/blob/main/ROADMAP.md) にあります（どれも英語）。
+参加するときは[行動規範](https://github.com/iroha924/sphica/blob/main/CODE_OF_CONDUCT.md)を守ってください。誰が何を決めるかは [GOVERNANCE.md](https://github.com/iroha924/sphica/blob/main/GOVERNANCE.md)、これからの予定は [ROADMAP.md](https://github.com/iroha924/sphica/blob/main/ROADMAP.md) にあります（どれも英語）。
 
 ## ライセンス
 
-[MIT](https://github.com/iroha924/sphica/blob/main/LICENSE)。plugin は依存をバンドルしています。それらのライセンスは plugin の中の `THIRD_PARTY_NOTICES.md` にあります。
+[MIT](https://github.com/iroha924/sphica/blob/main/LICENSE)。同梱しているライブラリのライセンスは、プラグインの中の `THIRD_PARTY_NOTICES.md` にあります。
