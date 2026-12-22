@@ -224,8 +224,8 @@ test("installs older than the repository show update steps for both hosts", () =
     seen({
       repository,
       cli: repository,
-      claude: plugin("claude/plugins/cache/sphica/sphica/0.10.18", "0.10.18"),
-      codex: [plugin("codex/plugins/cache/sphica/sphica/0.10.18", "0.10.18")],
+      claude: { ...plugin("claude/plugins/cache/sphica/sphica/0.10.18", "0.10.18"), market: "sphica" },
+      codex: [{ ...plugin("codex/plugins/cache/sphica/sphica/0.10.18", "0.10.18"), market: "sphica" }],
     }),
   );
   // Running in-process on a terminal colors the markers. Strip them before comparing.
@@ -263,6 +263,27 @@ test("update steps name the marketplace each host installed from", () => {
   ]);
 });
 
+test("a second Claude Code install that is old is named beside the current one", () => {
+  const repository = plugin("two/plugin", "0.10.19");
+  const from = (market: string, version: string) => ({
+    ...plugin(`two-claude/plugins/cache/${market}/sphica/${version}`, version),
+    market,
+  });
+  const r = report(
+    seen({
+      repository,
+      cli: repository,
+      claude: from("official", "0.10.19"),
+      claudeAlso: [from("sphica", "0.10.18")],
+    }),
+  );
+  assert.deepEqual(
+    r.updates.map((u) => u.command),
+    ["claude plugin marketplace update sphica && claude plugin update sphica@sphica"],
+  );
+  assert.match(stripVTControlCharacters(r.lines.join("\n")), /installed from several marketplaces/);
+});
+
 test("removal steps cover every marketplace Sphica came from, and remove only Sphica's own", () => {
   const at = (market: string) => ({ version: "0.10.19", root: "/x", market });
   assert.deepEqual(
@@ -273,7 +294,13 @@ test("removal steps cover every marketplace Sphica came from, and remove only Sp
       "codex plugin remove sphica@sphica && codex plugin marketplace remove sphica",
     ],
   );
-  // Nothing seen (no claude on PATH, say): the README's install is assumed
+  // A name unfit to paste is left for the owner to fill in, never replaced by another marketplace's
+  assert.deepEqual(
+    removals([{ version: null, root: "/x" }], []).map((r) => r.command)[0],
+    "claude plugin uninstall sphica@<marketplace>",
+  );
+  assert.match(removals(null, [])[0]?.who ?? "", /could not check/);
+  // Not installed: the README's install is assumed
   assert.deepEqual(
     removals([], []).map((r) => r.command),
     [
@@ -290,6 +317,7 @@ test("doctor and uninstall read the marketplace from claude's list and Codex's c
   const list = [
     { id: "sphica@elsewhere", scope: "project", installPath: listed.root },
     { id: "sphica@official", scope: "user", version: "0.10.18", installPath: listed.root },
+    { id: "sphica@second", scope: "user", version: "0.10.18", installPath: listed.root },
   ];
   fs.writeFileSync(
     path.join(bin, "claude"),
@@ -302,11 +330,19 @@ test("doctor and uninstall read the marketplace from claude's list and Codex's c
   process.env.PATH = `${bin}${path.delimiter}${before}`;
   try {
     assert.deepEqual(
-      removalSteps(process.platform, env).map((u) => u.command),
-      ["claude plugin uninstall sphica@official", "codex plugin remove sphica@other"],
+      removalSteps(env).map((u) => u.command),
+      [
+        "claude plugin uninstall sphica@official",
+        "claude plugin uninstall sphica@second",
+        "codex plugin remove sphica@other",
+      ],
     );
     const s = observe(tmp, process.platform, env);
     assert.equal(s.claude && "market" in s.claude ? s.claude.market : undefined, "official");
+    assert.deepEqual(
+      s.claudeAlso?.map((i) => i.market),
+      ["second"],
+    );
     assert.equal(s.codex[0]?.market, "other");
   } finally {
     process.env.PATH = before;
@@ -315,6 +351,7 @@ test("doctor and uninstall read the marketplace from claude's list and Codex's c
 
 test("a marketplace name that is not a plain name never reaches a command to paste", () => {
   assert.equal(marketOf("sphica@claude-plugins-official"), "claude-plugins-official");
+  assert.equal(marketOf("sphica@_local"), "_local", "Codex accepts it");
   for (const id of ["sphica@x;rm -rf ~", "sphica@$(id)", "sphica@", "sphica@-f", "sphica@a\nb"])
     assert.equal(marketOf(id), undefined, id);
 });

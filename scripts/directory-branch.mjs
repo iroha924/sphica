@@ -11,7 +11,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { DIRECTORY_BRANCH, EXIT, Refused, branchTip, needsUpdate } from "./lib/directory-branch.mjs";
+import {
+  DIRECTORY_BRANCH,
+  EXIT,
+  Refused,
+  branchTip,
+  isRelease,
+  missingRules,
+  needsUpdate,
+} from "./lib/directory-branch.mjs";
 import { attestationArgs } from "./lib/release-finish.mjs";
 
 const { values } = parseArgs({ options: { "dry-run": { type: "boolean", default: false } } });
@@ -51,23 +59,33 @@ function treeOf(version, repo) {
 
 try {
   const latest = JSON.parse(run("npm", ["view", "sphica", "dist-tags", "--json"])).latest;
+  if (!isRelease(latest)) throw new Error(`npm latest is not a release version: ${JSON.stringify(latest)}`);
+  // npm prints a lone version as a string, not a list
+  const published = [JSON.parse(run("npm", ["view", "sphica", "versions", "--json"]))].flat();
   const repo = run("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]);
   const tip = branchTip(git);
-  if (!needsUpdate(latest, tip, (version) => treeOf(version, repo))) {
+  const update = needsUpdate(latest, tip, published, (version) => treeOf(version, repo));
+  const missing = missingRules(
+    JSON.parse(run("gh", ["api", `repos/${repo}/rules/branches/${DIRECTORY_BRANCH}`])),
+  );
+  if (missing.length)
+    throw new Refused(`no ruleset on ${DIRECTORY_BRANCH} restricts ${missing.join(", ")}; add it first`);
+  if (!update) {
     console.log(`${DIRECTORY_BRANCH} holds sphica ${latest}, the same files as npm`);
+  } else if (values["dry-run"]) {
+    console.log(`would put sphica ${latest} on ${DIRECTORY_BRANCH} (dry run)`);
+    process.exitCode = EXIT.behind;
   } else {
-    const tree = treeOf(latest, repo);
-    if (values["dry-run"]) {
-      console.log(`would put sphica ${latest} on ${DIRECTORY_BRANCH} (dry run)`);
-      process.exitCode = EXIT.behind;
-    } else {
-      const parent = tip ? ["-p", tip.commit] : [];
-      const commit = git(["commit-tree", tree, ...parent, "-m", `chore: publish sphica ${latest}`]);
-      execFileSync("git", ["push", "origin", `${commit}:refs/heads/${DIRECTORY_BRANCH}`], {
-        stdio: "inherit",
-      });
-      console.log(`${DIRECTORY_BRANCH} holds sphica ${latest} (${commit})`);
-    }
+    const parent = tip ? ["-p", tip.commit] : [];
+    const commit = git([
+      "commit-tree",
+      treeOf(latest, repo),
+      ...parent,
+      "-m",
+      `chore: publish sphica ${latest}`,
+    ]);
+    execFileSync("git", ["push", "origin", `${commit}:refs/heads/${DIRECTORY_BRANCH}`], { stdio: "inherit" });
+    console.log(`${DIRECTORY_BRANCH} holds sphica ${latest} (${commit})`);
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

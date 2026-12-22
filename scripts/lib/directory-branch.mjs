@@ -6,42 +6,59 @@
 
 export const DIRECTORY_BRANCH = "claude-directory";
 
-/** directory-branch's exit codes besides 0 (the branch holds npm latest) and 1 (it could not compare) */
+/** directory-branch's exit codes besides 0 (done, or nothing to do) and 1 (something could not be read or pushed) */
 export const EXIT = { behind: 2, refused: 3 };
 
-/** The branch is in a state no push of this script may build on */
+/** The branch is in a state this script may not push to: someone has to look first */
 export class Refused extends Error {}
+
+const RELEASE = /^\d+\.\d+\.\d+$/;
+export const isRelease = (version) => typeof version === "string" && RELEASE.test(version);
 
 /** The branch on origin, or null when origin has none. Throws when origin cannot be read, so that is never taken for "none" */
 export function branchTip(git) {
   const ref = `refs/heads/${DIRECTORY_BRANCH}`;
-  const commit = git(["ls-remote", "origin", ref]).split("\t")[0];
-  if (!commit) return null;
+  // ls-remote also matches on the end of a ref (it returns `a/refs/heads/<branch>` too), so select by exact name
+  const line = git(["ls-remote", "origin", ref])
+    .split("\n")
+    .map((l) => l.split("\t"))
+    .find(([, name]) => name === ref);
+  if (!line) return null;
+  const commit = line[0];
   git(["fetch", "--quiet", "--no-tags", "origin", ref]);
-  let version;
+  let version = null;
   try {
     version = JSON.parse(git(["show", `${commit}:package.json`])).version;
   } catch {
-    version = null;
+    // Whoever pushed it left no readable package.json: needsUpdate refuses it
   }
-  // The text comes from whoever pushed the branch, so it is not printed until it is known to be a version
-  if (!/^\d+\.\d+\.\d+$/.test(version))
-    throw new Refused(`${DIRECTORY_BRANCH} names no release version; find out who pushed ${commit}`);
   return { commit, tree: git(["rev-parse", `${commit}^{tree}`]), version };
 }
 
-/** Whether the branch needs the latest version. `treeOf` gives the tree of a version's npm tarball */
-export function needsUpdate(latest, tip, treeOf) {
+/**
+ * Whether the branch needs the latest version. Its own version is only a claim, so nothing is decided from it until its files are
+ * those of that version on npm (`published`: every version npm has, `treeOf`: the tree of one version's tarball).
+ */
+export function needsUpdate(latest, tip, published, treeOf) {
   if (!tip) return true;
-  if (tip.version.localeCompare(latest, undefined, { numeric: true }) > 0)
+  const { commit, version } = tip;
+  if (!isRelease(version) || !published.includes(version))
+    throw new Refused(`${DIRECTORY_BRANCH} names no version npm has; find out who pushed ${commit}`);
+  if (tip.tree !== treeOf(version))
     throw new Refused(
-      `${DIRECTORY_BRANCH} holds ${tip.version}, newer than npm latest ${latest}; publish a fixed newer version`,
+      `${DIRECTORY_BRANCH} holds other files than sphica ${version} on npm; find out who pushed ${commit}`,
     );
-  if (tip.tree !== treeOf(tip.version))
+  if (version.localeCompare(latest, undefined, { numeric: true }) > 0)
     throw new Refused(
-      `${DIRECTORY_BRANCH} holds other files than sphica ${tip.version} on npm; find out who pushed ${tip.commit}`,
+      `${DIRECTORY_BRANCH} holds ${version}, newer than npm latest ${latest}; publish a fixed newer version`,
     );
-  return tip.version !== latest;
+  return version !== latest;
+}
+
+/** The rules a branch must have before anything goes on it: without them, a write token ships code past the npm-release approval */
+export function missingRules(rules) {
+  const active = new Set(rules.map((r) => r.type));
+  return ["creation", "update", "deletion", "non_fast_forward"].filter((type) => !active.has(type));
 }
 
 /** release:status's line for the branch, from the exit code of a dry run (null when it was stopped) */
@@ -50,8 +67,8 @@ export function branchReport(status) {
   if (status === 0) return { line: "same as npm latest", issue: null, unknown: null };
   if (status === EXIT.behind)
     return {
-      line: "behind npm latest",
-      issue: `the ${DIRECTORY_BRANCH} branch is behind npm latest: run ${command}`,
+      line: "not at npm latest",
+      issue: `the ${DIRECTORY_BRANCH} branch is not at npm latest: run ${command}`,
       unknown: null,
     };
   if (status === EXIT.refused)

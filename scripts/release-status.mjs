@@ -58,7 +58,7 @@ try {
   tags = null;
 }
 const remoteTags = attempt("git", ["ls-remote", "--tags", "origin"]);
-// Two tarballs and their attestations at most, so it gets longer than one command does
+// It fetches a tarball and its attestation, so it gets longer than one command does
 const directory = branchReport(
   spawnSync(process.execPath, [path.join(root, "scripts/directory-branch.mjs"), "--dry-run"], {
     cwd: root,

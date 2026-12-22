@@ -77,5 +77,14 @@ base: main
   - 完了条件: `node server/test/plugin.test.ts` → 全件成功
   - コミット: `fix(cli): name the marketplace Sphica was installed from`
   - 結果: `node server/test/plugin.test.ts` → 全件成功。直す前のコードに同じ入力を渡すと `sphica@sphica` を案内し、直した後は `sphica@official` を案内する
+- [x] T07: 2 回目のレビューの指摘を直す（ブランチの名乗りを信じない、入手元が複数のとき、保存する項目の漏れ）
+  - 種別: 修正
+  - 計画: S1, S2, S3, S4
+  - 依存: T05（判定を直す）, T06（入手元の扱いを直す）
+  - 変更: `scripts/directory-branch.mjs`, `scripts/lib/directory-branch.mjs`, `scripts/lib/directory-branch.d.mts`, `scripts/release-status.mjs`, `server/test/directory-branch.test.ts`, `server/src/plugin.ts`, `server/test/plugin.test.ts`, `docs/privacy.md`, `docs/ja/privacy.md`, `docs/data.md`, `docs/ja/data.md`, `.agents/skills/plugin-release/SKILL.md`
+  - red: `node --test server/test/directory-branch.test.ts` → 直す前は、似た名前のブランチ、npm に無いバージョン、保護の無いブランチで失敗する
+  - 完了条件: `node --test server/test/directory-branch.test.ts` → 全件成功
+  - コミット: `fix(release): trust the directory branch only by its files`
+  - 結果: `node --test server/test/directory-branch.test.ts` → 直す前は 3 件失敗、直した後は全件成功。`server/test/plugin.test.ts` は直す前に 4 件失敗、直した後は全件成功。本物の GitHub への `--dry-run` は、保護ルールがまだ無いので終了コード 3 で断る
 
 ## 記録

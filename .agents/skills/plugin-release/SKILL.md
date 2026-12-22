@@ -98,6 +98,8 @@ Once, before the first release, the owner sets these up in the web UI (without t
 - GitHub: the `npm-release` environment: the owner as the only required reviewer, self-review prevention off (the owner's account pushes the tag),
   admin bypass off, deployments allowed only from tags `v*`. `scripts/release-env.mjs` stops the release in `prepare` and again in `publish` if any of this drifts
 - GitHub: a ruleset limiting creating, updating, and deleting tags `v*` to the owner
+- GitHub: a ruleset on the branch `claude-directory` limiting creating, updating, deleting, and force pushing to the owner. Plugin directory users run what
+  is on it, and no `npm-release` approval guards it; `scripts/directory-branch.mjs` pushes nothing while a rule is missing
 - npm: trusted publisher (repository `iroha924/sphica`, workflow `release.yml`, environment `npm-release`, direct `npm publish` allowed),
   2FA required, publishing with tokens disallowed. A connection cannot be edited: to change one, delete it and create it again
 
@@ -186,7 +188,7 @@ in open sessions. `sphica doctor` shows "npm package versions" and "Plugin chann
    stays skipped until trusted (capture keeps running, which hides it)
 4. Run `node scripts/directory-branch.mjs`. It puts the tarball npm serves on the `claude-directory` branch after checking its SBOM attestation. It pushes
    as a normal commit and never forces; running it again does nothing. `bun run release:status` compares the branch's files with npm's, and names a branch
-   that is behind or was changed. When it says the branch holds other files than npm, stop and find out who pushed it. The branch does not follow
+   that is behind, was changed, or is not protected. When it says to find out who pushed a commit, stop: do not push over it. The branch does not follow
    npm `latest` back to an older version: after such a rollback the directory keeps serving the bad version until a fixed, newer one is published
 5. In `sphica doctor`, check that the npm package matches between the repository and the global CLI, that the plugin channel matches between the repository
    and both hosts' caches, and that no reconnect instruction remains for the running MCP

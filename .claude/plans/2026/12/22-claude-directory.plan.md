@@ -99,7 +99,7 @@ Codex とは比べていない。Claude が比べた案だけを書く。
 - A5: 0.6.77 の公開後に `node scripts/directory-branch.mjs` → `claude-directory` ができ、木が npm の配布物と一致する
 - A6: 2 回目の `node scripts/directory-branch.mjs` → 何もせず終了コード 0
 - A7: `claude-directory` を使い捨ての場所に clone し、`claude plugin validate <clone> --profile directory --strict` → 指摘なし
-- A8: `bun run release:status` → ブランチの版が 0.6.77 で、残りの作業が無い
+- A8: `bun run release:status` → 配布用ブランチの行が「same as npm latest」で、残りの作業が無い
 - A9: 持ち主がポータルで Validate を押す `https://claude.ai/directory/manage` → 「Blocking」が 0 件
 
 ## リスク
@@ -119,3 +119,5 @@ Codex とは比べていない。Claude が比べた案だけを書く。
 - 2026-12-22 / A4 を `plugin validate` から実際の読み込みに変えた / 2.1.139 の `plugin validate` は新しい欄を Unrecognized keys のエラーにするが、導入と読み込みは欄の有無で同じだった（hook 10 件、スキル 9 件） / Go は不要（範囲は同じ）
 - 2026-12-22 / `doctor` と `uninstall` が案内するコマンドに、実際の入手元の名前を使う変更を足した / 公式ディレクトリから入れると、`sphica` と決め打ちした更新の案内が失敗すると出荷のレビューで分かった / 持ち主の Go あり（2026-12-22）
 - 2026-12-22 / `claude-directory` ブランチの ruleset（作成・更新・削除・強制 push を管理者だけに限る）を、最初の push の直前に足すことにした / 保護が無いと、`npm-release` の承認なしに利用者へコードを配れる / 持ち主の Go あり（2026-12-22）
+- 2026-12-22 / `release:status` は、ブランチのバージョンではなく、中身が npm の latest と同じかを出す形に変えた / ブランチが名乗るバージョンは、push した人が書ける / Go は不要（範囲は同じ）
+- 2026-12-22 / 保護ルールが足りない間は、`scripts/directory-branch.mjs` が push を断るようにした / 手順書だけでは忘れられる / Go は不要（保護を入れることは Go 済み）

@@ -10,7 +10,7 @@ The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, 
 
 Your prompts, the agent's final reply for each turn, and the paths of changed files. In Claude Code, also the questions the agent asks you with AskUserQuestion, and your answers. Each session also keeps when it started and its git branch.
 
-Pull request and issue text keeps its author's GitHub login, account id, and role in the repository. `sphica init` stores the id and login of your own GitHub account.
+From GitHub, `/sphica:harvest` and `/sphica:glean` keep pull request and issue text, comments and reviews, the code a review comment is on, commit messages, and who merged. Each keeps the GitHub login and account id of the person, and their role in the repository when GitHub gives it. `sphica init` stores the id and login of your own GitHub account.
 
 Not kept:
 
@@ -31,7 +31,7 @@ A session is recorded only when Codex's own session log shows the messages come 
 
 ## What was shown
 
-Each automatic delivery is logged by which records it showed, not their text. A session's log is dropped about 90 days after the last delivery in it.
+Each automatic delivery is logged by which records it showed, not their text, with the path or paths that led to it. A session's log is dropped about 90 days after the last delivery in it, when Sphica next logs a delivery. Sphica also logs when the agent called its record tools.
 
 ## Unregistered repositories
 
