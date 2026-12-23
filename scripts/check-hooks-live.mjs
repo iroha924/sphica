@@ -532,10 +532,9 @@ await withTempDir(async (dir) => {
 
   // ---- A git that answers slowly: the words are still queued, no file is reported from half a comparison, and the hook ends in time ----
   {
-    const real = git;
     const slowDir = path.join(dir, "slow-git");
     fs.mkdirSync(slowDir);
-    // SLOW_GIT=status holds only the status past every limit; SLOW_GIT=all holds each git 3.5 seconds, as a loaded machine would
+    // SLOW_GIT=status holds only the status past every limit; SLOW_GIT=all holds each git 4.2 seconds, inside its own limit
     if (windows) {
       // Node starts only an .exe by the bare name git, so the slow one is compiled here, by the PowerShell every Windows has
       const code = `using System; using System.Diagnostics; using System.Threading;
@@ -543,9 +542,9 @@ class SlowGit { static int Main() {
   string line = Environment.CommandLine; string mode = Environment.GetEnvironmentVariable("SLOW_GIT");
   int cut = line.StartsWith("\\"") ? line.IndexOf('"', 1) + 1 : line.IndexOf(' ');
   string rest = cut > 0 ? line.Substring(cut).TrimStart() : "";
-  if (mode == "all") Thread.Sleep(3500);
+  if (mode == "all") Thread.Sleep(4200);
   if (mode == "status" && rest.Contains(" status ")) Thread.Sleep(20000);
-  var p = Process.Start(new ProcessStartInfo(@"${real}", rest) { UseShellExecute = false });
+  var p = Process.Start(new ProcessStartInfo(@"${git}", rest) { UseShellExecute = false });
   p.WaitForExit(); return p.ExitCode; } }`;
       const source = path.join(slowDir, "slow.cs");
       fs.writeFileSync(source, code);
@@ -571,7 +570,7 @@ class SlowGit { static int Main() {
     } else
       fs.writeFileSync(
         path.join(slowDir, "git"),
-        `#!/bin/sh\n[ "$SLOW_GIT" = all ] && /bin/sleep 3.5\ncase "$SLOW_GIT $* " in "status "*" status "*) exec /bin/sleep 20;; esac\nexec '${real.replaceAll("'", "'\\''")}' "$@"\n`,
+        `#!/bin/sh\n[ "$SLOW_GIT" = all ] && /bin/sleep 4.2\ncase "$SLOW_GIT $* " in "status "*" status "*) exec /bin/sleep 20;; esac\nexec '${git.replaceAll("'", "'\\''")}' "$@"\n`,
         { mode: 0o755 },
       );
     const session = "codex-slow-git";
@@ -580,8 +579,10 @@ class SlowGit { static int Main() {
       log,
       `${JSON.stringify({ type: "session_meta", payload: { id: session, originator: "codex-tui", thread_source: "user" } })}\n`,
     );
-    // The limit Codex had before it was raised, so a hook still trusted at that one is not cut off either
-    const LIMIT_MS = 10_000;
+    // What the package gives each event, as Codex would stop the hook there
+    const slowHooks = JSON.parse(fs.readFileSync(path.join(pkg, "hooks", "codex.json"), "utf8")).hooks;
+    const limitOf = (event) =>
+      1000 * slowHooks[event].flatMap((g) => g.hooks).find((h) => h.command.includes("capture.js")).timeout;
     const turn = (event, id, mode, input) => {
       const started = Date.now();
       const r = spawnSync(process.execPath, [path.join(pkg, "dist", "capture.js"), "codex"], {
@@ -599,14 +600,14 @@ class SlowGit { static int Main() {
         timeout: TIMEOUT_MS,
       });
       const took = Date.now() - started;
-      if (r.error || r.status !== 0 || took >= LIMIT_MS)
+      if (r.error || r.status !== 0 || took >= limitOf(event))
         fail({
           where: `hooks:live Codex ${event} with a slow git (${mode || "none"})`,
           what: r.error
             ? `the hook could not run: ${r.error.message}`
-            : `the hook exited ${r.status} after ${took} ms, with ${LIMIT_MS} ms to end in`,
+            : `the hook exited ${r.status} after ${took} ms, with ${limitOf(event)} ms to end in`,
           why: "the host kills a hook at its timeout and shows it as failed, and a killed Stop never starts its send",
-          fix: `keep every git read of ${CAPTURE} inside the time the run shares (GIT_BUDGET_MS)`,
+          fix: `keep every git read of ${CAPTURE} inside GIT_TIME, and that inside the timeout`,
           detail: `${r.stdout}${r.stderr}`,
         });
     };
@@ -620,20 +621,23 @@ class SlowGit { static int Main() {
     edit("no-end.ts");
     turn("Stop", "s2", "status", { last_assistant_message: said(4) });
     turn("UserPromptSubmit", "s3", "all", { prompt: said(5) });
-    edit("all-slow.ts");
-    turn("Stop", "s3", "all", { last_assistant_message: said(6) });
+    edit("no-start-all.ts");
+    turn("Stop", "s3", "", { last_assistant_message: said(6) });
     turn("UserPromptSubmit", "s4", "", { prompt: said(7) });
+    edit("no-end-all.ts");
+    turn("Stop", "s4", "all", { last_assistant_message: said(8) });
+    turn("UserPromptSubmit", "s5", "", { prompt: said(9) });
     edit("seen.ts");
-    turn("Stop", "s4", "", { last_assistant_message: said(8) });
+    turn("Stop", "s5", "", { last_assistant_message: said(10) });
     const waiting = () => fs.readdirSync(spool).some((f) => f.endsWith(".json") && !f.startsWith("."));
     for (let i = 0; i < 60 && waiting(); i++) await new Promise((r) => setTimeout(r, 500));
-    const lost = [1, 2, 3, 4, 5, 6, 7, 8].filter(
+    const lost = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(
       (n) => !query((db) => db.prepare("select 1 from source where text = ?").get(said(n))),
     );
     if (lost.length)
       fail({
         where: "hooks:live Codex capture with a slow git",
-        what: `messages ${lost.join(", ")} of 8 did not reach the database`,
+        what: `messages ${lost.join(", ")} of 10 did not reach the database`,
         why: "a slow git status may cost the list of changed files, never what the owner or the agent said",
         fix: `queue the message in ${CAPTURE} before the work tree is read, and leave finding the project enough time`,
       });

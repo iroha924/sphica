@@ -20,7 +20,7 @@ import { childThread, codexThread, ownThread } from "./codex-log.ts";
 import type { DB, Delivery } from "./db-types.ts";
 import { openWriter } from "./db-write.ts";
 import { byUnit, dbFile, inTransaction, iso, openReader, type Reads } from "./db.ts";
-import { type HookRun, quietRun, startRun } from "./hook-log.ts";
+import { type GitTime, type HookRun, quietRun, startRun } from "./hook-log.ts";
 import { type Host, sessionId } from "./knowledge.ts";
 import { markOnce } from "./once.ts";
 import { inline } from "./panel.ts";
@@ -872,8 +872,11 @@ const HELD: Plan = {
 
 /** How long after a Codex hook starts its review may go on reading the change, inside the 5 seconds Codex gives a tool hook */
 const REVIEW_MS = 3500;
-/** What finding the project may take of a delivery call, inside the 5 seconds a tool hook gets */
-const GIT_BUDGET_MS = 4000;
+/** What finding the project may take of a delivery call: under the 5 seconds a hook gets, or the 10 of Codex's outside a tool call */
+const gitTime = (host: Host, event: string | undefined): GitTime => {
+  const ms = host === "codex" && event !== "PreToolUse" ? 8000 : 4000;
+  return { project: ms, tree: ms };
+};
 /** auto_trace or SPHICA_AUTO_TRACE values that turn the automatic trace off (capture and the owner's own trace go on); unset or anything else keeps it on */
 const AUTO_TRACE_OFF = new Set(["off", "0", "false", "no"]);
 
@@ -1289,7 +1292,7 @@ export async function respond(
   host: Host = "claude-code",
   file: string = dbFile(),
   started: number = Date.now(),
-  run: HookRun = quietRun(GIT_BUDGET_MS),
+  run: HookRun = quietRun(gitTime(host, input.hook_event_name)),
 ): Promise<string | Stop> {
   // A Codex child thread carries no agent id (its built-in review): only the session log tells it from the session's own thread.
   // A log that does not say leaves the call with the main conversation
@@ -1325,7 +1328,7 @@ async function deliverOne(
   file: string,
   who: string | null,
   call: { name: string; args: string } | null,
-  known: { place?: ReturnType<typeof identify>; reviewUntil?: number; run?: HookRun } = {},
+  known: { run: HookRun; place?: ReturnType<typeof identify>; reviewUntil?: number },
 ): Promise<string | Stop> {
   const name = input.hook_event_name;
   const event: Event | null = call
@@ -1375,7 +1378,7 @@ async function deliverOne(
     return "";
   const place = known.place !== undefined ? known.place : identify(input.cwd ?? process.cwd(), known.run);
   if (!place) return "";
-  known.run?.step("records");
+  known.run.step("records");
   let rels = targets
     .map((t) => path.relative(place.root, path.resolve(input.cwd ?? place.root, t)))
     .filter((r) => r && !leaves(r))
@@ -1511,7 +1514,7 @@ async function deliverOne(
 async function main(): Promise<void> {
   const input = (await readInput(process.stdin)) as HookInput & { source?: string };
   const host: Host = process.argv[2] === "codex" ? "codex" : "claude-code";
-  const run = startRun("deliver", host, input.hook_event_name, GIT_BUDGET_MS);
+  const run = startRun("deliver", host, input.hook_event_name, gitTime(host, input.hook_event_name));
   const r = await respond(input, host, dbFile(), Date.now(), run).catch(() => "");
   run.end();
   // A stop never answers allow: the call goes on through the host's own permissions when it is run again

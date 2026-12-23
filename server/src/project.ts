@@ -65,18 +65,15 @@ export function normalizeRemote(url: string | null | undefined): string | null {
   return r === null ? null : normalizeKey(`git:${r}`).slice(4);
 }
 
-/** A git answer, or null when git gives none (outside git, no remote, too slow) */
-const ask = (fn: (limits: { timeout: number }) => string, run?: HookRun): string | null => {
-  // Node reads a timeout of 0 as none at all, so a run with no time left asks nothing
-  const timeout = run ? leftOf(run, 5_000) : 5_000;
-  if (timeout > 0)
-    try {
-      return fn({ timeout }) || null;
-    } catch (e) {
-      if (unreadOf(e).unread !== "timeout") return null;
-    }
-  run?.miss("project", "timeout");
-  return null;
+/** A git answer, null when git gives none (outside git, no remote), or undefined when it did not answer in time */
+const ask = (fn: (limits: { timeout: number }) => string, run?: HookRun): string | null | undefined => {
+  try {
+    return fn({ timeout: run ? leftOf(run.until.project, 5_000) : 5_000 }) || null;
+  } catch (e) {
+    if (unreadOf(e).unread !== "timeout") return null;
+    run?.miss("project", "timeout");
+    return undefined;
+  }
 };
 const top = (dir: string, run?: HookRun) => ask((limits) => topLevel(dir, limits), run);
 
@@ -110,19 +107,27 @@ function localMap(): Record<string, string> {
 }
 
 /** The repository root, or dir itself outside git. */
-const rootOf = (dir: string): string => top(path.resolve(dir)) || path.resolve(dir);
+const rootOf = (dir: string): string => {
+  const found = top(path.resolve(dir));
+  if (found === undefined) throw new Error(`git did not answer in time in ${outside(dir)}. Try again.`);
+  return found || path.resolve(dir);
+};
 
 /**
  * The project dir belongs to, or null (nothing is recorded).
  * **The root is the repository's top level**, so relative paths keep the same base when called from a subdirectory.
- * A hook passes its run, whose time the git reads share.
+ * A hook passes its run, which limits the git reads. Null also when git did not answer in time.
  */
 export function identify(dir: string, run?: HookRun): (Place & { legacyKey: string }) | null {
   run?.step("project");
   const given = path.resolve(dir);
   const found = top(given, run);
+  // Too slow is not "outside git": the walk below would file a repository under the named folder it sits in
+  if (found === undefined) return null;
   const root = found || given;
-  const legacy = found ? legacyRemote(ask((limits) => originUrl(root, limits), run)) : null;
+  const url = found ? ask((limits) => originUrl(root, limits), run) : null;
+  if (url === undefined) return null;
+  const legacy = legacyRemote(url);
   if (legacy) {
     const key = normalizeKey(`git:${legacy}`);
     const remote = key.slice(4);
@@ -173,7 +178,7 @@ export function checkLocalName(name: string): void {
 }
 
 /** The top of the git repository dir is in, or null outside git */
-export const repositoryRoot = (dir: string): string | null => top(path.resolve(dir));
+export const repositoryRoot = (dir: string): string | null => top(path.resolve(dir)) ?? null;
 
 /** Names a project without a remote on this machine. */
 export function nameLocal(dir: string, name: string): Place {

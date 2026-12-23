@@ -368,20 +368,34 @@ test("the config read together is what git gives for each key alone, in every sp
   assert.equal(git("rev-parse", "--is-inside-work-tree").trim(), "true");
 });
 
-test("the places git keeps its files are found together, also under a directory with a newline in its name", () => {
+test("the places git keeps its files are found together, also when git prints a path with a newline in it", () => {
   const { root, git } = repo();
+  // From a linked work tree git prints the whole path of the main one, so the newline reaches the output
   const odd = path.join(root, "a\nb");
-  fs.mkdirSync(odd);
+  const linked = path.join(root, "linked");
   git("init", "-q", odd);
-  for (const at of [root, odd]) {
-    const { common, paths } = gitPlaces(at, () => ({ timeout: 10_000 }));
-    assert.equal(common, path.join(at, ".git"));
-    assert.equal(paths.index, path.join(at, ".git", "index"));
-    assert.equal(paths["info/sparse-checkout"], path.join(at, ".git", "info", "sparse-checkout"));
+  git("-C", odd, "commit", "-q", "--allow-empty", "-m", "one");
+  git("-C", odd, "worktree", "add", "-q", linked);
+  for (const [at, common, own] of [
+    [root, path.join(root, ".git"), path.join(root, ".git")],
+    [linked, path.join(odd, ".git"), path.join(odd, ".git", "worktrees", "linked")],
+  ] as const) {
+    const got = gitPlaces(at, () => ({ timeout: 10_000 }));
+    assert.equal(got.common, common);
+    assert.equal(got.paths.index, path.join(own, "index"));
+    assert.equal(got.paths["info/exclude"], path.join(common, "info", "exclude"));
   }
 });
 
-// Starting a process is slow on Windows: at 23 of them one status took seconds there
+test("a git read with no time left starts nothing and says it is out of time", async () => {
+  const { root } = repo();
+  assert.throws(() => configValues(root, () => ({ timeout: 0 })), { code: "ETIMEDOUT" });
+  assert.deepEqual(await inIsolation(root, [{ kind: "status" }], { deadline: 0, max: 1024 }), {
+    unread: "timeout",
+  });
+});
+
+// Starting a process is slow on Windows, so what one status reads is asked of as few gits as can answer it
 test("one status of the work tree starts git five times", async () => {
   const bin = fs.realpathSync(tempDir("git-worker-count-"));
   const log = path.join(bin, "log");

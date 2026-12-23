@@ -70,6 +70,8 @@ export function startDir(): string {
 }
 
 function run(root: string, args: string[], { max = 1024 * 1024, timeout = 10_000 }: Limits = {}): Buffer {
+  // Node takes a timeout of 0 as no limit at all, so a caller with no time left would wait for ever
+  if (timeout <= 0) throw Object.assign(new Error("no time left for git"), { code: "ETIMEDOUT" });
   return execFileSync("git", ["-C", root, ...gitOptions(), ...args], {
     cwd: startDir(),
     env: gitEnv(),
@@ -123,13 +125,15 @@ export const baseRef = (root: string, which: "origin/HEAD" | "upstream", limits?
 export const mergeBase = (root: string, a: string, b: string, limits?: Limits): string =>
   text(root, ["merge-base", revision(a), revision(b)], limits).trim();
 
-/** Whether commit a is an ancestor of commit b; false when git cannot tell */
+/** Whether commit a is an ancestor of commit b; throws when git cannot tell */
 export function isAncestor(root: string, a: string, b: string, limits?: Limits): boolean {
   try {
     run(root, ["merge-base", "--is-ancestor", objectId(a), objectId(b)], limits);
     return true;
-  } catch {
-    return false;
+  } catch (e) {
+    // git exits 1 for no; anything else (a timeout, a missing commit) tells nothing
+    if ((e as { status?: number | null }).status === 1) return false;
+    throw e;
   }
 }
 
@@ -339,8 +343,8 @@ export function repoFiles(root: string): string[] | null {
 }
 
 /**
- * `git status --porcelain=v2 -z --untracked-files=all` of the work tree, read in the git worker; null when it fails or misses the
- * deadline
+ * `git status --porcelain=v2 -z --untracked-files=all` of the work tree, read in the git worker, or why it could not
+ * be read
  */
 export async function worktreeStatus(root: string, deadline: number): Promise<string | Unread> {
   const out = await inIsolation(root, [{ kind: "status" }], { deadline, max: 16 * 1024 * 1024 });
@@ -455,6 +459,7 @@ export function inIsolation(
   ops: WorktreeOp[],
   { deadline, max }: { deadline: number; max: number },
 ): Promise<string[] | Unread> {
+  if (deadline <= 0) return Promise.resolve({ unread: "timeout" });
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {

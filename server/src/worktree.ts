@@ -26,14 +26,15 @@ const usable = (p: string): boolean => p !== "" && !p.includes("\\") && !/\p{Cc}
 
 /**
  * Reads `git status --porcelain=v2 -z`. The signature is the entry without its path plus the file's size and mtime, so a second edit
- * to a file that was already dirty still counts as a change. Null when the run has no time left for it.
+ * to a file that was already dirty still counts as a change. Null when
+ * git gives no answer, which the run notes.
  */
 export async function snapshot(root: string, run: HookRun): Promise<Snapshot | null> {
   run.step("worktree");
   // One deadline for the status and the HEAD read after it
-  const deadline = leftOf(run, READ_MS);
+  const deadline = leftOf(run.until.tree, READ_MS);
   const until = Date.now() + deadline;
-  const out = deadline > 0 ? await worktreeStatus(root, deadline) : ({ unread: "timeout" } as const);
+  const out = await worktreeStatus(root, deadline);
   if (typeof out !== "string") {
     run.miss("worktree", out.unread);
     return null;
@@ -60,10 +61,13 @@ export async function snapshot(root: string, run: HookRun): Promise<Snapshot | n
   }
   let head: string | null = null;
   try {
-    const left = until - Date.now();
-    if (left > 0) head = commitOf(root, "HEAD", { timeout: left }) || null;
-  } catch {
-    // no commit yet
+    head = commitOf(root, "HEAD", { timeout: leftOf(until, READ_MS) }) || null;
+  } catch (e) {
+    // git exits 1 when there is no commit yet. Any other failure would pass for that, and hide the turn's commits
+    if ((e as { status?: number | null }).status !== 1) {
+      run.miss("worktree", unreadOf(e).unread);
+      return null;
+    }
   }
   return { head, entries };
 }
@@ -76,18 +80,15 @@ export function changed(root: string, before: Snapshot, after: Snapshot, run: Ho
   if (before.head && after.head && before.head !== after.head) {
     run.step("changes");
     let between: string[] = [];
-    // A read that fails adds none of the commits' files. Git reads a timeout of 0 as none at all, so no time left starts nothing
     try {
-      const timeout = leftOf(run, READ_MS);
-      if (timeout > 0 && isAncestor(root, before.head, after.head, { timeout })) {
-        const left = leftOf(run, READ_MS);
-        if (left > 0)
-          between = commitDiffNames(root, before.head, after.head, { timeout: left, max: MAX_OUTPUT });
-      }
-      if (leftOf(run, READ_MS) === 0) run.miss("changes", "timeout");
+      if (isAncestor(root, before.head, after.head, { timeout: leftOf(run.until.tree, READ_MS) }))
+        between = commitDiffNames(root, before.head, after.head, {
+          timeout: leftOf(run.until.tree, READ_MS),
+          max: MAX_OUTPUT,
+        });
     } catch (e) {
-      const { unread } = unreadOf(e);
-      run.miss("changes", unread);
+      // the commits' files are not added
+      run.miss("changes", unreadOf(e).unread);
     }
     for (const p of between) if (usable(p)) paths.add(p);
   }

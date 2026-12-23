@@ -229,12 +229,13 @@ async function doctor(cwd: string): Promise<void> {
   const cut = Object.keys(h.cut).length > 0;
   const missed = Object.keys(h.missed).length > 0;
   say(
-    cut || missed ? "warn" : h.runs ? "ok" : "none",
+    // A named project outside git has no status to read, so a failed one alone is no fault
+    cut || Object.keys(h.missed).some((k) => !k.endsWith("(failed)")) ? "warn" : h.runs ? "ok" : "none",
     "Hooks",
     h.runs === 0
-      ? "none logged in the last 7 days"
+      ? "no run logged in the last 7 days"
       : [
-          `${plural(h.runs, "run")} in the last 7 days${h.slowest ? `, the slowest ${(h.slowest.ms / 1000).toFixed(1)} s (${h.slowest.what})` : ""}`,
+          `${plural(h.runs, "run")} logged in the last 7 days${h.slowest ? `, the slowest ${(h.slowest.ms / 1000).toFixed(1)} s (${h.slowest.what}, ${(h.slowest.stepMs / 1000).toFixed(1)} s of it on ${h.slowest.step})` : ""}`,
           ...(cut ? [`ended before they finished, at the step they were on: ${counted(h.cut)}`] : []),
           ...(missed ? [`steps that gave nothing: ${counted(h.missed)}`] : []),
         ].join(". "),

@@ -32,7 +32,7 @@ import { childThread, codexThread, ownThread } from "./codex-log.ts";
 import type { DB } from "./db-types.ts";
 import { openWriter } from "./db-write.ts";
 import { dbFile, inTransaction, iso, sqliteCode } from "./db.ts";
-import { type HookRun, quietRun, startRun } from "./hook-log.ts";
+import { type GitTime, type HookRun, quietRun, startRun } from "./hook-log.ts";
 import { type Host, sessionId } from "./knowledge.ts";
 import { markOnce } from "./once.ts";
 import { panel, plain } from "./panel.ts";
@@ -63,10 +63,10 @@ export const callsRejectedDir = (): string => path.join(callsDir(), "rejected");
 export const HOLD_DAYS = 30;
 export const HOLD_MAX = 1000;
 /**
- * What every git read of one recording call shares, from the start of its process: the project, then the working tree. Under the 10
- * seconds an older hooks file gives, and each read has its own limit too, so a slow status never holds the owner longer than this.
+ * Git's time in one recording call. Nothing can be queued before the project is known, so finding it has room for its two reads of 5
+ * seconds each. The work tree only adds the changed files, so it gets what is left of 8 seconds: the owner waits for this hook.
  */
-const GIT_BUDGET_MS = 8_000;
+const GIT_TIME: GitTime = { project: 15_000, tree: 8_000 };
 /** Where each session's working tree stood when its running turn began. Turn start and end run in separate hook processes. */
 const baselineDir = (): string => path.join(sphicaHome(), "worktree");
 
@@ -451,7 +451,7 @@ export async function openTurn(
   dir: string,
   turn: string,
   root: string,
-  run: HookRun = quietRun(GIT_BUDGET_MS),
+  run: HookRun = quietRun(GIT_TIME),
 ): Promise<(() => void) | null> {
   if (readStart(startFile(dir, turn))?.running) return null;
   const starts = readStarts(dir);
@@ -472,7 +472,7 @@ export async function closeTurn(
   dir: string,
   turn: string,
   root: string,
-  run: HookRun = quietRun(GIT_BUDGET_MS),
+  run: HookRun = quietRun(GIT_TIME),
 ): Promise<(() => string[]) | null> {
   const own = readStart(startFile(dir, turn));
   if (!own?.entries) return null;
@@ -617,7 +617,7 @@ export function askedOf(
 export async function onHook(
   host: Host,
   input: HookInput,
-  run: HookRun = quietRun(GIT_BUDGET_MS),
+  run: HookRun = quietRun(GIT_TIME),
 ): Promise<{ flush: boolean; notice?: string | null }> {
   const event = input.hook_event_name;
   const whose = whoseTurn(host, input);
@@ -1414,7 +1414,7 @@ async function main(): Promise<void> {
   }
   const input = await readInput(process.stdin);
   const host: Host = process.argv[2] === "codex" ? "codex" : "claude-code";
-  const run = startRun("capture", host, input.hook_event_name, GIT_BUDGET_MS);
+  const run = startRun("capture", host, input.hook_event_name, GIT_TIME);
   try {
     await record(host, input, run);
   } finally {

@@ -500,7 +500,7 @@ test("a self-referential symlink in the tree does not stop the snapshot", async 
   execFileSync("git", ["init", "-q", repo], { stdio: "ignore" });
   fs.symlinkSync("loop", path.join(repo, "loop"));
   fs.writeFileSync(path.join(repo, "a.txt"), "a");
-  const snap = await snapshot(repo, quietRun(10_000));
+  const snap = await snapshot(repo, quietRun({ project: 10_000, tree: 10_000 }));
   assert.deepEqual(Object.keys(snap?.entries ?? {}).sort(), ["a.txt", "loop"]);
 });
 
@@ -522,7 +522,12 @@ test("files committed in a turn are found even when their names fill more than a
   git(["update-index", "--index-info"], names.map((n) => `100644 ${blob}\t${n}`).join("\n"));
   const tree = git(["write-tree"]);
   const after = git(["commit-tree", tree, "-p", before, "-m", "many"]);
-  const got = changed(repo, { head: before, entries: {} }, { head: after, entries: {} }, quietRun(10_000));
+  const got = changed(
+    repo,
+    { head: before, entries: {} },
+    { head: after, entries: {} },
+    quietRun({ project: 10_000, tree: 10_000 }),
+  );
   assert.equal(got.length, 200, "the turn's cap, not nothing");
 });
 
@@ -532,7 +537,10 @@ test("a file whose name holds a control character is left out of the snapshot", 
   execFileSync("git", ["init", "-q", repo], { stdio: "ignore" });
   fs.writeFileSync(path.join(repo, "a.txt"), "a");
   fs.writeFileSync(path.join(repo, "b\u0007c.txt"), "b");
-  assert.deepEqual(Object.keys((await snapshot(repo, quietRun(10_000)))?.entries ?? {}), ["a.txt"]);
+  assert.deepEqual(
+    Object.keys((await snapshot(repo, quietRun({ project: 10_000, tree: 10_000 })))?.entries ?? {}),
+    ["a.txt"],
+  );
 });
 
 test("a turn records the paths git status shows changing, including edits made outside the edit tools and files committed in the turn", async () => {
