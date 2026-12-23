@@ -7,13 +7,13 @@ import type { HOSTS } from "./knowledge.ts";
 import { sessionId } from "./knowledge.ts";
 import { keyName, normalizeKey } from "./project.ts";
 import type { MigrationIO } from "./reconcile.ts";
-import { plural } from "./text.ts";
+import { plural, skill } from "./text.ts";
 
 type Project = { id: number; key: string; name: string; sessions: number };
 type Line = { rule: string; item: string; action: string };
 export type Merged = { notes: Line[]; stops: { rule: string; item: string }[] };
 
-/** Every column that points at a table, so a table added later is not left behind */
+/** Every column that points at a table, read from the database so that none is missed */
 const pointing = (io: MigrationIO, table: string) =>
   io.all(
     `select m.name as tbl, f."from" as col from sqlite_schema m, pragma_foreign_key_list(m.name) f where m.type = 'table' and f."table" = ?`,
@@ -31,21 +31,26 @@ const rowsOf = (io: MigrationIO): Map<string, number> =>
     ]),
   );
 
-/** The first of key, key-2, key-3... the kept project does not have. A field's name takes only `_` and 40 characters */
+/** The first of key-2, key-3... neither project has. A field's name takes `_` and 40 characters, and trace reaches a work key of 64 */
 function free(io: MigrationIO, table: string, column: string, ids: [number, number], key: string): string {
   for (let n = 2; ; n++) {
-    const next = table === "field_def" ? `${key.slice(0, 36)}_${n}` : `${key}-${n}`;
+    const next =
+      table === "field_def"
+        ? `${key.slice(0, 36)}_${n}`
+        : `${table === "work" ? key.slice(0, 60) : key}-${n}`;
     if (!io.all(`select 1 from ${table} where project_id in (?, ?) and ${column} = ?`, ...ids, next).length)
       return next;
   }
 }
 
 /**
- * Moves one project into another. Every trigger is off meanwhile: they refuse to rewrite rows, which this does to their project and
- * session only, never to what was said or recorded.
+ * Moves one project into another. Every trigger is off meanwhile, since they refuse to rewrite rows. What was said or recorded keeps its
+ * words: a row changes only in what it belongs to and points at, and in a key, name, or revision both projects used. Rows go only when
+ * the kept project holds the same one.
  */
 function mergeInto(io: MigrationIO, keep: Project, from: Project, gone: Map<string, number>): Merged {
   const notes: Line[] = [];
+  const twins = { session: 0, message: 0, "file excerpt": 0, edit: 0 };
   const drop = (table: string, id: number | string) => {
     io.run(`delete from ${table} where id = ?`, id);
     gone.set(table, (gone.get(table) ?? 0) + 1);
@@ -82,8 +87,10 @@ function mergeInto(io: MigrationIO, keep: Project, from: Project, gone: Map<stri
   for (const r of io.all(`select x.id as kept, y.id as moved ${twice}`, from.id, keep.id) as {
     kept: number;
     moved: number;
-  }[])
+  }[]) {
     dropSource(r.moved, r.kept);
+    twins.message++;
+  }
 
   for (const s of io.all(
     "select id, host, external_id, branch, started_at from session where project_id = ?",
@@ -111,6 +118,7 @@ function mergeInto(io: MigrationIO, keep: Project, from: Project, gone: Map<stri
       ) as { kept: number; moved: number }[]) {
         repoint("edit_observation", e.kept, e.moved);
         drop("edit_observation", e.moved);
+        twins.edit++;
       }
       io.run(
         "update session set started_at = min(started_at, ?), branch = coalesce(branch, ?) where id = ?",
@@ -118,11 +126,7 @@ function mergeInto(io: MigrationIO, keep: Project, from: Project, gone: Map<stri
         s.branch,
         id,
       );
-      notes.push({
-        rule: "a session both projects held",
-        item: `session ${s.external_id} of project ${from.id}`,
-        action: `joined with the one in project ${keep.id}`,
-      });
+      twins.session++;
     }
     repoint("session", id, s.id);
     io.run("update source set artifact = ? where session_id = ?", `session:${id}`, id);
@@ -156,8 +160,10 @@ function mergeInto(io: MigrationIO, keep: Project, from: Project, gone: Map<stri
       x.id,
       keep.id,
     ) as { id: number }[];
-    if (same) dropSource(x.id, same.id);
-    else
+    if (same) {
+      dropSource(x.id, same.id);
+      twins["file excerpt"]++;
+    } else {
       io.run(
         `update source set revision = 1 + (select max(revision) from (select revision from source where project_id in (?, ?)
           and session_id is null and kind = ? and external_id = ? union all select revision from source_forgotten
@@ -172,6 +178,12 @@ function mergeInto(io: MigrationIO, keep: Project, from: Project, gone: Map<stri
         x.external_id,
         x.id,
       );
+      notes.push({
+        rule: "a file excerpt both projects held with different text",
+        item: `source ${x.id} of project ${from.id}`,
+        action: "now a later revision",
+      });
+    }
   }
 
   for (const [table, column, what] of [
@@ -189,6 +201,15 @@ function mergeInto(io: MigrationIO, keep: Project, from: Project, gone: Map<stri
       const [id, project] = r.newer ? [r.other, keep.id] : [r.id, from.id];
       const next = free(io, table, column, [keep.id, from.id], r.key);
       io.run(`update ${table} set ${column} = ? where id = ?`, next, id);
+      // A record is found by its fields' names, and the triggers that index it are off
+      if (table === "field_def") {
+        const named = "select unit_id from unit_field where field_def_id = ?";
+        io.run(`delete from unit_fts where rowid in (${named})`, id);
+        io.run(
+          `insert into unit_fts (rowid, body, ident, alias) select id, body, ident, alias from unit_search_text where id in (${named})`,
+          id,
+        );
+      }
       notes.push({
         rule: `a ${what} whose ${column} both projects used`,
         item: `${what} ${r.key} of project ${project}`,
@@ -196,17 +217,27 @@ function mergeInto(io: MigrationIO, keep: Project, from: Project, gone: Map<stri
       });
     }
 
-  const links = `project_id = ? and exists (select 1 from artifact_link k where k.project_id = ?
-    and k.from_artifact = artifact_link.from_artifact and k.to_artifact = artifact_link.to_artifact and k.kind = artifact_link.kind)`;
-  const same = Number(
-    (io.all(`select count(*) as n from artifact_link where ${links}`, from.id, keep.id)[0] as { n: number })
-      .n,
-  );
-  io.run(`delete from artifact_link where ${links}`, from.id, keep.id);
-  gone.set("artifact_link", (gone.get("artifact_link") ?? 0) + same);
-
   repoint("project", keep.id, from.id);
   drop("project", from.id);
+
+  const held = Object.entries(twins).filter(([, n]) => n);
+  if (held.length)
+    notes.push({
+      rule: "what both projects held",
+      item: `${held.map(([what, n]) => plural(n, what)).join(", ")} of project ${from.id}`,
+      action: `kept once, in project ${keep.id}`,
+    });
+  // Forget works in one project, so the other can still hold the words. Only the owner's forget removes them for good
+  for (const s of io.all(
+    `select distinct s.id from source_forgotten f join source s on s.project_id = f.project_id and s.artifact = f.artifact and s.kind = f.kind
+      and s.external_id = f.external_id and s.content_hash = f.content_hash where f.project_id = ? order by s.id`,
+    keep.id,
+  ) as { id: number }[])
+    notes.push({
+      rule: "words you forgot in one project that the other still held",
+      item: `s${s.id}`,
+      action: `still in project ${keep.id}; forget it with ${skill("forget")} too`,
+    });
   return { notes, stops };
 }
 

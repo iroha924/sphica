@@ -2036,6 +2036,7 @@ test("migrating revision 14 merges two projects of one repository that both hold
   say(raw, 2, "e3", "m3", "use cherries");
   say(raw, 3, "e4", "m4", "elsewhere");
   const old = sessionId(2, "claude-code", "e2");
+  const moving = sessionId(1, "claude-code", "e1");
   sql(
     raw,
     "insert into edit_observation (session_id, path, via, observed_at) values (?, 'a.ts', 'tool', ?)",
@@ -2048,11 +2049,11 @@ test("migrating revision 14 merges two projects of one repository that both hold
     old,
     now,
   );
-  const batch = sql(raw, "insert into forget_batch (project_id, at) values (2, ?)", now);
+  const batch = sql(raw, "insert into forget_batch (project_id, at) values (1, ?)", now);
   sql(
     raw,
-    "insert into source_forgotten (source_id, project_id, artifact, kind, external_id, revision, content_hash, batch_id) values (900, 2, ?, 'session_message', 'gone', 1, ?, ?)",
-    `session:${old}`,
+    "insert into source_forgotten (source_id, project_id, artifact, kind, external_id, revision, content_hash, batch_id) values (900, 1, ?, 'session_message', 'gone', 1, ?, ?)",
+    `session:${moving}`,
     sha256("gone"),
     batch,
   );
@@ -2071,6 +2072,9 @@ test("migrating revision 14 merges two projects of one repository that both hold
     ["e1", "e2", "e3"].map((e) => ({ id: sessionId(2, "claude-code", e), external_id: e })),
   );
   assert.deepEqual(rows(raw, "select distinct project_id from unit"), [{ project_id: 2 }]);
+  assert.deepEqual(rows(raw, "select project_id, artifact from source_forgotten"), [
+    { project_id: 2, artifact: `session:${sessionId(2, "claude-code", "e1")}` },
+  ]);
   assert.deepEqual(rows(raw, "select lifecycle from unit where id = ?", moved), [{ lifecycle: "active" }]);
   assert.deepEqual(rows(raw, "select artifact from source where external_id = 'm1'"), [
     { artifact: `session:${sessionId(2, "claude-code", "e1")}` },
@@ -2183,9 +2187,94 @@ test("migrating revision 14 joins a session two projects hold, and keeps both ro
     { rowid: kept },
   ]);
   assert.deepEqual(raw.prepare("pragma foreign_key_check").all(), []);
-  assert.match(said, /session e1 of project 2 → joined with the one in project 1/);
+  assert.match(said, /1 session, 1 message, 1 file excerpt, 1 edit of project 2 → kept once, in project 1/);
+  assert.match(said, /source \d+ of project 2 → now a later revision/);
   assert.match(said, /record glean:fruit of project 2 → now glean:fruit-2/);
   assert.match(said, /work item w of project 1 → now w-2/);
+});
+
+test("migrating revision 14 names the words forgotten in one project that the other still held", () => {
+  const raw = create("old.db", REV14);
+  addProject(raw, HTTPS_KEY, "org/proj/_git/repo");
+  addProject(raw, SSH_KEY, "Org/Proj/Repo");
+  const gone = say(raw, 1, "e1", "m1", "use apples");
+  const left = say(raw, 2, "e1", "m1", "use apples");
+  const batch = sql(raw, "insert into forget_batch (project_id, at) values (1, ?)", now);
+  sql(
+    raw,
+    "insert into source_forgotten (source_id, project_id, artifact, kind, external_id, revision, content_hash, batch_id) select id, project_id, artifact, kind, external_id, revision, content_hash, ? from source where id = ?",
+    batch,
+    gone,
+  );
+  sql(raw, "delete from source where id = ?", gone);
+  const said = migrate(raw);
+  assert.match(said, new RegExp(`s${left} → still in project 1; forget it with .*forget`));
+  assert.deepEqual(rows(raw, "select id from source"), [{ id: left }]);
+});
+
+test("migrating revision 14 finds a record by the new name of a field both projects defined, and keeps a long work key usable", () => {
+  const raw = create("old.db", REV14);
+  addProject(raw, HTTPS_KEY, "org/proj/_git/repo");
+  addProject(raw, SSH_KEY, "Org/Proj/Repo");
+  const long = "w".repeat(64);
+  const units = [1, 2].map((project) => {
+    const source = say(raw, project, `e${project}`, `m${project}`, "use apples");
+    const session = sessionId(project, "claude-code", `e${project}`);
+    const run = sql(
+      raw,
+      "insert into extraction_run (project_id, origin, target, session_id, status, started_at) values (?, 'trace', ?, ?, 'saved', ?)",
+      project,
+      `session:${session}`,
+      session,
+      now,
+    );
+    const field = sql(
+      raw,
+      "insert into field_def (project_id, name, type, label, description, source_id, span_start, span_end, run_id, added_at) values (?, 'risk', 'text', 'Risk', 'd', ?, 0, 3, ?, ?)",
+      project,
+      source,
+      run,
+      now,
+    );
+    const unit = sql(
+      raw,
+      "insert into unit (project_id, key, kind, text, extraction, run_id, created_at, content_hash) values (?, ?, 'finding', 't', 'supported', ?, ?, ?)",
+      project,
+      `glean:u${project}`,
+      run,
+      now,
+      sha256("t"),
+    );
+    sql(
+      raw,
+      "insert into unit_field (unit_id, field_def_id, value, source_id, span_start, span_end, run_id, added_at) values (?, ?, 'high', ?, 0, 3, ?, ?)",
+      unit,
+      field,
+      source,
+      run,
+      now,
+    );
+    sql(
+      raw,
+      "insert into work (project_id, key, title, goal, current, status, updated_at) values (?, ?, 't', 'g', 'c', 'active', ?)",
+      project,
+      long,
+      now,
+    );
+    return unit;
+  });
+  migrate(raw);
+  assert.deepEqual(rows(raw, "select name from field_def order by id"), [
+    { name: "risk" },
+    { name: "risk_2" },
+  ]);
+  assert.deepEqual(rows(raw, `select rowid from unit_fts where unit_fts match '"risk_2"'`), [
+    { rowid: units[1] },
+  ]);
+  assert.deepEqual(rows(raw, "select key from work order by id"), [
+    { key: long },
+    { key: `${"w".repeat(60)}-2` },
+  ]);
 });
 
 test("migrating revision 14 stops, changing nothing, when two projects hold one message with different text", () => {

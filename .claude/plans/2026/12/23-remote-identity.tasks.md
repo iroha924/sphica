@@ -73,7 +73,18 @@ HTTPS で記録したものが SSH で開いても見つかることを、受け
   - コミット: `test(acceptance): find records from either remote form, and document it (T05)`
   - 結果: `bun run acceptance` → 150 件 pass。`bun run check`・`unit`・`sql:live`・`hooks:live`・`codex-trust:live` は終了コード 0
 
+- [x] T06: レビュー 1 回目の指摘を直す
+  - 種別: 修正
+  - 計画: S2, S3, S4
+  - 依存: T05（全体がそろった差分へのレビュー）
+  - 変更: `server/src/merge-projects.ts`, `db/schema.sql`, `db/migrations/0015.sql`, `server/test/migrate.test.ts`, `server/test/project.test.ts`, `docs/data.md`, `docs/ja/data.md`, `docs/troubleshooting.md`, `docs/ja/troubleshooting.md`, `.agents/skills/knowledge-schema/SKILL.md`
+  - red: `node --test server/test/project.test.ts server/test/migrate.test.ts` → 直す前のコードで、足したテスト 4 件が失敗
+  - 完了条件: `mise exec -- bun run verify` → 終了コード 0
+  - コミット: `fix(db): name forgotten words a merge keeps, and match the key triggers to normalizeKey (T06)`
+  - 結果: `bun run check`・`unit`・`acceptance`・`sql:live`・`hooks:live`・`codex-trust:live` → すべて終了コード 0
+
 ## 記録
 
 - T02・T03・T04 は 1 コミットにした。T02 の完了条件から「中身が片方だけのプロジェクトはまとまり、両方にあるときは止まり」を外した。T03 で統合に変わる途中の動きで、残らないため
 - T02 の変更に `server/test/schema.test.ts` を足した（revision の期待値）
+- T06 を足した。片方で forget した発言のもう片方の写しは、移行では消さず一覧に出す（source を消せるのは持ち主の forget だけのため）

@@ -363,8 +363,8 @@ test("normalizeKey and the database's key rules agree (parity)", () => {
   }
 });
 
-// A form normalizeKey leaves as it is must stay registrable, and one it rewrites must not come back through older code
-test("the database takes every key normalizeKey gives and refuses the other Azure DevOps and GitLab.com forms", async () => {
+// A form normalizeKey leaves as it is must stay registrable, and the usual ones it rewrites are refused
+test("the database takes every key normalizeKey gives and refuses the usual other Azure DevOps and GitLab.com forms", async () => {
   const db = tempDb();
   const add = (key: string) => db.owner.prepare("insert into project (key, name) values (?, 'x')").run(key);
   try {
@@ -377,6 +377,7 @@ test("the database takes every key normalizeKey gives and refuses the other Azur
       "git:o.visualstudio.com/_git/r3",
       "git:o.visualstudio.com/p/_git/r4",
       "git:o.visualstudio.com/DefaultCollection/_Git/r5",
+      "git:o.visualstudio.com/DefaultCollection/p/_git/r6",
     ]) {
       assert.throws(() => add(key), /the project key is not normalized/, key);
       add(normalizeKey(key));
@@ -395,6 +396,35 @@ test("the database takes every key normalizeKey gives and refuses the other Azur
       assert.equal(normalizeKey(key), key);
       add(key);
     }
+    // Every address of up to five names, from the ones that mean something and one that does not
+    const names = ["v3", "_git", "_full", "DefaultCollection", "", "x"];
+    let paths = [""];
+    const every = new Set<string>();
+    for (let depth = 0; depth < 5; depth++) {
+      paths = paths.flatMap((p) => names.map((n) => `${p}/${n}`));
+      for (const host of [
+        "dev.azure.com",
+        "ssh.dev.azure.com",
+        "vs-ssh.visualstudio.com",
+        "q.visualstudio.com",
+        "altssh.gitlab.com",
+      ])
+        for (const p of paths) every.add(normalizeKey(`git:${host}${p}`));
+    }
+    const insert = db.owner.prepare("insert into project (key, name) values (?, 'x') on conflict do nothing");
+    db.owner.exec("begin");
+    const refused = [...every].filter((key) => {
+      assert.equal(normalizeKey(key), key);
+      try {
+        insert.run(key);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    db.owner.exec("rollback");
+    assert.ok(every.size > 10_000, `${every.size} keys`);
+    assert.deepEqual(refused, []);
   } finally {
     await db.done();
   }

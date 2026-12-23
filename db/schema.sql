@@ -36,7 +36,8 @@ create table project (
 ) strict;
 
 -- One repository has one key however its remote is written. A git key's host is lowercase, and the whole key is on the hosts whose names
--- are case-insensitive. The SSH and older forms of Azure DevOps and GitLab.com are refused: normalizeKey gives their HTTPS form.
+-- are case-insensitive. normalizeKey gives the SSH and older forms of Azure DevOps and GitLab.com their HTTPS form; the usual ones are
+-- refused here too, and a rarer one is taken (`_full` before the repository, or no project on dev.azure.com).
 -- lower() folds ASCII only, as normalizeKey does.
 create trigger project_key_normal_insert before insert on project when new.key glob 'git:*' begin
   select raise(abort, 'the project key is not normalized')
@@ -49,8 +50,9 @@ create trigger project_key_normal_insert before insert on project when new.key g
       and length(rest) - length(replace(rest, '/', '')) = 4 and rest not glob '*//*' and rest not glob '*/'
       and lower(rest) not glob '*/_full/*' and lower(rest) not glob '*/_optimized/*')
     or (lower(host) glob '?*.visualstudio.com' and lower(host) not glob '*.*.visualstudio.com' and lower(host) <> 'vs-ssh.visualstudio.com'
-      and length(rest) - length(replace(rest, '/', '')) in (2, 3) and rest not glob '*//*' and rest not glob '*/'
-      and lower(substr(rest, length(host) + 1)) glob '*/_git/?*');
+      and rest not glob '*//*' and rest not glob '*/' and lower(rest) glob '*/_git/?*' and lower(rest) not glob '*/_git/*/*'
+      and (length(rest) - length(replace(rest, '/', '')) in (2, 3)
+        or (length(rest) - length(replace(rest, '/', '')) = 4 and lower(rest) glob '*/defaultcollection/*/_git/*')));
 end;
 create trigger project_key_normal_update before update of key on project when new.key glob 'git:*' begin
   select raise(abort, 'the project key is not normalized')
@@ -63,8 +65,9 @@ create trigger project_key_normal_update before update of key on project when ne
       and length(rest) - length(replace(rest, '/', '')) = 4 and rest not glob '*//*' and rest not glob '*/'
       and lower(rest) not glob '*/_full/*' and lower(rest) not glob '*/_optimized/*')
     or (lower(host) glob '?*.visualstudio.com' and lower(host) not glob '*.*.visualstudio.com' and lower(host) <> 'vs-ssh.visualstudio.com'
-      and length(rest) - length(replace(rest, '/', '')) in (2, 3) and rest not glob '*//*' and rest not glob '*/'
-      and lower(substr(rest, length(host) + 1)) glob '*/_git/?*');
+      and rest not glob '*//*' and rest not glob '*/' and lower(rest) glob '*/_git/?*' and lower(rest) not glob '*/_git/*/*'
+      and (length(rest) - length(replace(rest, '/', '')) in (2, 3)
+        or (length(rest) - length(replace(rest, '/', '')) = 4 and lower(rest) glob '*/defaultcollection/*/_git/*')));
 end;
 
 -- Identities bound to the owner of this machine (the owner's GitHub account id), set by the owner through the CLI.

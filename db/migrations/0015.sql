@@ -2,7 +2,7 @@
 -- SPDX-License-Identifier: MIT
 
 -- Revision 14 → 15 of generation 2: a repository on Azure DevOps or GitLab.com has one key however its remote is written, and the triggers
--- refuse the other forms. After this script, mergeProjects (server/src/merge-projects.ts) gives each project that key and merges the
+-- refuse the usual other forms. After this script, mergeProjects (server/src/merge-projects.ts) gives each project that key and merges the
 -- projects that share one, in the same transaction. Both triggers are the same as in the schema at revision 15.
 
 create temp table sphica_migration_note (rule text, item text, action text);
@@ -20,8 +20,9 @@ create trigger project_key_normal_insert before insert on project when new.key g
       and length(rest) - length(replace(rest, '/', '')) = 4 and rest not glob '*//*' and rest not glob '*/'
       and lower(rest) not glob '*/_full/*' and lower(rest) not glob '*/_optimized/*')
     or (lower(host) glob '?*.visualstudio.com' and lower(host) not glob '*.*.visualstudio.com' and lower(host) <> 'vs-ssh.visualstudio.com'
-      and length(rest) - length(replace(rest, '/', '')) in (2, 3) and rest not glob '*//*' and rest not glob '*/'
-      and lower(substr(rest, length(host) + 1)) glob '*/_git/?*');
+      and rest not glob '*//*' and rest not glob '*/' and lower(rest) glob '*/_git/?*' and lower(rest) not glob '*/_git/*/*'
+      and (length(rest) - length(replace(rest, '/', '')) in (2, 3)
+        or (length(rest) - length(replace(rest, '/', '')) = 4 and lower(rest) glob '*/defaultcollection/*/_git/*')));
 end;
 create trigger project_key_normal_update before update of key on project when new.key glob 'git:*' begin
   select raise(abort, 'the project key is not normalized')
@@ -34,8 +35,9 @@ create trigger project_key_normal_update before update of key on project when ne
       and length(rest) - length(replace(rest, '/', '')) = 4 and rest not glob '*//*' and rest not glob '*/'
       and lower(rest) not glob '*/_full/*' and lower(rest) not glob '*/_optimized/*')
     or (lower(host) glob '?*.visualstudio.com' and lower(host) not glob '*.*.visualstudio.com' and lower(host) <> 'vs-ssh.visualstudio.com'
-      and length(rest) - length(replace(rest, '/', '')) in (2, 3) and rest not glob '*//*' and rest not glob '*/'
-      and lower(substr(rest, length(host) + 1)) glob '*/_git/?*');
+      and rest not glob '*//*' and rest not glob '*/' and lower(rest) glob '*/_git/?*' and lower(rest) not glob '*/_git/*/*'
+      and (length(rest) - length(replace(rest, '/', '')) in (2, 3)
+        or (length(rest) - length(replace(rest, '/', '')) = 4 and lower(rest) glob '*/defaultcollection/*/_git/*')));
 end;
 
 pragma user_version = 15;
