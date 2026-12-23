@@ -13,7 +13,7 @@ Everything ships as one plugin, for Claude Code and Codex alike. Each release pu
 | `capture.js` | The host's hooks, at session start, each prompt, each edit made with the host's edit tools, and each turn's end. In Claude Code also before a call to the record server; in Codex the record server notes the call itself | Records the owner's prompts, the agent's last reply of a turn, and the paths of changed files |
 | `deliver.js` | The host's hooks, at session start and when a subagent starts, at each prompt, before a file is read or edited, and before a shell command | Finds the records that apply and hands them to the agent as context |
 | `mcp.js` | The host, as an MCP server | The read server: status, search, read, overview, export, fields, and the review tools |
-| `mcp-record.js` | The host, as an MCP server | The record server: the only way records are written, and the only way sources are removed |
+| `mcp-record.js` | The host, as an MCP server | The record server: the only way records are written, and the only way sources are removed, apart from a duplicate removed when `init` merges projects of one repository |
 | `cli.js` | The agent, in the init and uninstall Skills (only when the user calls them) and the doctor Skill | `init`, `doctor`, and `uninstall` |
 
 A sixth bundled file, `git-worker.js`, is a child process the others start when they need to compare the working tree: it runs git with a deadline, in a git directory of Sphica's own.
@@ -39,7 +39,7 @@ Each machine has its own database, and Sphica sends nothing anywhere itself. The
 
 ## How a record is written
 
-Records are written only through the record server, and only through tools bound to one run. A Skill (a packaged set of steps the agent follows) begins a run with `trace_begin`, `harvest_begin`, or `glean_begin`. A run fixes the project, and for a trace or a harvest the one session or pull request it may cite; a glean run may cite the project's sources and what it fetched. `record_check` and `record_save` take that run's id and nothing else: no project, no session, no SQL. Sources are removed only by `forget_apply`, after the owner confirms the count in the host's own dialog.
+Records are written only through the record server, and only through tools bound to one run. A Skill (a packaged set of steps the agent follows) begins a run with `trace_begin`, `harvest_begin`, or `glean_begin`. A run fixes the project, and for a trace or a harvest the one session or pull request it may cite; a glean run may cite the project's sources and what it fetched. `record_check` and `record_save` take that run's id and nothing else: no project, no session, no SQL. Sources are removed only by `forget_apply`, after the owner confirms the count in the host's own dialog. The one exception is the migration that merges projects of one repository, which keeps a source both hold once.
 
 ## Database roles
 

@@ -41,7 +41,7 @@ Rows the new revision refuses are handled in three ways, and none is left to fai
 - **Repaired**: take the nearest value the new rules accept, or the row goes when it is derived (a duplicate, an observation). Write each into the temp table
   `sphica_migration_note (rule, item, action)`; `migrate()` prints every row after the step commits. A lifecycle repair adds a state from a run with origin
   `migration` (target `revision:<n>`) and sets `unit.lifecycle` and `revision` by hand, since the triggers are dropped during the rebuild
-- **Stopped**: a row no release wrote, or a source the migration may not remove (only the owner's forget removes sources). `<revision>.check.sql` runs first in
+- **Stopped**: a row no release wrote, or a source the migration may not remove (only the owner's forget removes sources, apart from a copy a merge keeps once, below). `<revision>.check.sql` runs first in
   the same transaction and fills `sphica_migration_stop (rule, item)`; any row stops the step with every row listed and nothing changed
 - **Merged projects** (revision 15, `server/src/merge-projects.ts`): projects of one repository become one. A source, session, or edit observation goes only
   when the kept project holds the same one, and what cited it cites that one, so `unit_state.source_id` can change outside `reconcile()`. Words the owner
