@@ -363,6 +363,43 @@ test("normalizeKey and the database's key rules agree (parity)", () => {
   }
 });
 
+// A form normalizeKey leaves as it is must stay registrable, and one it rewrites must not come back through older code
+test("the database takes every key normalizeKey gives and refuses the other Azure DevOps and GitLab.com forms", async () => {
+  const db = tempDb();
+  const add = (key: string) => db.owner.prepare("insert into project (key, name) values (?, 'x')").run(key);
+  try {
+    for (const key of [
+      "git:altssh.gitlab.com/g/r",
+      "git:gitlab.com/G/r9",
+      "git:dev.azure.com/O/p/_git/r",
+      "git:ssh.dev.azure.com/v3/o/p/r1",
+      "git:vs-ssh.visualstudio.com/v3/o/p/r2",
+      "git:o.visualstudio.com/_git/r3",
+      "git:o.visualstudio.com/p/_git/r4",
+      "git:o.visualstudio.com/DefaultCollection/_Git/r5",
+    ]) {
+      assert.throws(() => add(key), /the project key is not normalized/, key);
+      add(normalizeKey(key));
+    }
+    for (const key of [
+      "git:ssh.dev.azure.com/v3/o/r",
+      "git:ssh.dev.azure.com/v3/o/_full/r",
+      "git:ssh.dev.azure.com/v3/o/p/r/x",
+      "git:ssh.dev.azure.com/v3/o//r",
+      "git:vs-ssh.visualstudio.com/_ssh/R",
+      "git:o.visualstudio.com/a/b/_git/R",
+      "git:o.visualstudio.com/p/_git/",
+      "git:a.b.visualstudio.com/p/_git/R",
+      "git:server.example/tfs/C/P/_git/R",
+    ]) {
+      assert.equal(normalizeKey(key), key);
+      add(key);
+    }
+  } finally {
+    await db.done();
+  }
+});
+
 // The read and record servers look a session's project up by identify's key: a mixed-case remote finds the project init registered
 test("a mixed-case remote finds the project registered under the normalized key", async () => {
   const r = repo("ssh://git@GitHub.COM/O/R.git");

@@ -35,27 +35,30 @@ base: main
 
 更新後の init で、分かれていた記録が 1 つのプロジェクトから検索できるようになる。
 
-- [ ] T02: revision 15 で key を書き直し、古い形の key を拒む
+- [x] T02: revision 15 で key を書き直し、古い形の key を拒む
   - 種別: 変更
   - 計画: S2
   - 依存: T01（書き直しに新しい normalizeKey が要る）
-  - 変更: `db/schema.sql`, `db/migrations/0015.sql`, `server/src/sqlite.ts`, `server/src/admin.ts`, `server/test/migrate.test.ts`, `server/test/project.test.ts`, `server/test/fixtures/schema-rev14.sql`
-  - 完了条件: `node --test server/test/migrate.test.ts` → 中身が片方だけのプロジェクトはまとまり、両方にあるときは止まり、移行した DB と新しい DB の schema が一致する
+  - 変更: `db/schema.sql`, `db/migrations/0015.sql`, `server/src/sqlite.ts`, `server/src/admin.ts`, `server/test/migrate.test.ts`, `server/test/project.test.ts`, `server/test/schema.test.ts`, `server/test/fixtures/schema-rev14.sql`
+  - 完了条件: `node --test server/test/migrate.test.ts` → 移行した DB と新しい DB の schema が一致する
   - コミット: `feat(db)!: rewrite project keys to one form per repository in revision 15 (T02)`
-- [ ] T03: 両方に記録があるプロジェクトを統合する
+  - 結果: `node --test server/test/project.test.ts server/test/migrate.test.ts` → 87 件 pass。revision 1〜14 のどれから移行しても schema は新しい DB と同じ
+- [x] T03: 両方に記録があるプロジェクトを統合する
   - 種別: 追加
   - 計画: S3
   - 依存: T02（revision 15 の移行の段に載せる）
   - 変更: `server/src/merge-projects.ts`, `server/src/admin.ts`, `server/test/migrate.test.ts`
   - 完了条件: `node --test server/test/migrate.test.ts` → source・記録・引用の件数が前後で同じで、同じ会話を送り直しても増えない
   - コミット: `feat(db): merge projects that hold records of the same repository (T03)`
-- [ ] T04: 重なる session・記録・作業を扱い、食い違う本文では止める
+  - 結果: 同じ実行。統合の前後で 12 の表の行数が同じ、同じ会話の送り直しで増えない。持ち主の DB の写しを 2 つに分けて移行すると、942 セッションと 897 件の記録が 0.5 秒で移り、記録の状態・引用・裏付けが前後で一致
+- [x] T04: 重なる session・記録・作業を扱い、食い違う本文では止める
   - 種別: 追加
   - 計画: S3
   - 依存: T03（統合の処理が要る）
   - 変更: `server/src/merge-projects.ts`, `server/src/admin.ts`, `server/test/migrate.test.ts`
   - 完了条件: `node --test server/test/migrate.test.ts` → 両方にある session は 1 つになり、本文の食い違う DB は revision 14 のまま変わらない
   - コミット: `feat(db): settle overlapping sessions and keys when projects merge (T04)`
+  - 結果: 同じ実行。重なる session・記録・作業・抜粋は計画どおり。本文の食い違う DB は revision 14 のまま変わらない
 
 ## P3: 利用者から見た動きを固定し、説明を足す
 
@@ -70,3 +73,6 @@ HTTPS で記録したものが SSH で開いても見つかることを、受け
   - コミット: `test(acceptance): find records from either remote form, and document it (T05)`
 
 ## 記録
+
+- T02・T03・T04 は 1 コミットにした。T02 の完了条件から「中身が片方だけのプロジェクトはまとまり、両方にあるときは止まり」を外した。T03 で統合に変わる途中の動きで、残らないため
+- T02 の変更に `server/test/schema.test.ts` を足した（revision の期待値）

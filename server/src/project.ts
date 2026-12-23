@@ -102,7 +102,7 @@ export function normalizeKey(key: string): string {
 }
 
 /** What a key is shown as: its path, without the `_git` every Azure DevOps key has */
-function keyName(key: string): string {
+export function keyName(key: string): string {
   const remote = key.slice(4);
   const name = remote.split("/").slice(1).join("/") || remote;
   return remote.startsWith("dev.azure.com/") ? name.replace("/_git/", "/") : name;

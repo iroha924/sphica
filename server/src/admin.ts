@@ -16,8 +16,9 @@ import { indent } from "./cli/view.ts";
 import { clearDeletedText, connectWriter } from "./db-write.ts";
 import { dbFile, iso, SCHEMA_REVISION, sqliteCode } from "./db.ts";
 import { withFileLock } from "./file-lock.ts";
+import { mergeProjects } from "./merge-projects.ts";
 import { outside } from "./panel.ts";
-import { settleForMigration } from "./reconcile.ts";
+import { type MigrationIO, settleForMigration } from "./reconcile.ts";
 import { generationOf } from "./sqlite.ts";
 import { plural, skill } from "./text.ts";
 
@@ -191,6 +192,21 @@ function withOwner<T>(file: string, fn: (raw: DatabaseSync) => T, create = false
   }
 }
 
+const migrationIO = (raw: DatabaseSync): MigrationIO => ({
+  all: (sql, ...p) => raw.prepare(sql).all(...p),
+  run: (sql, ...p) => void raw.prepare(sql).run(...p),
+});
+
+/** Revision 15 gives each repository one project, after its SQL took the new key rules */
+function oneProjectEach(raw: DatabaseSync): void {
+  const { notes, stops } = mergeProjects(migrationIO(raw));
+  if (stops.length) throw new Stop(15, stops);
+  for (const n of notes)
+    raw
+      .prepare(`insert into temp.${NOTE} (rule, item, action) values (?, ?, ?)`)
+      .run(n.rule, n.item, n.action);
+}
+
 /**
  * Revision 10 judges every record by the rules saves now follow, after its SQL restored what history proves; each change becomes a note.
  * It runs the judge of this release: a later change to the rules comes with its own revision.
@@ -205,11 +221,7 @@ function judgeEveryRecord(raw: DatabaseSync): void {
         .all() as { project_id: number; id: number }[]
     ).map((r) => [r.project_id, r.id]),
   );
-  const io = {
-    all: (sql: string, ...p: (string | number | null)[]) => raw.prepare(sql).all(...p),
-    run: (sql: string, ...p: (string | number | null)[]) => void raw.prepare(sql).run(...p),
-  };
-  for (const [item, action] of settleForMigration(io, runs, iso(Date.now())))
+  for (const [item, action] of settleForMigration(migrationIO(raw), runs, iso(Date.now())))
     raw
       .prepare(`insert into temp.${NOTE} (rule, item, action) values ('judged again by revision 10', ?, ?)`)
       .run(item, action);
@@ -244,6 +256,7 @@ export function migrate(file: string = dbFile(), dir: string = MIGRATIONS()): nu
             }
             raw.exec(fs.readFileSync(script, "utf8"));
             if (r === 10) judgeEveryRecord(raw);
+            if (r === 15) oneProjectEach(raw);
             const broken = raw.prepare("pragma foreign_key_check").all().length;
             if (broken)
               throw new Error(
