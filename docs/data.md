@@ -10,7 +10,7 @@ Outside `~/.sphica`, Sphica keeps empty marker files in the system's temporary d
 
 ## What
 
-From sessions: your prompts, the agent's final reply for each turn, and the paths of changed files. In Claude Code, also the questions the agent asks you with AskUserQuestion, and your answers. Each session also keeps when it started and its git branch. A registered repository is stored under the host, owner, and name of its remote. One without a remote is stored under the name you give it, and `~/.sphica/projects.json` keeps which folder that is. In Codex, the `codex exec` runs you start yourself are recorded too.
+From sessions: your prompts, the agent's final reply for each turn, and the paths of changed files. In Claude Code, also the questions the agent asks you with AskUserQuestion, and your answers. Each session also keeps when it started and its git branch. A registered repository is stored under the host, owner, and name of its remote. One repository is one project whether you cloned it over HTTPS or SSH. On GitHub.com, GitLab.com, and Azure DevOps, the letter case of the address does not matter either, and Azure DevOps's old `visualstudio.com` addresses count as the same repository (except SSH addresses with `/_ssh/`). On any other host, HTTPS and SSH match when their paths are the same, letter case included. One without a remote is stored under the name you give it, and `~/.sphica/projects.json` keeps which folder that is. In Codex, the `codex exec` runs you start yourself are recorded too.
 
 The records extracted from these keep their own text. One about a place in your code also keeps the line where that place is (up to 200 characters, with recognizable secrets masked), and a record of a failed attempt can keep the command that failed.
 

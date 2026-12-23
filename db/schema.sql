@@ -35,19 +35,37 @@ create table project (
     check (strftime('%Y-%m-%dT%H:%M:%fZ', created_at) is created_at)
 ) strict;
 
--- A git key's host is lowercase, and on github.com the whole key is (owner and repository names are case-insensitive there), so one
--- repository has one key however its remote is written. lower() folds ASCII only, as normalizeKey does.
+-- One repository has one key: lowercase host, and lowercase throughout where names are case-insensitive (ASCII only, as normalizeKey folds).
+-- The usual SSH and older forms normalizeKey rewrites are refused too. This is a backstop: the rarer ones it rewrites are taken.
 create trigger project_key_normal_insert before insert on project when new.key glob 'git:*' begin
   select raise(abort, 'the project key is not normalized')
   from (select rest, case when instr(rest, '/') = 0 then rest else substr(rest, 1, instr(rest, '/') - 1) end as host
     from (select substr(new.key, 5) as rest))
-  where new.key is not case when lower(host) = 'github.com' then lower(new.key) else 'git:' || lower(host) || substr(rest, length(host) + 1) end;
+  where new.key is not case when lower(host) in ('github.com', 'gitlab.com', 'dev.azure.com') then lower(new.key)
+      else 'git:' || lower(host) || substr(rest, length(host) + 1) end
+    or lower(host) = 'altssh.gitlab.com'
+    or (lower(host) in ('ssh.dev.azure.com', 'vs-ssh.visualstudio.com') and rest glob '*/v3/?*/?*/?*'
+      and length(rest) - length(replace(rest, '/', '')) = 4 and rest not glob '*//*' and rest not glob '*/'
+      and lower(rest) not glob '*/_full/*' and lower(rest) not glob '*/_optimized/*')
+    or (lower(host) glob '?*.visualstudio.com' and lower(host) not glob '*.*.visualstudio.com' and lower(host) <> 'vs-ssh.visualstudio.com'
+      and rest not glob '*//*' and rest not glob '*/' and lower(rest) glob '*/_git/?*' and lower(rest) not glob '*/_git/*/*'
+      and (length(rest) - length(replace(rest, '/', '')) in (2, 3)
+        or (length(rest) - length(replace(rest, '/', '')) = 4 and lower(rest) glob '*/defaultcollection/*/_git/*')));
 end;
 create trigger project_key_normal_update before update of key on project when new.key glob 'git:*' begin
   select raise(abort, 'the project key is not normalized')
   from (select rest, case when instr(rest, '/') = 0 then rest else substr(rest, 1, instr(rest, '/') - 1) end as host
     from (select substr(new.key, 5) as rest))
-  where new.key is not case when lower(host) = 'github.com' then lower(new.key) else 'git:' || lower(host) || substr(rest, length(host) + 1) end;
+  where new.key is not case when lower(host) in ('github.com', 'gitlab.com', 'dev.azure.com') then lower(new.key)
+      else 'git:' || lower(host) || substr(rest, length(host) + 1) end
+    or lower(host) = 'altssh.gitlab.com'
+    or (lower(host) in ('ssh.dev.azure.com', 'vs-ssh.visualstudio.com') and rest glob '*/v3/?*/?*/?*'
+      and length(rest) - length(replace(rest, '/', '')) = 4 and rest not glob '*//*' and rest not glob '*/'
+      and lower(rest) not glob '*/_full/*' and lower(rest) not glob '*/_optimized/*')
+    or (lower(host) glob '?*.visualstudio.com' and lower(host) not glob '*.*.visualstudio.com' and lower(host) <> 'vs-ssh.visualstudio.com'
+      and rest not glob '*//*' and rest not glob '*/' and lower(rest) glob '*/_git/?*' and lower(rest) not glob '*/_git/*/*'
+      and (length(rest) - length(replace(rest, '/', '')) in (2, 3)
+        or (length(rest) - length(replace(rest, '/', '')) = 4 and lower(rest) glob '*/defaultcollection/*/_git/*')));
 end;
 
 -- Identities bound to the owner of this machine (the owner's GitHub account id), set by the owner through the CLI.
@@ -1335,4 +1353,4 @@ create trigger capture_delivery_prune_insert instead of insert on capture_delive
     order by d.at, d.id limit 200);
 end;
 
-pragma user_version = 14;
+pragma user_version = 15;

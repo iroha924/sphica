@@ -54,12 +54,73 @@ test("remotes differing only in case map to one key", () => {
   assert.equal(normalizeRemote("ssh://git@HOST"), "host");
 });
 
+// The forms Microsoft's docs, REST API, and Source Link give for one repository
+test("every Azure DevOps remote form maps to one key, and another project or repository does not", () => {
+  const want = "dev.azure.com/org/my%20proj/_git/repo";
+  for (const url of [
+    "https://dev.azure.com/org/My%20Proj/_git/Repo",
+    "https://org@dev.azure.com/Org/my%20proj/_git/repo",
+    "https://user:token@dev.azure.com/org/my%20proj/_git/repo",
+    "https://dev.azure.com/org/my%20proj/_git/_full/repo",
+    "https://dev.azure.com/org/my%20proj/_git/_optimized/repo",
+    "https://org.visualstudio.com/my%20proj/_git/repo",
+    "https://Org.VisualStudio.com/DefaultCollection/my%20proj/_git/repo",
+    "git@ssh.dev.azure.com:v3/org/My%20Proj/Repo",
+    "git@ssh.dev.azure.com:v3/org/My Proj/Repo",
+    "ssh://git@ssh.dev.azure.com:22/v3/org/my%20proj/repo",
+    "org@vs-ssh.visualstudio.com:v3/org/my%20proj/repo",
+    "ssh://org@vs-ssh.visualstudio.com:22/v3/org/my%20proj/_full/repo",
+  ])
+    assert.equal(normalizeRemote(url), want, url);
+  for (const url of [
+    "https://dev.azure.com/org/_git/repo",
+    "https://org.visualstudio.com/_git/repo",
+    "https://org.visualstudio.com/DefaultCollection/_git/Repo",
+    "git@ssh.dev.azure.com:v3/org/repo/repo",
+  ])
+    assert.equal(normalizeRemote(url), "dev.azure.com/org/repo/_git/repo", url);
+  const others = [
+    "https://dev.azure.com/org/my%20proj/_git/repo2",
+    "https://dev.azure.com/org/other/_git/repo",
+    "https://dev.azure.com/org2/my%20proj/_git/repo",
+    "https://azure.example/org/my%20proj/_git/repo",
+  ].map(normalizeRemote);
+  assert.equal(new Set([want, ...others]).size, 5);
+  // Names outside ASCII are the same encoded or as typed
+  const name = "dev.azure.com/org/%e4%bc%9a%e8%a8%88/_git/%e4%bc%9a%e8%a8%88";
+  assert.equal(normalizeRemote("https://dev.azure.com/org/\u4f1a\u8a08/_git/\u4f1a\u8a08"), name);
+  assert.equal(normalizeRemote("git@ssh.dev.azure.com:v3/org/\u4f1a\u8a08/%E4%BC%9A%E8%A8%88"), name);
+});
+
+test("an Azure DevOps address of no known form keeps its host and path", () => {
+  for (const [url, want] of [
+    ["ssh://org@vs-ssh.visualstudio.com:22/_ssh/Repo", "vs-ssh.visualstudio.com/_ssh/Repo"],
+    ["git@ssh.dev.azure.com:v3/org/repo", "ssh.dev.azure.com/v3/org/repo"],
+    ["https://org.visualstudio.com/a/b/_git/Repo", "org.visualstudio.com/a/b/_git/Repo"],
+    ["https://server.example/tfs/Coll/P/_git/R", "server.example/tfs/Coll/P/_git/R"],
+    ["https://dev.azure.com/Org", "dev.azure.com/org"],
+  ] as const)
+    assert.equal(normalizeRemote(url), want, url);
+});
+
+test("GitLab.com remotes map to one key whatever their case, also over its SSH host for port 443", () => {
+  for (const url of [
+    "git@gitlab.com:Group/Sub/Repo.git",
+    "https://gitlab.com/group/sub/repo",
+    "ssh://git@altssh.gitlab.com:443/group/sub/Repo.git",
+  ])
+    assert.equal(normalizeRemote(url), "gitlab.com/group/sub/repo", url);
+});
+
 test("normalizeKey folds ASCII only, is idempotent, and leaves local keys alone", () => {
   const cases: [string, string][] = [
     ["git:GitHub.COM/O/R", "git:github.com/o/r"],
     ["git:github.com/o/r", "git:github.com/o/r"],
     ["git:GitLab.Example/Team/Repo", "git:gitlab.example/Team/Repo"],
     ["git:HOST", "git:host"],
+    ["git:altssh.gitlab.com/G/R", "git:gitlab.com/g/r"],
+    ["git:ssh.dev.azure.com/v3/O/My P/R", "git:dev.azure.com/o/my%20p/_git/r"],
+    ["git:dev.azure.com/o/100%/_git/r", "git:dev.azure.com/o/100%/_git/r"],
     // Non-ASCII letters keep their case, as SQLite's lower() does
     ["git:BÜCHER.example/X", "git:bÜcher.example/X"],
     ["local:my-notes", "local:my-notes"],
@@ -122,6 +183,18 @@ test("identify returns the key as the remote is written beside the normalized on
     assert.equal(got?.key, "git:github.com/o/r");
     assert.equal(got?.legacyKey, "git:GitHub.COM/O/R");
     assert.equal(got?.name, "o/r");
+  } finally {
+    r.done();
+  }
+});
+
+test("an Azure DevOps project is named by its organization, project, and repository", () => {
+  const r = repo("git@ssh.dev.azure.com:v3/Org/Proj/Repo");
+  try {
+    const got = identify(r.dir);
+    assert.equal(got?.key, "git:dev.azure.com/org/proj/_git/repo");
+    assert.equal(got?.legacyKey, "git:ssh.dev.azure.com/v3/Org/Proj/Repo");
+    assert.equal(got?.name, "org/proj/repo");
   } finally {
     r.done();
   }
@@ -287,6 +360,73 @@ test("normalizeKey and the database's key rules agree (parity)", () => {
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// A form normalizeKey leaves as it is must stay registrable, and the usual ones it rewrites are refused
+test("the database takes every key normalizeKey gives and refuses the usual other Azure DevOps and GitLab.com forms", async () => {
+  const db = tempDb();
+  const add = (key: string) => db.owner.prepare("insert into project (key, name) values (?, 'x')").run(key);
+  try {
+    for (const key of [
+      "git:altssh.gitlab.com/g/r",
+      "git:gitlab.com/G/r9",
+      "git:dev.azure.com/O/p/_git/r",
+      "git:ssh.dev.azure.com/v3/o/p/r1",
+      "git:vs-ssh.visualstudio.com/v3/o/p/r2",
+      "git:o.visualstudio.com/_git/r3",
+      "git:o.visualstudio.com/p/_git/r4",
+      "git:o.visualstudio.com/DefaultCollection/_Git/r5",
+      "git:o.visualstudio.com/DefaultCollection/p/_git/r6",
+    ]) {
+      assert.throws(() => add(key), /the project key is not normalized/, key);
+      add(normalizeKey(key));
+    }
+    for (const key of [
+      "git:ssh.dev.azure.com/v3/o/r",
+      "git:ssh.dev.azure.com/v3/o/_full/r",
+      "git:ssh.dev.azure.com/v3/o/p/r/x",
+      "git:ssh.dev.azure.com/v3/o//r",
+      "git:vs-ssh.visualstudio.com/_ssh/R",
+      "git:o.visualstudio.com/a/b/_git/R",
+      "git:o.visualstudio.com/p/_git/",
+      "git:a.b.visualstudio.com/p/_git/R",
+      "git:server.example/tfs/C/P/_git/R",
+    ]) {
+      assert.equal(normalizeKey(key), key);
+      add(key);
+    }
+    // Every address of up to five names, from the ones that mean something and one that does not
+    const names = ["v3", "_git", "_full", "DefaultCollection", "", "x"];
+    let paths = [""];
+    const every = new Set<string>();
+    for (let depth = 0; depth < 5; depth++) {
+      paths = paths.flatMap((p) => names.map((n) => `${p}/${n}`));
+      for (const host of [
+        "dev.azure.com",
+        "ssh.dev.azure.com",
+        "vs-ssh.visualstudio.com",
+        "q.visualstudio.com",
+        "altssh.gitlab.com",
+      ])
+        for (const p of paths) every.add(normalizeKey(`git:${host}${p}`));
+    }
+    const insert = db.owner.prepare("insert into project (key, name) values (?, 'x') on conflict do nothing");
+    db.owner.exec("begin");
+    const refused = [...every].filter((key) => {
+      assert.equal(normalizeKey(key), key);
+      try {
+        insert.run(key);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    db.owner.exec("rollback");
+    assert.ok(every.size > 10_000, `${every.size} keys`);
+    assert.deepEqual(refused, []);
+  } finally {
+    await db.done();
   }
 });
 

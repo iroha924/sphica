@@ -34,6 +34,7 @@ import { applyForget, previewForget } from "../../src/forget.ts";
 import { gh } from "../../src/github.ts";
 import { type Host, sessionId } from "../../src/knowledge.ts";
 import { liveOverview, lookOverview } from "../../src/overview.ts";
+import { identify } from "../../src/project.ts";
 import { readRefs, readUnit } from "../../src/read.ts";
 import { READ_BUDGET } from "../../src/reply-budget.ts";
 import { morePage } from "../../src/result-pages.ts";
@@ -191,7 +192,7 @@ export async function createDriver(world: World): Promise<Driver> {
       await db()
         .selectFrom("project")
         .select("id")
-        .where("key", "=", "git:github.com/example/tsundoku")
+        .where("key", "=", identify(repo)?.key ?? "")
         .executeTakeFirstOrThrow()
     ).id;
   /** What the delivery hooks returned for the last inject step, one entry per call. */
@@ -659,6 +660,11 @@ export async function createDriver(world: World): Promise<Driver> {
       if (typeof step.capture === "string") return capture(step.capture);
       if (typeof step.set_remote === "string") {
         git("remote", "set-url", "origin", step.set_remote);
+        return;
+      }
+      if (typeof step.register_remote === "string") {
+        git("remote", "set-url", "origin", step.register_remote);
+        cli("init", "--cwd", repo);
         return;
       }
       if (step.edit_file && typeof step.edit_file === "object") {
