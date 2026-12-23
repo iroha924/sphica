@@ -102,36 +102,17 @@ test("record_context: what comes from outside in a heading is cut, so a page alw
   }
 });
 
-test("record_context: a closing part longer than a page goes on through the run's cursor, with every edit and every field definition whole", async () => {
+test("record_context: a closing part longer than a page goes on through the run's cursor, with every edit whole", async () => {
   const w = await recordWorld("context-tail");
   try {
-    const said = message(w.db, w.p, { id: "m1", text: "Track these fields." });
-    const r = Number(
-      w.db.owner
-        .prepare(
-          "insert into extraction_run (project_id, origin, target, status, started_at) values (?, 'trace', 'session:s1', 'saved', '2026-09-10T00:00:00.000Z') returning id",
-        )
-        .get(w.p)?.id,
-    );
+    message(w.db, w.p, { id: "m1", text: "Move these files." });
+    const long = (i: number) => `src/${"説".repeat(300)}/end-${i}.ts`;
     for (let i = 0; i < 100; i++)
-      insert(w.db, "field_def", {
-        project_id: w.p,
-        name: `field_${i}`,
-        type: "text",
-        label: `Field ${i}`,
-        description: `${i} ${"説".repeat(300)} end${i}`,
-        source_id: said,
-        span_start: 0,
-        span_end: 5,
-        run_id: r,
-        added_at: "2026-09-10T00:00:00.000Z",
-      });
-    for (let i = 0; i < 150; i++)
       insert(w.db, "edit_observation", {
         session_id: "s1",
         turn_id: "t1",
-        tool_event_id: `e${i}`,
-        path: `src/file-${i}.ts`,
+        tool_event_id: `long${i}`,
+        path: long(i),
         via: "tool",
         observed_at: "2026-09-10T00:00:00.000Z",
       });
@@ -143,8 +124,7 @@ test("record_context: a closing part longer than a page goes on through the run'
       cursors.join(" "),
     );
     const all = pages.join("\n");
-    for (let i = 0; i < 150; i++) assert.ok(all.includes(`- src/file-${i}.ts (tool, t1)`), `edit ${i}`);
-    for (let i = 0; i < 100; i++) assert.ok(all.includes(` end${i}`), `the end of field ${i}'s description`);
+    for (let i = 0; i < 100; i++) assert.ok(all.includes(`- ${long(i)} (tool, t1)`), `long edit ${i}`);
     assert.doesNotMatch(all, /left out/);
     assert.match(pages.at(-1) ?? "", /Live records of this project[^\n]*\nNone\./);
     // The same cursor gives the same page, apart from the frame's id

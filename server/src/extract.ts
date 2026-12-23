@@ -404,7 +404,7 @@ async function scopeOf(
 
 /**
  * One page of what the run may cite, from where `after` points: past a source (`s<id>`), or at a line of the closing part
- * (`t<id>.<line>`: the edits, fields, work items, and live records). Its body ends within PAGE_BYTES, and the last page names no cursor. With
+ * (`t<id>.<line>`: the edits, work items, and live records). Its body ends within PAGE_BYTES, and the last page names no cursor. With
  * `auto` (trace runs only), the messages start at the first one waiting, after a few as context, and end after AUTO_PAGES pages.
  */
 export async function contextText(
@@ -551,15 +551,6 @@ export async function contextText(
       db,
       live.map((u) => u.id),
     );
-    const fields =
-      scope.target.origin === "trace"
-        ? await db
-            .selectFrom("field_def")
-            .select(["name", "type", "label", "description", "enum_values", "kinds"])
-            .where("project_id", "=", projectId)
-            .orderBy("id")
-            .execute()
-        : [];
     // Only a trace writes work, and it can keep to a key only when it sees the keys there are
     const work = scope.target.origin === "trace" ? await workItems(db, projectId) : { open: [], closed: [] };
     const item = (w: (typeof work.open)[number]) =>
@@ -573,19 +564,6 @@ export async function contextText(
       // A line is never cut without a way to its rest: a key names its record's id, and anything else too long goes on as more lines
       lines: [
         ...scope.tail,
-        ...(fields.length
-          ? [
-              "Fields this project tracks (fill a unit's field only when a quote writes the value as it is; never define one again; the fields tool lists them too):",
-              ...fields.map((f) => {
-                const kinds = JSON.parse(f.kinds) as string[];
-                const values =
-                  f.enum_values === null
-                    ? ""
-                    : `: ${(JSON.parse(f.enum_values) as string[]).map(inline).join(" | ")}`;
-                return `- ${f.name} (${f.type}${values}; ${kinds.length ? kinds.join(", ") : "every kind"}) ${inline(f.label)}: ${inline(f.description)}`;
-              }),
-            ]
-          : []),
         ...(work.open.length
           ? [
               "Work in progress (to update one, give its key and only the fields that change; the same work keeps its key):",
@@ -661,7 +639,7 @@ export async function contextText(
 function contextOnly(
   id: string,
   items: { id: number; looked?: boolean }[],
-  c: Pick<Checked, "units" | "fieldDefs" | "work">,
+  c: Pick<Checked, "units" | "work">,
 ): string[] {
   if (!shownTo.get(id)?.auto) return [];
   const old = new Set(items.filter((it) => it.looked).map((it) => it.id));
@@ -676,9 +654,6 @@ function contextOnly(
         (u) =>
           `${u.key}: quotes only messages earlier runs already looked at; an automatic run's record quotes at least one message it traces`,
       ),
-    ...c.fieldDefs
-      .filter((d) => old.has(d.source))
-      .map((d) => `field_defs ${d.name}: an automatic run defines a field only from a message it traces`),
     // Work cites nothing, so an automatic run updates it only beside a record of what it traced
     ...(c.work.length && !c.units.length
       ? ["work: an automatic run updates work only beside a record of the messages it traces"]
@@ -766,9 +741,7 @@ async function validate(
             ...u.evidence,
             ...u.adoption,
             ...u.options.flatMap((o) => [...o.evidence, ...(o.reconsider ? [o.reconsider] : [])]),
-            ...u.fields,
           ]),
-          ...checked.fieldDefs,
         ].map((q) => q.source),
       );
       const saved = await saveRecord(

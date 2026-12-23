@@ -1345,28 +1345,6 @@ export async function createDriver(world: World): Promise<Driver> {
         if (want.redacted !== undefined) assert.equal(got.redacted === 1, want.redacted);
         return;
       }
-      if (typeof e.field_defined === "string") {
-        const d = await db()
-          .selectFrom("field_def")
-          .select("name")
-          .where("project_id", "=", await projectId())
-          .where("name", "=", e.field_defined)
-          .executeTakeFirst();
-        assert.ok(d, `no field ${e.field_defined}`);
-        return;
-      }
-      if (e.field_value && typeof e.field_value === "object") {
-        const want = e.field_value as { of: string; name: string; value: string };
-        const got = await db()
-          .selectFrom("unit_field as f")
-          .innerJoin("field_def as d", "d.id", "f.field_def_id")
-          .where("f.unit_id", "=", (await unitOf(want.of)).id)
-          .where("d.name", "=", want.name)
-          .select("f.value")
-          .executeTakeFirst();
-        assert.equal(got?.value, want.value, `${want.of} ${want.name}`);
-        return;
-      }
       if (e.source_outcome && typeof e.source_outcome === "object") {
         const want = e.source_outcome as { source: string; outcome: string };
         const id = Number((await ref(want.source)).slice(1));

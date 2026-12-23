@@ -168,7 +168,6 @@ const loadedInstructions = (receipts: string) =>
 /** Every tool the read MCP server lists; plugin.test.ts checks this against the built server, so a new tool makes the list fail there. */
 export const SPHICA_TOOLS = [
   "export",
-  "fields",
   "overview",
   "read",
   "review_check",

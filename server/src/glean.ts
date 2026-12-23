@@ -299,7 +299,6 @@ export async function checkGlean(
         problems: [],
         units: [],
         work: [],
-        fieldDefs: [],
         facts,
       },
       ops: [],

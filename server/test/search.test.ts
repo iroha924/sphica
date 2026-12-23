@@ -32,6 +32,7 @@ import {
   statements,
   type TempDb,
   tempDb,
+  withTenant,
 } from "./temp-db.ts";
 
 async function save(db: TempDb, p: number, record: unknown, root: string | null = null, sessionId = "s1") {
@@ -899,21 +900,12 @@ test("read shows each field value with the words it was quoted from and who said
   try {
     const p = project(db);
     const m = message(db, p, { id: "m1", text: "Track the tenant. acme is slow, so cache in Redis." });
-    await save(db, p, {
-      field_defs: [
-        {
-          name: "tenant",
-          type: "text",
-          label: "Tenant",
-          description: "The tenant affected",
-          quote: { source: `s${m}`, quote: "Track the tenant." },
-        },
-      ],
-      units: [
-        decision("cache", m, "cache in Redis.", {
-          fields: [{ name: "tenant", value: "acme", quote: { source: `s${m}`, quote: "acme is slow" } }],
-        }),
-      ],
+    withTenant(db, p, {
+      key: "trace:ext-s1/cache",
+      text: "cache in Redis",
+      source: m,
+      value: "acme",
+      quote: [18, 30],
     });
     const text = (await readUnit(db.reader, p, "trace:ext-s1/cache", null)) ?? "";
     assert.match(
@@ -1461,21 +1453,12 @@ test("search as of a past time finds a record by its field value, and tells whos
   try {
     const p = project(db);
     const m = message(db, p, { id: "m1", text: "Track the tenant. acme is slow, so cache in Redis." });
-    await save(db, p, {
-      field_defs: [
-        {
-          name: "tenant",
-          type: "text",
-          label: "Tenant",
-          description: "The tenant affected",
-          quote: { source: `s${m}`, quote: "Track the tenant." },
-        },
-      ],
-      units: [
-        decision("cache", m, "cache in Redis.", {
-          fields: [{ name: "tenant", value: "acme", quote: { source: `s${m}`, quote: "acme is slow" } }],
-        }),
-      ],
+    withTenant(db, p, {
+      key: "trace:ext-s1/cache",
+      text: "cache in Redis",
+      source: m,
+      value: "acme",
+      quote: [18, 30],
     });
     const saved = await tick();
     const keys = async (question: string, asOf?: string) =>

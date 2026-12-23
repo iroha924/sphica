@@ -25,7 +25,7 @@ const PER_LAYER = {
   asked: 2,
   overview: 6,
   export: 1,
-  fields: 3,
+  fields: 1,
   paging: 3,
   reconcile: 12,
   agent: 15,

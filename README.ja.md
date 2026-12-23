@@ -117,7 +117,6 @@ Claude Code での書き方です。Codex では `/sphica:` を `$sphica:` に�
 | `/sphica:export` | 選んだ決定を、共有用の Markdown に書き出す |
 | `/sphica:rules` | 記録をもとに、CLAUDE.md や AGENTS.md に書く文を下書きする |
 | `/sphica:memory-check` | エージェントのメモリと記録を見比べる |
-| `/sphica:fields` | 記録に自分で足した項目を見る（試用） |
 | `/sphica:uninstall` | 確認してから `~/.sphica` を消し、プラグインの外し方を表示する |
 
 ## 設定
