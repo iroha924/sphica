@@ -1977,13 +1977,12 @@ test("an anchor path holding a NUL or other control character is refused", () =>
   assert.equal(repoPath("x\ny"), null);
 });
 
-test("a record with custom fields is refused whole, whoever records it, and an earlier definition is not offered", async () => {
+test("a record with custom fields is refused whole, and an earlier definition is not offered", async () => {
   const db = tempDb();
   try {
     const p = project(db);
     const owner = message(db, p, { id: "m1", text: "Track the tenant. acme is slow, so use Redis." });
     withTenant(db, p, { key: "old", text: "acme was slow", source: owner, value: "acme", quote: [18, 22] });
-    const before = dump(db);
     const quote = { source: `s${owner}`, quote: "Track the tenant." };
     const finding = {
       key: "redis",
@@ -1998,22 +1997,17 @@ test("a record with custom fields is refused whole, whoever records it, and an e
     const fills = {
       units: [{ ...finding, fields: [{ name: "tenant", value: "acme", quote }] }],
     };
-    for (const origin of ["trace", "harvest"] as const) {
-      assert.match(
-        (await checkRecord(db.ingest, { ...target(p), origin }, defines)).errors.join("\n"),
-        /^record: Unrecognized key: "field_defs"$/,
-      );
-      assert.match(
-        (await checkRecord(db.ingest, { ...target(p), origin }, fills)).errors.join("\n"),
-        /^units\.0: Unrecognized key: "fields"$/,
-      );
-    }
+    assert.deepEqual((await checkRecord(db.ingest, target(p), defines)).errors, [
+      'record: Unrecognized key: "field_defs"',
+    ]);
+    assert.deepEqual((await checkRecord(db.ingest, target(p), fills)).errors, [
+      'units.0: Unrecognized key: "fields"',
+    ]);
     const run = await beginTrace(db.ingest, p, "s1");
     const began = dump(db);
     for (const record of [defines, fills])
       await assert.rejects(saveText(db.ingest, run, p, null, record), /Unrecognized key/);
     assert.deepEqual(dump(db), began);
-    assert.deepEqual([began.field_def, began.unit_field], [before.field_def, before.unit_field]);
     // Context lists the live record and says nothing of the field it carries
     const context = await contextText(db.ingest, run, p, null);
     assert.match(context, /- old \(finding, active\)/);

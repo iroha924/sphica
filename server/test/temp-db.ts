@@ -257,8 +257,8 @@ export function aiDecided(db: TempDb, p: number, key: string, text: string, anch
 }
 
 /**
- * Inserts an active finding that carries a value of the project's `tenant` field, both quoting `source`: rows as releases before 0.8.0
- * saved them. Nothing writes them now, and reading and forgetting still have to handle them.
+ * Inserts an active finding that carries a value of the project's `tenant` field, both quoting `source`. No save path writes these rows,
+ * but a database may hold them, so reading and forgetting have to handle them.
  */
 export function withTenant(
   db: TempDb,

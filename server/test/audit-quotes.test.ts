@@ -65,7 +65,7 @@ test("the audit lists rows resting on quoted words by kind, leaves sound rows ou
       assert.deepEqual(checked.errors, []);
       await saveRecord(trx, t, runId, checked, []);
     });
-    // A field definition from a release that could still save one
+    // No save path writes a field definition, but a database may hold one
     const track = locate(text, "Track the tenant.") ?? [0, 0];
     insert(db, "field_def", {
       project_id: p,

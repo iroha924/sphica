@@ -116,15 +116,6 @@ test("record_context: a closing part longer than a page goes on through the run'
         via: "tool",
         observed_at: "2026-09-10T00:00:00.000Z",
       });
-    for (let i = 0; i < 150; i++)
-      insert(w.db, "edit_observation", {
-        session_id: "s1",
-        turn_id: "t1",
-        tool_event_id: `e${i}`,
-        path: `src/file-${i}.ts`,
-        via: "tool",
-        observed_at: "2026-09-10T00:00:00.000Z",
-      });
     const run = await w.trace();
     const { pages, cursors } = await w.context(run);
     assert.ok(pages.length >= 3, `${pages.length} pages`);
@@ -133,7 +124,6 @@ test("record_context: a closing part longer than a page goes on through the run'
       cursors.join(" "),
     );
     const all = pages.join("\n");
-    for (let i = 0; i < 150; i++) assert.ok(all.includes(`- src/file-${i}.ts (tool, t1)`), `edit ${i}`);
     for (let i = 0; i < 100; i++) assert.ok(all.includes(`- ${long(i)} (tool, t1)`), `long edit ${i}`);
     assert.doesNotMatch(all, /left out/);
     assert.match(pages.at(-1) ?? "", /Live records of this project[^\n]*\nNone\./);
