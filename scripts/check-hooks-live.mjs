@@ -530,6 +530,130 @@ await withTempDir(async (dir) => {
       });
   }
 
+  // ---- A git that answers slowly: the words are still queued, no file is reported from half a comparison, and the hook ends in time ----
+  {
+    const real = git;
+    const slowDir = path.join(dir, "slow-git");
+    fs.mkdirSync(slowDir);
+    // SLOW_GIT=status holds only the status past every limit; SLOW_GIT=all holds each git 3.5 seconds, as a loaded machine would
+    if (windows) {
+      // Node starts only an .exe by the bare name git, so the slow one is compiled here, by the PowerShell every Windows has
+      const code = `using System; using System.Diagnostics; using System.Threading;
+class SlowGit { static int Main() {
+  string line = Environment.CommandLine; string mode = Environment.GetEnvironmentVariable("SLOW_GIT");
+  int cut = line.StartsWith("\\"") ? line.IndexOf('"', 1) + 1 : line.IndexOf(' ');
+  string rest = cut > 0 ? line.Substring(cut).TrimStart() : "";
+  if (mode == "all") Thread.Sleep(3500);
+  if (mode == "status" && rest.Contains(" status ")) Thread.Sleep(20000);
+  var p = Process.Start(new ProcessStartInfo(@"${real}", rest) { UseShellExecute = false });
+  p.WaitForExit(); return p.ExitCode; } }`;
+      const source = path.join(slowDir, "slow.cs");
+      fs.writeFileSync(source, code);
+      const quoted = (p) => `'${p.replaceAll("'", "''")}'`;
+      const made = spawnSync(
+        path.join(systemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `$ErrorActionPreference = 'Stop'; Add-Type -TypeDefinition (Get-Content -Raw ${quoted(source)}) -OutputAssembly ${quoted(path.join(slowDir, "git.exe"))} -OutputType ConsoleApplication`,
+        ],
+        { env, encoding: "utf8", timeout: TIMEOUT_MS, windowsHide: true },
+      );
+      if (made.status !== 0 || !fs.existsSync(path.join(slowDir, "git.exe")))
+        stop({
+          where: "hooks:live (slow git)",
+          what: "the slow git could not be compiled",
+          why: NEEDED,
+          fix: "read what Add-Type reports below",
+          detail: `${made.stdout}${made.stderr}`,
+        });
+    } else
+      fs.writeFileSync(
+        path.join(slowDir, "git"),
+        `#!/bin/sh\n[ "$SLOW_GIT" = all ] && /bin/sleep 3.5\ncase "$SLOW_GIT $* " in "status "*" status "*) exec /bin/sleep 20;; esac\nexec '${real.replaceAll("'", "'\\''")}' "$@"\n`,
+        { mode: 0o755 },
+      );
+    const session = "codex-slow-git";
+    const log = path.join(dir, `rollout-${session}.jsonl`);
+    fs.writeFileSync(
+      log,
+      `${JSON.stringify({ type: "session_meta", payload: { id: session, originator: "codex-tui", thread_source: "user" } })}\n`,
+    );
+    // The limit Codex had before it was raised, so a hook still trusted at that one is not cut off either
+    const LIMIT_MS = 10_000;
+    const turn = (event, id, mode, input) => {
+      const started = Date.now();
+      const r = spawnSync(process.execPath, [path.join(pkg, "dist", "capture.js"), "codex"], {
+        cwd: repo,
+        env: { ...env, PATH: [slowDir, ...dirs].join(path.delimiter), SLOW_GIT: mode },
+        input: JSON.stringify({
+          hook_event_name: event,
+          session_id: session,
+          turn_id: id,
+          transcript_path: log,
+          cwd: repo,
+          ...input,
+        }),
+        encoding: "utf8",
+        timeout: TIMEOUT_MS,
+      });
+      const took = Date.now() - started;
+      if (r.error || r.status !== 0 || took >= LIMIT_MS)
+        fail({
+          where: `hooks:live Codex ${event} with a slow git (${mode || "none"})`,
+          what: r.error
+            ? `the hook could not run: ${r.error.message}`
+            : `the hook exited ${r.status} after ${took} ms, with ${LIMIT_MS} ms to end in`,
+          why: "the host kills a hook at its timeout and shows it as failed, and a killed Stop never starts its send",
+          fix: `keep every git read of ${CAPTURE} inside the time the run shares (GIT_BUDGET_MS)`,
+          detail: `${r.stdout}${r.stderr}`,
+        });
+    };
+    const said = (n) => `slow git ${n} ${process.pid}`;
+    const edit = (name) => fs.writeFileSync(path.join(repo, "src", name), "export {};\n");
+    // The start cannot be read, then the end cannot; the last turn, with an ordinary git, shows the shim itself loses nothing
+    turn("UserPromptSubmit", "s1", "status", { prompt: said(1) });
+    edit("no-start.ts");
+    turn("Stop", "s1", "", { last_assistant_message: said(2) });
+    turn("UserPromptSubmit", "s2", "", { prompt: said(3) });
+    edit("no-end.ts");
+    turn("Stop", "s2", "status", { last_assistant_message: said(4) });
+    turn("UserPromptSubmit", "s3", "all", { prompt: said(5) });
+    edit("all-slow.ts");
+    turn("Stop", "s3", "all", { last_assistant_message: said(6) });
+    turn("UserPromptSubmit", "s4", "", { prompt: said(7) });
+    edit("seen.ts");
+    turn("Stop", "s4", "", { last_assistant_message: said(8) });
+    const waiting = () => fs.readdirSync(spool).some((f) => f.endsWith(".json") && !f.startsWith("."));
+    for (let i = 0; i < 60 && waiting(); i++) await new Promise((r) => setTimeout(r, 500));
+    const lost = [1, 2, 3, 4, 5, 6, 7, 8].filter(
+      (n) => !query((db) => db.prepare("select 1 from source where text = ?").get(said(n))),
+    );
+    if (lost.length)
+      fail({
+        where: "hooks:live Codex capture with a slow git",
+        what: `messages ${lost.join(", ")} of 8 did not reach the database`,
+        why: "a slow git status may cost the list of changed files, never what the owner or the agent said",
+        fix: `queue the message in ${CAPTURE} before the work tree is read, and leave finding the project enough time`,
+      });
+    const files = query((db) =>
+      db
+        .prepare(
+          "select e.path from edit_observation e join session s on s.id = e.session_id where s.external_id = ? order by e.path",
+        )
+        .all(session)
+        .map((r) => r.path),
+    );
+    if (files.join() !== "src/seen.ts")
+      fail({
+        where: "hooks:live Codex capture with a slow git",
+        what: `the turns recorded ${files.join(", ") || "no file"}, not src/seen.ts alone`,
+        why: "a file is a turn's only when both its start and its end were read; otherwise it could be another turn's or the owner's",
+        fix: `check openTurn and closeTurn in ${CAPTURE}`,
+      });
+  }
+
   // ---- Codex: every codex.json entry, through each shell Codex can run hooks with, from plugin roots a shell might mangle ----
   // Codex 0.160.0 picks commandWindows on Windows (else command), replaces ${PLUGIN_ROOT} and its siblings as text, sets them in the
   // environment too, and runs the line through the session's shell

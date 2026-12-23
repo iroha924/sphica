@@ -5,7 +5,8 @@
 // never see (shell commands, formatters) and files committed within the turn. An observation only: it never says who changed a file.
 import fs from "node:fs";
 import path from "node:path";
-import { commitDiffNames, commitOf, isAncestor, worktreeStatus } from "./git.ts";
+import { commitDiffNames, commitOf, isAncestor, unreadOf, worktreeStatus } from "./git.ts";
+import { type HookRun, leftOf } from "./hook-log.ts";
 
 /** The commit and a signature per changed path. A path missing from `entries` was clean. */
 export type Snapshot = { head: string | null; entries: Record<string, string> };
@@ -13,9 +14,9 @@ export type Snapshot = { head: string | null; entries: Record<string, string> };
 /** Paths reported per turn at most. A generated tree or a mass rename is not worth a row per file. */
 const MAX_PATHS = 200;
 
-const LIMITS = { timeout: 5_000, max: 16 * 1024 * 1024 };
-/** The status read, its isolated git directory included, ends within this or the snapshot fails */
-const STATUS_DEADLINE = 5_000;
+const MAX_OUTPUT = 16 * 1024 * 1024;
+/** One read, the status with its isolated git directory included, ends within this and the run's own time, or it fails */
+const READ_MS = 5_000;
 
 /**
  * Paths git prints relative to the root. Ones the edit table would refuse (a backslash in a POSIX name, a control character) are
@@ -25,13 +26,18 @@ const usable = (p: string): boolean => p !== "" && !p.includes("\\") && !/\p{Cc}
 
 /**
  * Reads `git status --porcelain=v2 -z`. The signature is the entry without its path plus the file's size and mtime, so a second edit
- * to a file that was already dirty still counts as a change.
+ * to a file that was already dirty still counts as a change. Null when the run has no time left for it.
  */
-export async function snapshot(root: string): Promise<Snapshot | null> {
+export async function snapshot(root: string, run: HookRun): Promise<Snapshot | null> {
+  run.step("worktree");
   // One deadline for the status and the HEAD read after it
-  const until = Date.now() + STATUS_DEADLINE;
-  const out = await worktreeStatus(root, STATUS_DEADLINE);
-  if (out === null) return null;
+  const deadline = leftOf(run, READ_MS);
+  const until = Date.now() + deadline;
+  const out = deadline > 0 ? await worktreeStatus(root, deadline) : ({ unread: "timeout" } as const);
+  if (typeof out !== "string") {
+    run.miss("worktree", out.unread);
+    return null;
+  }
   const fields = out.split("\0");
   const entries: Record<string, string> = {};
   for (let i = 0; i < fields.length; i++) {
@@ -55,7 +61,7 @@ export async function snapshot(root: string): Promise<Snapshot | null> {
   let head: string | null = null;
   try {
     const left = until - Date.now();
-    if (left > 0) head = commitOf(root, "HEAD", { ...LIMITS, timeout: left }) || null;
+    if (left > 0) head = commitOf(root, "HEAD", { timeout: left }) || null;
   } catch {
     // no commit yet
   }
@@ -63,21 +69,25 @@ export async function snapshot(root: string): Promise<Snapshot | null> {
 }
 
 /** Paths that changed between two snapshots of the same tree, plus the files of commits made in between (when history only moved forward). */
-export function changed(root: string, before: Snapshot, after: Snapshot): string[] {
+export function changed(root: string, before: Snapshot, after: Snapshot, run: HookRun): string[] {
   const paths = new Set<string>();
   for (const p of new Set([...Object.keys(before.entries), ...Object.keys(after.entries)]))
     if (before.entries[p] !== after.entries[p]) paths.add(p);
-  if (
-    before.head &&
-    after.head &&
-    before.head !== after.head &&
-    isAncestor(root, before.head, after.head, LIMITS)
-  ) {
+  if (before.head && after.head && before.head !== after.head) {
+    run.step("changes");
     let between: string[] = [];
+    // A read that fails adds none of the commits' files. Git reads a timeout of 0 as none at all, so no time left starts nothing
     try {
-      between = commitDiffNames(root, before.head, after.head, LIMITS);
-    } catch {
-      // the commits' files are not added
+      const timeout = leftOf(run, READ_MS);
+      if (timeout > 0 && isAncestor(root, before.head, after.head, { timeout })) {
+        const left = leftOf(run, READ_MS);
+        if (left > 0)
+          between = commitDiffNames(root, before.head, after.head, { timeout: left, max: MAX_OUTPUT });
+      }
+      if (leftOf(run, READ_MS) === 0) run.miss("changes", "timeout");
+    } catch (e) {
+      const { unread } = unreadOf(e);
+      run.miss("changes", unread);
     }
     for (const p of between) if (usable(p)) paths.add(p);
   }

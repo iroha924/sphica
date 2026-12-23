@@ -13,7 +13,8 @@ import { fileURLToPath } from "node:url";
 import { leaves } from "./anchors.ts";
 import type { Reads } from "./db.ts";
 import { replaceFile, withFileLock } from "./file-lock.ts";
-import { originUrl, topLevel } from "./git.ts";
+import { originUrl, topLevel, unreadOf } from "./git.ts";
+import { type HookRun, leftOf } from "./hook-log.ts";
 import { outside } from "./panel.ts";
 import { sphicaHome } from "./sqlite.ts";
 
@@ -65,14 +66,19 @@ export function normalizeRemote(url: string | null | undefined): string | null {
 }
 
 /** A git answer, or null when git gives none (outside git, no remote, too slow) */
-const ask = (fn: () => string): string | null => {
-  try {
-    return fn() || null;
-  } catch {
-    return null;
-  }
+const ask = (fn: (limits: { timeout: number }) => string, run?: HookRun): string | null => {
+  // Node reads a timeout of 0 as none at all, so a run with no time left asks nothing
+  const timeout = run ? leftOf(run, 5_000) : 5_000;
+  if (timeout > 0)
+    try {
+      return fn({ timeout }) || null;
+    } catch (e) {
+      if (unreadOf(e).unread !== "timeout") return null;
+    }
+  run?.miss("project", "timeout");
+  return null;
 };
-const top = (dir: string) => ask(() => topLevel(dir, { timeout: 5_000 }));
+const top = (dir: string, run?: HookRun) => ask((limits) => topLevel(dir, limits), run);
 
 /** The table of named projects. **A broken file is not treated as empty** (writing it back empty would drop every other entry). */
 function localMap(): Record<string, string> {
@@ -109,12 +115,14 @@ const rootOf = (dir: string): string => top(path.resolve(dir)) || path.resolve(d
 /**
  * The project dir belongs to, or null (nothing is recorded).
  * **The root is the repository's top level**, so relative paths keep the same base when called from a subdirectory.
+ * A hook passes its run, whose time the git reads share.
  */
-export function identify(dir: string): (Place & { legacyKey: string }) | null {
+export function identify(dir: string, run?: HookRun): (Place & { legacyKey: string }) | null {
+  run?.step("project");
   const given = path.resolve(dir);
-  const found = top(given);
+  const found = top(given, run);
   const root = found || given;
-  const legacy = found ? legacyRemote(ask(() => originUrl(root, { timeout: 5_000 }))) : null;
+  const legacy = found ? legacyRemote(ask((limits) => originUrl(root, limits), run)) : null;
   if (legacy) {
     const key = normalizeKey(`git:${legacy}`);
     const remote = key.slice(4);

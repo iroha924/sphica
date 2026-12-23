@@ -11,7 +11,7 @@ const BUDGETS = {
   capture: 396_000,
   deliver: 460_000,
   cli: 660_000,
-  "git-worker": 13_000,
+  "git-worker": 16_000,
 };
 
 /** Entries that start on every prompt and tool call: the hooks, and the git worker they start to compare the work tree */

@@ -438,9 +438,34 @@ try {
       `& node "$env:PLUGIN_ROOT/dist/${name}.js" codex; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE`,
       "utf16le",
     ).toString("base64")}`;
+  const told = new Set();
   for (const [event, groups] of Object.entries(codexHooks ?? {}))
     for (const hook of groups.flatMap((group) => group.hooks ?? [])) {
       const name = /dist\/(capture|deliver)\.js/.exec(hook.command ?? "")?.[1];
+      // Turn start and end wait for git as in Claude Code's hooks below, so they get the same time. Interrupt is cut at 3 seconds
+      const seconds =
+        event === "Interrupt"
+          ? 3
+          : event === "PreToolUse"
+            ? 5
+            : name === "capture" && ["UserPromptSubmit", "Stop"].includes(event)
+              ? 30
+              : 10;
+      if (hook.timeout !== seconds)
+        fail({
+          where: CODEX_HOOKS,
+          what: `a ${event} hook's timeout is ${JSON.stringify(hook.timeout)}, not ${seconds}`,
+          why: "Codex kills a hook at its timeout, and a turn's start and end need the time Claude Code's hooks give them (invariant host-parity)",
+          fix: `set the ${event} hook's timeout to ${seconds}`,
+        });
+      if (!/^Sphica: \S/.test(hook.statusMessage ?? "") || told.has(`${event} ${hook.statusMessage}`))
+        fail({
+          where: CODEX_HOOKS,
+          what: `a ${event} hook has no statusMessage of its own that starts with "Sphica: "`,
+          why: "Codex shows a hook by its event alone otherwise, so a slow or failed one cannot be told from another plugin's",
+          fix: `give the ${event} hook a statusMessage that says what it does`,
+        });
+      told.add(`${event} ${hook.statusMessage}`);
       if (!name || hook.commandWindows !== windowsCommand(name))
         fail({
           where: CODEX_HOOKS,

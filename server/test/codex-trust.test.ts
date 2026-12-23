@@ -59,26 +59,20 @@ test("hand-written canonical identities hash the same as the computed ones, on P
 
   // The Windows command as shipped: base64 of the fixed launch script for capture.js
   const windows =
-    '{"event_name":"user_prompt_submit","hooks":[{"async":false,"command":"powershell.exe -NoProfile -NonInteractive -EncodedCommand JgAgAG4AbwBkAGUAIAAiACQAZQBuAHYAOgBQAEwAVQBHAEkATgBfAFIATwBPAFQALwBkAGkAcwB0AC8AYwBhAHAAdAB1AHIAZQAuAGoAcwAiACAAYwBvAGQAZQB4ADsAIABpAGYAIAAoACQAbgB1AGwAbAAgAC0AZQBxACAAJABMAEEAUwBUAEUAWABJAFQAQwBPAEQARQApACAAewAgAGUAeABpAHQAIAAxACAAfQA7ACAAZQB4AGkAdAAgACQATABBAFMAVABFAFgASQBUAEMATwBEAEUA","timeout":10,"type":"command"}]}';
+    '{"event_name":"user_prompt_submit","hooks":[{"async":false,"command":"powershell.exe -NoProfile -NonInteractive -EncodedCommand JgAgAG4AbwBkAGUAIAAiACQAZQBuAHYAOgBQAEwAVQBHAEkATgBfAFIATwBPAFQALwBkAGkAcwB0AC8AYwBhAHAAdAB1AHIAZQAuAGoAcwAiACAAYwBvAGQAZQB4ADsAIABpAGYAIAAoACQAbgB1AGwAbAAgAC0AZQBxACAAJABMAEEAUwBUAEUAWABJAFQAQwBPAEQARQApACAAewAgAGUAeABpAHQAIAAxACAAfQA7ACAAZQB4AGkAdAAgACQATABBAFMAVABFAFgASQBUAEMATwBEAEUA","statusMessage":"Sphica: recording your message","timeout":30,"type":"command"}]}';
   const shipped = hooksOf(hookTrust(SHIPPED, ID, REL, "win32", new Map()));
   assert.equal(shipped.find((h) => h.key === `${ID}:${REL}:user_prompt_submit:0:0`)?.hash, sha256(windows));
 });
 
-test("only Windows sees a different definition of the hooks 0.6.30 had after the Windows hooks changed", () => {
+test("every hook an older version had is defined anew, so an update asks for trust once more on each platform", () => {
   const byKey = (json: string, p: NodeJS.Platform) =>
     new Map(hooksOf(hookTrust(json, ID, REL, p, new Map())).map((h) => [h.key, h.hash]));
-  const old = byKey(OLD, "darwin");
-  // The shipped hooks are the old ones, so a hook trusted then is still trusted
-  assert.deepEqual(
-    [...byKey(SHIPPED, "darwin").keys()].filter((k) => !old.has(k)),
-    [],
-  );
-  for (const p of ["darwin", "linux"] as const) {
-    const after = byKey(SHIPPED, p);
-    for (const [k, h] of byKey(OLD, p)) assert.equal(after.get(k), h, `${p} ${k}`);
+  for (const p of ["darwin", "linux", "win32"] as const) {
+    const old = byKey(OLD, p);
+    const now = byKey(SHIPPED, p);
+    assert.deepEqual([...now.keys()].sort(), [...old.keys()].sort(), p);
+    for (const [k, h] of old) assert.notEqual(now.get(k), h, `${p} ${k}`);
   }
-  const after = byKey(SHIPPED, "win32");
-  for (const [k, h] of byKey(OLD, "win32")) assert.notEqual(after.get(k), h, `win32 ${k}`);
 });
 
 test("timeouts are normalized as Codex does before hashing", () => {

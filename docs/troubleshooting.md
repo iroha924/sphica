@@ -14,6 +14,7 @@ Run `/sphica:doctor` first (`$sphica:doctor` in Codex). It shows which part is o
 - **Nothing is recorded.** Check that `/sphica:doctor` lists the repository under Projects. In Codex, also check the "Codex hooks" line, or `/hooks`, for hooks that are not trusted; if Codex was started from inside another agent's shell, see [Settings](settings.md#codex).
   - Claude Code older than 2.1.139 skips Sphica's hooks without a word, so nothing is captured or delivered. `/sphica:doctor` flags it.
   - The "Codex hooks" line shows how many hooks are trusted (for Codex 0.160.0).
+- **A hook times out, or each turn starts slowly.** The "Hooks" line of `/sphica:doctor` shows which hook was cut off or slow in the last 7 days, and at which step. Your messages are kept even when git is too slow to list the turn's changed files; that turn then has no files from `git status`. Codex asks you to trust the hooks again in `/hooks` after an update that changes them.
 - **The MCP servers report an older version.** Restart the session, or run `/reload-plugins` in Claude Code.
 - **A search finds nothing.** Search matches words. Try other words, the other language, an identifier, or fewer words. Ask the agent to check `status`: sessions not traced yet are searchable only as captured text.
 - **`doctor` says the full-text index is broken.** Run `/sphica:doctor --reindex`.
