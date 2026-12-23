@@ -50,13 +50,62 @@ function legacyRemote(url: string | null | undefined): string | null {
 // ASCII only, like SQLite's lower(): the migration and the key triggers fold with it, and any other folding would disagree with them.
 const fold = (s: string): string => s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
 
-/** Folds a `git:` key's host, and the whole key on github.com (owner and repository names are case-insensitive there). Idempotent. */
+/** Hosts whose owner and repository names are case-insensitive. Any other host may tell two repositories apart by case */
+const FOLDED = new Set(["github.com", "gitlab.com", "dev.azure.com"]);
+
+/** One percent-encoding per name: git remotes hold a space as %20 or as typed. A name that does not decode stays as written */
+function encoded(name: string): string {
+  try {
+    return encodeURIComponent(decodeURIComponent(name));
+  } catch {
+    return name;
+  }
+}
+
+/**
+ * The organization, project, and repository an Azure DevOps remote names, or null for a form not known here. A project that has the
+ * repository's name can be left out before `_git`, and `_full` or `_optimized` before the repository picks how it is fetched.
+ */
+function azureRepo(host: string, rest: string): [string, string, string] | null {
+  const parts = rest.split("/");
+  if (parts.includes("")) return null;
+  const old = /^([^.]+)\.visualstudio\.com$/.exec(host)?.[1];
+  const ssh = host === "ssh.dev.azure.com" || old === "vs-ssh";
+  if (ssh ? parts.shift() !== "v3" : !old && host !== "dev.azure.com") return null;
+  const org = !ssh && old ? old : parts.shift();
+  if (!ssh && old && parts[0]?.toLowerCase() === "defaultcollection") parts.shift();
+  if (parts.length > 1 && /^_(?:full|optimized)$/i.test(parts.at(-2) ?? "")) parts.splice(-2, 1);
+  const repo = parts.pop();
+  if (!ssh && parts.pop()?.toLowerCase() !== "_git") return null;
+  const project = parts.pop() ?? (ssh ? undefined : repo);
+  return org && project && repo && !parts.length ? [org, project, repo] : null;
+}
+
+/**
+ * The one key of a repository, from a `git:` key as its remote is written: the host in lowercase, the whole key on the hosts in FOLDED,
+ * and the SSH and older forms of Azure DevOps and GitLab.com as their HTTPS form. Idempotent.
+ */
 export function normalizeKey(key: string): string {
   if (!key.startsWith("git:")) return key;
   const rest = key.slice(4);
   const cut = rest.indexOf("/");
-  const host = fold(cut < 0 ? rest : rest.slice(0, cut));
-  return host === "github.com" ? fold(key) : `git:${host}${cut < 0 ? "" : rest.slice(cut)}`;
+  const given = fold(cut < 0 ? rest : rest.slice(0, cut));
+  let host = given === "altssh.gitlab.com" ? "gitlab.com" : given;
+  let tail = cut < 0 ? "" : rest.slice(cut);
+  const azure = azureRepo(host, tail.slice(1));
+  if (azure) {
+    const [org, project, repo] = azure.map(encoded);
+    host = "dev.azure.com";
+    tail = `/${org}/${project}/_git/${repo}`;
+  }
+  return `git:${host}${FOLDED.has(host) ? fold(tail) : tail}`;
+}
+
+/** What a key is shown as: its path, without the `_git` every Azure DevOps key has */
+function keyName(key: string): string {
+  const remote = key.slice(4);
+  const name = remote.split("/").slice(1).join("/") || remote;
+  return remote.startsWith("dev.azure.com/") ? name.replace("/_git/", "/") : name;
 }
 
 /** The remote as it appears in a project key: the same repository gives the same text however its remote is written. */
@@ -132,8 +181,7 @@ export function identify(dir: string, run?: HookRun): (Place & { legacyKey: stri
   const legacy = legacyRemote(url);
   if (legacy) {
     const key = normalizeKey(`git:${legacy}`);
-    const remote = key.slice(4);
-    return { key, legacyKey: `git:${legacy}`, root, name: remote.split("/").slice(1).join("/") || remote };
+    return { key, legacyKey: `git:${legacy}`, root, name: keyName(key) };
   }
   // A project outside git is found by walking up to the named root, even from a subdirectory.
   const map = localMap();

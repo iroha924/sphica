@@ -22,13 +22,14 @@ base: main
 
 新しく記録する会話が、URL の書き方によらず同じプロジェクトに入るようになる。
 
-- [ ] T01: Azure DevOps と GitLab.com の URL を 1 つの key にそろえる
+- [x] T01: Azure DevOps と GitLab.com の URL を 1 つの key にそろえる
   - 種別: 変更
   - 計画: S1, S4
   - 依存: なし
   - 変更: `server/src/project.ts`, `server/test/project.test.ts`, `plugin/package.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`, `.claude-plugin/marketplace.json`
   - 完了条件: `node --test server/test/project.test.ts` → Azure の全形式が同じ key になり、別の project・repo と知らないホストは今までどおり別の key になる
   - コミット: `feat(project): give one key to every Azure DevOps and GitLab.com remote form (T01)`
+  - 結果: `node --test server/test/project.test.ts` → 21 件 pass。Azure の 12 形式が 1 つの key になり、別の project・repo・組織・ホストは別の key
 
 ## P2: すでに分かれたプロジェクトを統合する
 
