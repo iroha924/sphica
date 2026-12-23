@@ -442,20 +442,20 @@ try {
   for (const [event, groups] of Object.entries(codexHooks ?? {}))
     for (const hook of groups.flatMap((group) => group.hooks ?? [])) {
       const name = /dist\/(capture|deliver)\.js/.exec(hook.command ?? "")?.[1];
-      // Turn start and end wait for git as in Claude Code's hooks below, so they get the same time. Interrupt is cut at 3 seconds
+      // What records waits for git to find the project (5 seconds each for two reads at most). Codex cuts Interrupt at 3 seconds
       const seconds =
         event === "Interrupt"
           ? 3
           : event === "PreToolUse"
             ? 5
-            : name === "capture" && ["UserPromptSubmit", "Stop"].includes(event)
+            : name === "capture" && ["UserPromptSubmit", "PostToolUse", "Stop"].includes(event)
               ? 30
               : 10;
       if (hook.timeout !== seconds)
         fail({
           where: CODEX_HOOKS,
           what: `a ${event} hook's timeout is ${JSON.stringify(hook.timeout)}, not ${seconds}`,
-          why: "Codex kills a hook at its timeout, and a turn's start and end need the time Claude Code's hooks give them (invariant host-parity)",
+          why: "Codex kills a hook at its timeout, and what the hook had not queued by then is lost",
           fix: `set the ${event} hook's timeout to ${seconds}`,
         });
       if (!/^Sphica: \S/.test(hook.statusMessage ?? "") || told.has(`${event} ${hook.statusMessage}`))
@@ -555,34 +555,55 @@ try {
   const hook = (name, extra) => ({ type: "command", command: "node", args: [script(name)], ...extra });
   const claudeExpected = {
     SessionStart: [
-      { hooks: [hook("capture", { timeout: 10 })] },
-      { hooks: [hook("deliver", { timeout: 5 })] },
+      { hooks: [hook("capture", { statusMessage: "Sphica: checking the recording", timeout: 10 })] },
+      { hooks: [hook("deliver", { statusMessage: "Sphica: looking up past records", timeout: 5 })] },
     ],
     // A subagent starts without the main conversation's context, so it is told to search Sphica's records first
-    SubagentStart: [{ hooks: [hook("deliver", { timeout: 5 })] }],
+    SubagentStart: [
+      {
+        hooks: [
+          hook("deliver", { statusMessage: "Sphica: looking up past records for the subagent", timeout: 5 }),
+        ],
+      },
+    ],
     // Turn start and end are synchronous so the working tree is read before the model works and right as the turn ends. The timeout
     // leaves room for the git calls that find the project before the prompt is queued (5 seconds each at most)
     UserPromptSubmit: [
-      { hooks: [hook("capture", { timeout: 30 })] },
-      { hooks: [hook("deliver", { timeout: 5 })] },
+      { hooks: [hook("capture", { statusMessage: "Sphica: recording your message", timeout: 30 })] },
+      {
+        hooks: [
+          hook("deliver", { statusMessage: "Sphica: looking up past records for your message", timeout: 5 }),
+        ],
+      },
     ],
     PostToolUse: [
       {
         matcher: "Edit|Write|MultiEdit|NotebookEdit|AskUserQuestion",
-        hooks: [hook("capture", { async: true })],
+        hooks: [hook("capture", { statusMessage: "Sphica: recording the edited files", async: true })],
       },
     ],
-    Stop: [{ hooks: [hook("capture", { timeout: 30 })] }],
+    Stop: [{ hooks: [hook("capture", { statusMessage: "Sphica: recording the reply", timeout: 30 })] }],
     // Claude Code reads with Read and, often, shell commands: Bash, or PowerShell on Windows without Git Bash
     PreToolUse: [
       // Synchronous: the record server joins its log of each record tool call to the session and turn this hook writes first
-      { matcher: "mcp__plugin_sphica_record__.*", hooks: [hook("capture", { timeout: 10 })] },
+      {
+        matcher: "mcp__plugin_sphica_record__.*",
+        hooks: [hook("capture", { statusMessage: "Sphica: noting which turn saves a record", timeout: 10 })],
+      },
       {
         matcher: "Edit|Write|MultiEdit|NotebookEdit|Read|Skill|Bash|PowerShell",
-        hooks: [hook("deliver", { timeout: 5 })],
+        hooks: [
+          hook("deliver", { statusMessage: "Sphica: looking up past records for this call", timeout: 5 }),
+        ],
       },
     ],
-    UserPromptExpansion: [{ hooks: [hook("deliver", { timeout: 5 })] }],
+    UserPromptExpansion: [
+      {
+        hooks: [
+          hook("deliver", { statusMessage: "Sphica: looking up past records for this command", timeout: 5 }),
+        ],
+      },
+    ],
   };
   const sorted = (v) =>
     Array.isArray(v)

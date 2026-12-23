@@ -530,11 +530,14 @@ await withTempDir(async (dir) => {
       });
   }
 
+  const codexHooks = JSON.parse(fs.readFileSync(path.join(pkg, "hooks", "codex.json"), "utf8")).hooks;
+  const powershellDir = path.join(systemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0");
+
   // ---- A git that answers slowly: the words are still queued, no file is reported from half a comparison, and the hook ends in time ----
   {
     const slowDir = path.join(dir, "slow-git");
     fs.mkdirSync(slowDir);
-    // SLOW_GIT=status holds only the status past every limit; SLOW_GIT=all holds each git 4.2 seconds, inside its own limit
+    // SLOW_GIT=status holds only the status past every limit; SLOW_GIT=all holds each git 4 seconds, inside its own limit
     if (windows) {
       // Node starts only an .exe by the bare name git, so the slow one is compiled here, by the PowerShell every Windows has
       const code = `using System; using System.Diagnostics; using System.Threading;
@@ -542,7 +545,7 @@ class SlowGit { static int Main() {
   string line = Environment.CommandLine; string mode = Environment.GetEnvironmentVariable("SLOW_GIT");
   int cut = line.StartsWith("\\"") ? line.IndexOf('"', 1) + 1 : line.IndexOf(' ');
   string rest = cut > 0 ? line.Substring(cut).TrimStart() : "";
-  if (mode == "all") Thread.Sleep(4200);
+  if (mode == "all") Thread.Sleep(4000);
   if (mode == "status" && rest.Contains(" status ")) Thread.Sleep(20000);
   var p = Process.Start(new ProcessStartInfo(@"${git}", rest) { UseShellExecute = false });
   p.WaitForExit(); return p.ExitCode; } }`;
@@ -550,7 +553,7 @@ class SlowGit { static int Main() {
       fs.writeFileSync(source, code);
       const quoted = (p) => `'${p.replaceAll("'", "''")}'`;
       const made = spawnSync(
-        path.join(systemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+        path.join(powershellDir, "powershell.exe"),
         [
           "-NoProfile",
           "-NonInteractive",
@@ -570,7 +573,7 @@ class SlowGit { static int Main() {
     } else
       fs.writeFileSync(
         path.join(slowDir, "git"),
-        `#!/bin/sh\n[ "$SLOW_GIT" = all ] && /bin/sleep 4.2\ncase "$SLOW_GIT $* " in "status "*" status "*) exec /bin/sleep 20;; esac\nexec '${git.replaceAll("'", "'\\''")}' "$@"\n`,
+        `#!/bin/sh\n[ "$SLOW_GIT" = all ] && /bin/sleep 4\ncase "$SLOW_GIT $* " in "status "*" status "*) exec /bin/sleep 20;; esac\nexec '${git.replaceAll("'", "'\\''")}' "$@"\n`,
         { mode: 0o755 },
       );
     const session = "codex-slow-git";
@@ -580,9 +583,8 @@ class SlowGit { static int Main() {
       `${JSON.stringify({ type: "session_meta", payload: { id: session, originator: "codex-tui", thread_source: "user" } })}\n`,
     );
     // What the package gives each event, as Codex would stop the hook there
-    const slowHooks = JSON.parse(fs.readFileSync(path.join(pkg, "hooks", "codex.json"), "utf8")).hooks;
     const limitOf = (event) =>
-      1000 * slowHooks[event].flatMap((g) => g.hooks).find((h) => h.command.includes("capture.js")).timeout;
+      1000 * codexHooks[event].flatMap((g) => g.hooks).find((h) => h.command.includes("capture.js")).timeout;
     const turn = (event, id, mode, input) => {
       const started = Date.now();
       const r = spawnSync(process.execPath, [path.join(pkg, "dist", "capture.js"), "codex"], {
@@ -622,6 +624,11 @@ class SlowGit { static int Main() {
     turn("Stop", "s2", "status", { last_assistant_message: said(4) });
     turn("UserPromptSubmit", "s3", "all", { prompt: said(5) });
     edit("no-start-all.ts");
+    turn("PostToolUse", "s3", "all", {
+      tool_name: "apply_patch",
+      tool_input: { command: "*** Begin Patch\n*** Add File: src/tool.ts\n+export {};\n*** End Patch" },
+      tool_use_id: "slow-patch",
+    });
     turn("Stop", "s3", "", { last_assistant_message: said(6) });
     turn("UserPromptSubmit", "s4", "", { prompt: said(7) });
     edit("no-end-all.ts");
@@ -649,11 +656,11 @@ class SlowGit { static int Main() {
         .all(session)
         .map((r) => r.path),
     );
-    if (files.join() !== "src/seen.ts")
+    if (files.join() !== "src/seen.ts,src/tool.ts")
       fail({
         where: "hooks:live Codex capture with a slow git",
-        what: `the turns recorded ${files.join(", ") || "no file"}, not src/seen.ts alone`,
-        why: "a file is a turn's only when both its start and its end were read; otherwise it could be another turn's or the owner's",
+        what: `the turns recorded ${files.join(", ") || "no file"}, not src/seen.ts and src/tool.ts`,
+        why: "a file git status shows is a turn's only when both its start and its end were read, and one an edit tool reports always is",
         fix: `check openTurn and closeTurn in ${CAPTURE}`,
       });
   }
@@ -661,8 +668,6 @@ class SlowGit { static int Main() {
   // ---- Codex: every codex.json entry, through each shell Codex can run hooks with, from plugin roots a shell might mangle ----
   // Codex 0.160.0 picks commandWindows on Windows (else command), replaces ${PLUGIN_ROOT} and its siblings as text, sets them in the
   // environment too, and runs the line through the session's shell
-  const codexHooks = JSON.parse(fs.readFileSync(path.join(pkg, "hooks", "codex.json"), "utf8")).hooks;
-  const powershellDir = path.join(systemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0");
   const shells = windows
     ? [
         {

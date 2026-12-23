@@ -46,8 +46,8 @@ const untilOf = (time: GitTime, started: number) => ({
 });
 
 /** A run that is not logged */
-export const quietRun = (time: GitTime, started = Date.now()): HookRun => ({
-  until: untilOf(time, started),
+export const quietRun = (time: GitTime): HookRun => ({
+  until: untilOf(time, Date.now()),
   step() {},
   miss() {},
   end() {},
@@ -69,7 +69,12 @@ const DAY_MS = 86_400_000;
 function sweep(dir: string, now: number): void {
   for (const name of fs.readdirSync(dir)) {
     const day = DAY_FILE.exec(name)?.[1];
-    if (day && now - Date.parse(day) > (DAYS + 1) * DAY_MS) fs.rmSync(path.join(dir, name), { force: true });
+    if (!day || now - Date.parse(day) <= (DAYS + 1) * DAY_MS) continue;
+    try {
+      fs.rmSync(path.join(dir, name), { force: true });
+    } catch {
+      // Open elsewhere on Windows, or not a file: it stays, and today's log goes on
+    }
   }
 }
 
@@ -116,7 +121,7 @@ export function startRun(
   };
 }
 
-/** A run with no end this long after its start was cut off: no host lets one of these hooks run longer than 30 seconds */
+/** A run with no end this long after its start was cut off: what it waits for is over well before, whatever limit the host sets */
 const OVER_MS = 60_000;
 
 export type HookReport = {

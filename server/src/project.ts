@@ -77,6 +77,12 @@ const ask = (fn: (limits: { timeout: number }) => string, run?: HookRun): string
 };
 const top = (dir: string, run?: HookRun) => ask((limits) => topLevel(dir, limits), run);
 
+/** What ask gave, for a write that must not take "too slow" for "none" */
+function answered(dir: string, got: string | null | undefined): string | null {
+  if (got === undefined) throw new Error(`git did not answer in time in ${outside(dir)}. Try again.`);
+  return got;
+}
+
 /** The table of named projects. **A broken file is not treated as empty** (writing it back empty would drop every other entry). */
 function localMap(): Record<string, string> {
   let raw: string;
@@ -107,11 +113,7 @@ function localMap(): Record<string, string> {
 }
 
 /** The repository root, or dir itself outside git. */
-const rootOf = (dir: string): string => {
-  const found = top(path.resolve(dir));
-  if (found === undefined) throw new Error(`git did not answer in time in ${outside(dir)}. Try again.`);
-  return found || path.resolve(dir);
-};
+const rootOf = (dir: string): string => answered(dir, top(path.resolve(dir))) || path.resolve(dir);
 
 /**
  * The project dir belongs to, or null (nothing is recorded).
@@ -139,7 +141,8 @@ export function identify(dir: string, run?: HookRun): (Place & { legacyKey: stri
     const local = map[d];
     if (local && LOCAL_KEY.test(local))
       return { key: `local:${local}`, legacyKey: `local:${local}`, root: d, name: local };
-    if (found || path.dirname(d) === d) return null;
+    // Git gave no answer inside what looks like a repository (its config is broken, or it is not trusted): it is not the outer folder's
+    if (found || path.dirname(d) === d || fs.existsSync(path.join(d, ".git"))) return null;
   }
 }
 
@@ -177,7 +180,7 @@ export function checkLocalName(name: string): void {
     throw new Error(`Use only lowercase letters, digits, and . _ - in the name: ${outside(name)}`);
 }
 
-/** The top of the git repository dir is in, or null outside git */
+/** The top of the git repository dir is in, or null outside git and when git did not answer in time */
 export const repositoryRoot = (dir: string): string | null => top(path.resolve(dir)) ?? null;
 
 /** Names a project without a remote on this machine. */
@@ -190,6 +193,12 @@ export function nameLocal(dir: string, name: string): Place {
       `${outside(place.root)} has a git remote, so its key is ${outside(place.key)}. Add it without --name.`,
     );
   const root = rootOf(dir);
+  // identify gives null for a remote git was too slow to read, too
+  if (!place)
+    answered(
+      dir,
+      ask((limits) => originUrl(root, limits)),
+    );
   // **Create the directory first.** init creates ~/.sphica/, but a user may name a project before that.
   // Writing without it fails with ENOENT, and the project cannot be named.
   fs.mkdirSync(path.dirname(localFile()), { recursive: true, mode: 0o700 });

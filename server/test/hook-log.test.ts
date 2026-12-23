@@ -64,8 +64,15 @@ test("each day has its own file, a full one takes no new run, and days no report
   );
   fs.writeFileSync(path.join(dir(), "2026-12-01.log"), "");
   fs.writeFileSync(path.join(dir(), "notes.txt"), "");
+  // One that cannot be deleted stops neither the others nor today's log
+  fs.mkdirSync(path.join(dir(), "2026-11-30.log"));
   startRun("capture", "codex", "Stop", T, now + 86_400_000).end();
-  assert.deepEqual(fs.readdirSync(dir()).sort(), ["2026-12-20.log", "2026-12-21.log", "notes.txt"]);
+  assert.deepEqual(fs.readdirSync(dir()).sort(), [
+    "2026-11-30.log",
+    "2026-12-20.log",
+    "2026-12-21.log",
+    "notes.txt",
+  ]);
   assert.equal(hookReport(now + 86_400_000).runs, 2);
 });
 

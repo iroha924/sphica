@@ -10,6 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import type { HookRun } from "../src/hook-log.ts";
 import { identify, nameLocal } from "../src/project.ts";
+import { sphicaHome } from "../src/sqlite.ts";
 import { changed, snapshot } from "../src/worktree.ts";
 import { tempDir } from "./temp-dir.ts";
 
@@ -33,12 +34,12 @@ function repo(at = tempDir("slow-git-repo-")) {
   return { root, git };
 }
 
-/** Runs fn with every git whose arguments match the shell pattern held for 3 seconds */
-async function held<T>(pattern: string, fn: () => T | Promise<T>): Promise<T> {
+/** Runs fn with every git whose arguments match the shell pattern held for some seconds */
+async function held<T>(pattern: string, fn: () => T | Promise<T>, seconds = 3): Promise<T> {
   const bin = fs.realpathSync(tempDir("slow-git-bin-"));
   fs.writeFileSync(
     path.join(bin, "git"),
-    `#!/bin/sh\ncase "$*" in ${pattern}) exec sleep 3;; esac\nexec '${real.replaceAll("'", "'\\''")}' "$@"\n`,
+    `#!/bin/sh\ncase "$*" in ${pattern}) exec sleep ${seconds};; esac\nexec '${real.replaceAll("'", "'\\''")}' "$@"\n`,
     { mode: 0o755 },
   );
   const saved = process.env.PATH;
@@ -74,6 +75,28 @@ test("a repository git is slow to name is no project, never the named folder it 
     assert.equal(await held(slow, () => identify(inner, r)), null, slow);
     assert.deepEqual(r.missed, ["project timeout"], slow);
   }
+});
+
+test("a repository git cannot read is not the named folder it sits in either, and a plain folder there is", () => {
+  const outer = fs.realpathSync(tempDir("slow-git-broken-"));
+  nameLocal(outer, "outer");
+  const plain = path.join(outer, "plain", "deep");
+  const inner = path.join(outer, "inner");
+  fs.mkdirSync(plain, { recursive: true });
+  fs.mkdirSync(inner);
+  repo(inner);
+  fs.appendFileSync(path.join(inner, ".git", "config"), "[broken");
+  assert.equal(identify(inner), null);
+  assert.equal(identify(plain)?.key, "local:outer");
+});
+
+test("a repository is not given a local name while git is too slow to say whether it has a remote", async () => {
+  const { root } = repo();
+  const table = () => JSON.stringify(fs.readFileSync(path.join(sphicaHome(), "projects.json"), "utf8"));
+  nameLocal(fs.realpathSync(tempDir("slow-git-named-")), "other");
+  const before = table();
+  await held('*"get-url"*', () => assert.throws(() => nameLocal(root, "wrong"), /did not answer in time/), 6);
+  assert.equal(table(), before);
 });
 
 test("a HEAD git is slow to read gives no snapshot, while a repository with no commit gives one", async () => {
