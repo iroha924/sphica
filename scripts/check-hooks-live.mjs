@@ -84,7 +84,8 @@ await withTempDir(async (dir) => {
   if (windows && systemRoot) dirs.push(path.join(systemRoot, "System32"));
   env.PATH = dirs.join(path.delimiter);
 
-  const repo = path.join(dir, "repo");
+  // The name git gives the folder: a host passes that one too, while Windows CI names its temp folder in the short form (RUNNER~1)
+  const repo = path.join(fs.realpathSync.native(dir), "repo");
   fs.mkdirSync(path.join(repo, "src"), { recursive: true });
   fs.writeFileSync(path.join(repo, "src", "a.ts"), "export const store = new Map();\n");
   for (const args of [
