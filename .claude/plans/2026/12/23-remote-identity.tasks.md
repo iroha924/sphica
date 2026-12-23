@@ -50,7 +50,7 @@ base: main
   - 変更: `server/src/merge-projects.ts`, `server/src/admin.ts`, `server/test/migrate.test.ts`
   - 完了条件: `node --test server/test/migrate.test.ts` → source・記録・引用の件数が前後で同じで、同じ会話を送り直しても増えない
   - コミット: `feat(db): merge projects that hold records of the same repository (T03)`
-  - 結果: 同じ実行。統合の前後で 12 の表の行数が同じ、同じ会話の送り直しで増えない。持ち主の DB の写しを 2 つに分けて移行すると、942 セッションと 897 件の記録が 0.5 秒で移り、記録の状態・引用・裏付けが前後で一致
+  - 結果: `node --test server/test/migrate.test.ts` → 統合の前後で 12 の表の行数が同じ、同じ会話の送り直しで増えない。持ち主の DB の写しを 2 つに分けて移行すると、942 セッションと 897 件の記録が 0.5 秒で移り、記録の状態・引用・裏付けが前後で一致
 - [x] T04: 重なる session・記録・作業を扱い、食い違う本文では止める
   - 種別: 追加
   - 計画: S3
@@ -58,7 +58,7 @@ base: main
   - 変更: `server/src/merge-projects.ts`, `server/src/admin.ts`, `server/test/migrate.test.ts`
   - 完了条件: `node --test server/test/migrate.test.ts` → 両方にある session は 1 つになり、本文の食い違う DB は revision 14 のまま変わらない
   - コミット: `feat(db): settle overlapping sessions and keys when projects merge (T04)`
-  - 結果: 同じ実行。重なる session・記録・作業・抜粋は計画どおり。本文の食い違う DB は revision 14 のまま変わらない
+  - 結果: `node --test server/test/migrate.test.ts` → 重なる session・記録・作業・抜粋は計画どおり。本文の食い違う DB は revision 14 のまま変わらない
 
 ## P3: 利用者から見た動きを固定し、説明を足す
 
