@@ -1,0 +1,39 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "sphica",
+  "displayName": "Sphica",
+  "version": "0.8.1",
+  "description": "Records Claude Code and Codex sessions on your machine and keeps past implementation and decisions, with their sources, for your agent to find.",
+  "author": {
+    "name": "iroha924",
+    "email": "shunichi@hir4ta.com"
+  },
+  "homepage": "https://github.com/iroha924/sphica",
+  "repository": "https://github.com/iroha924/sphica",
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://github.com/iroha924/sphica/blob/main/README.md",
+  "supportUrl": "https://github.com/iroha924/sphica/issues",
+  "privacyPolicyUrl": "https://github.com/iroha924/sphica/blob/main/docs/privacy.md",
+  "keywords": [
+    "knowledge",
+    "rag",
+    "conversations",
+    "decisions",
+    "sqlite"
+  ],
+  "mcpServers": "./mcp/claude.json",
+  "userConfig": {
+    "review_commands": {
+      "type": "string",
+      "title": "Review commands",
+      "description": "Your own review commands whose names do not contain \"review\", comma-separated. Each gets the decisions your local change touches. When empty, SPHICA_REVIEW_COMMANDS is used",
+      "default": ""
+    },
+    "auto_trace": {
+      "type": "boolean",
+      "title": "Automatic trace",
+      "description": "At the start of a new session, ask the agent to trace earlier sessions that wait to be traced. SPHICA_AUTO_TRACE=off keeps it off either way",
+      "default": true
+    }
+  }
+}

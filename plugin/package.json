@@ -1,0 +1,27 @@
+{
+  "name": "sphica",
+  "version": "0.8.1",
+  "private": true,
+  "description": "Records Claude Code and Codex sessions on your machine and keeps past implementation and decisions, with their sources, for your agent to find.",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist",
+    "db",
+    "skills",
+    "hooks",
+    "mcp",
+    ".claude-plugin",
+    ".codex-plugin",
+    "LICENSE",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=24.15"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iroha924/sphica.git"
+  }
+}
