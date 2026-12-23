@@ -11,8 +11,9 @@ import path from "node:path";
 
 // Counts both kysely execution and raw SQL passed to node:sqlite. Missing the latter would leave schema application, migrations,
 // and connection setup off the ledger while it looks complete. Variables holding a node:sqlite connection are named `raw`
-// (counting just `.exec(` would also catch RegExp#exec).
-const SITE = /\.(?:execute|executeTakeFirst|executeTakeFirstOrThrow)\s*\(|\braw\.(?:exec|prepare)\s*\(/;
+// (counting just `.exec(` would also catch RegExp#exec), and a migration's statements outside admin.ts go through `io` (MigrationIO).
+const SITE =
+  /\.(?:execute|executeTakeFirst|executeTakeFirstOrThrow)\s*\(|\braw\.(?:exec|prepare)\s*\(|\bio\.(?:all|run)\s*\(/;
 // `.execute(fn)` for transactions and connections builds no SQL. The queries inside are separate call sites.
 const NOT_A_QUERY = /\.(?:transaction|connection)\(\)\s*\.execute\s*\(/;
 // The adapter that hands node:sqlite to kysely. Every query passes through it, so counting it would collapse everything into one site.

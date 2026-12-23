@@ -45,7 +45,8 @@ Rows the new revision refuses are handled in three ways, and none is left to fai
   the same transaction and fills `sphica_migration_stop (rule, item)`; any row stops the step with every row listed and nothing changed
 - **Merged projects** (revision 15, `server/src/merge-projects.ts`): projects of one repository become one. A source, session, or edit observation goes only
   when the kept project holds the same one, and what cited it cites that one, so `unit_state.source_id` can change outside `reconcile()`. Words the owner
-  forgot in one project that the other still holds stay, and a note asks the owner to forget them too
+  forgot in one project that the other still holds stay, and a note asks the owner to forget them too. It has no
+  `0015.check.sql`: `mergeProjects` itself returns the stop, a message both hold with different text
 - **Rebuilt tables** lose their `sqlite_sequence` row: save the counters first and put back the larger of old and copied, before anything inserts into the table
 
 ## When changing the schema

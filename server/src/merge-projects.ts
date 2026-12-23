@@ -45,8 +45,8 @@ function free(io: MigrationIO, table: string, column: string, ids: [number, numb
 
 /**
  * Moves one project into another. Every trigger is off meanwhile, since they refuse to rewrite rows. What was said or recorded keeps its
- * words: a row changes only in what it belongs to and points at, and in a key, name, or revision both projects used. Rows go only when
- * the kept project holds the same one.
+ * words: a row changes only in what it belongs to and points at, in a key, name, or revision both projects used, and in the
+ * start and branch of a session both held. Rows go only when the kept project holds the same one.
  */
 function mergeInto(io: MigrationIO, keep: Project, from: Project, gone: Map<string, number>): Merged {
   const notes: Line[] = [];
@@ -227,19 +227,22 @@ function mergeInto(io: MigrationIO, keep: Project, from: Project, gone: Map<stri
       item: `${held.map(([what, n]) => plural(n, what)).join(", ")} of project ${from.id}`,
       action: `kept once, in project ${keep.id}`,
     });
-  // Forget works in one project, so the other can still hold the words. Only the owner's forget removes them for good
-  for (const s of io.all(
-    `select distinct s.id from source_forgotten f join source s on s.project_id = f.project_id and s.artifact = f.artifact and s.kind = f.kind
-      and s.external_id = f.external_id and s.content_hash = f.content_hash where f.project_id = ? order by s.id`,
-    keep.id,
-  ) as { id: number }[])
-    notes.push({
-      rule: "words you forgot in one project that the other still held",
-      item: `s${s.id}`,
-      action: `still in project ${keep.id}; forget it with ${skill("forget")} too`,
-    });
   return { notes, stops };
 }
+
+/** Forget works in one project, so another can still hold the words. Only the owner's forget removes them for good */
+const stillHeld = (io: MigrationIO, project: number): Line[] =>
+  (
+    io.all(
+      `select distinct s.id from source_forgotten f join source s on s.project_id = f.project_id and s.artifact = f.artifact and s.kind = f.kind
+        and s.external_id = f.external_id and s.content_hash = f.content_hash where f.project_id = ? order by s.id`,
+      project,
+    ) as { id: number }[]
+  ).map((s) => ({
+    rule: "words you forgot in one project that another still held",
+    item: `s${s.id}`,
+    action: `still in project ${project}; forget it with ${skill("forget")} too`,
+  }));
 
 /**
  * Gives every project its repository's one key, merging the projects that share it into the one with the most sessions. It runs inside
@@ -263,9 +266,9 @@ export function mergeProjects(io: MigrationIO): Merged {
     for (const t of triggers) io.run(`drop trigger "${t.name}"`);
     const before = rowsOf(io);
     const gone = new Map<string, number>();
-    for (const [key, [keep, ...others]] of groups)
+    for (const [key, [keep, ...others]] of groups) {
+      if (!keep || !others.length) continue;
       for (const from of others) {
-        if (!keep) continue;
         const units = (
           io.all("select count(*) as n from unit where project_id = ?", from.id)[0] as { n: number }
         ).n;
@@ -280,6 +283,8 @@ export function mergeProjects(io: MigrationIO): Merged {
           ...got.notes,
         );
       }
+      notes.push(...stillHeld(io, keep.id));
+    }
     if (stops.length) return { notes, stops };
     for (const [table, n] of rowsOf(io))
       if (n !== (before.get(table) ?? 0) - (gone.get(table) ?? 0))

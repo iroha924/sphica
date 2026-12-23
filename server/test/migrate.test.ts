@@ -1666,6 +1666,39 @@ test("migrating revision 9 restores the replacements history proves, dates them,
   assert.match(said, /p[^\n]*active → superseded: superseded by q/);
 });
 
+test("migrating revision 9 ends a replacement whose successor lost its adoption, and brings the replaced decision back", () => {
+  const { raw, decided, move, link } = rev9();
+  const old = decided("old");
+  move(old, "candidate", "active", now);
+  // The successor was replaced in turn, and then lost the words that adopted it: revision 9 left all three states as they were
+  const found = decided("found");
+  link(found, old);
+  move(found, "candidate", "active", T1);
+  move(old, "active", "superseded", T1);
+  const last = decided("last");
+  link(last, found);
+  move(last, "candidate", "active", T2);
+  move(found, "active", "superseded", T2);
+  raw
+    .prepare(
+      "update unit_adoption set retracted_at = ?, retraction_reason = 'taken back', retraction_source_id = 1, retraction_span_start = 0, retraction_span_end = 3 where unit_id = ?",
+    )
+    .run(T3, found);
+  const said = migrate(raw);
+  assert.match(said, /found → old → replacement ended: /);
+  assert.deepEqual(
+    raw
+      .prepare("select started_at, ended_at is not null as ended from unit_replacement where from_unit = ?")
+      .all(found)
+      .map((r) => ({ ...r })),
+    [{ started_at: T1, ended: 1 }],
+  );
+  assert.equal(
+    (raw.prepare("select lifecycle from unit where id = ?").get(old) as { lifecycle: string }).lifecycle,
+    "active",
+  );
+});
+
 test("migrating revision 9 stops, changing nothing, when a record means to replace more than one other", () => {
   const { raw, decided, link } = rev9();
   const a = decided("a");
@@ -2193,12 +2226,14 @@ test("migrating revision 14 joins a session two projects hold, and keeps both ro
   assert.match(said, /work item w of project 1 → now w-2/);
 });
 
-test("migrating revision 14 names the words forgotten in one project that the other still held", () => {
+test("migrating revision 14 names once the words forgotten in one of three projects that another still held", () => {
   const raw = create("old.db", REV14);
   addProject(raw, HTTPS_KEY, "org/proj/_git/repo");
   addProject(raw, SSH_KEY, "Org/Proj/Repo");
   const gone = say(raw, 1, "e1", "m1", "use apples");
   const left = say(raw, 2, "e1", "m1", "use apples");
+  addProject(raw, "git:org.visualstudio.com/Proj/_git/Repo", "Proj/_git/Repo");
+  say(raw, 3, "e2", "m2", "use bananas");
   const batch = sql(raw, "insert into forget_batch (project_id, at) values (1, ?)", now);
   sql(
     raw,
@@ -2208,8 +2243,11 @@ test("migrating revision 14 names the words forgotten in one project that the ot
   );
   sql(raw, "delete from source where id = ?", gone);
   const said = migrate(raw);
-  assert.match(said, new RegExp(`s${left} → still in project 1; forget it with .*forget`));
-  assert.deepEqual(rows(raw, "select id from source"), [{ id: left }]);
+  assert.equal(
+    said.match(new RegExp(`s${left} → still in project 1; forget it with .*forget`, "g"))?.length,
+    1,
+  );
+  assert.deepEqual(rows(raw, "select id from source where external_id = 'm1'"), [{ id: left }]);
 });
 
 test("migrating revision 14 finds a record by the new name of a field both projects defined, and keeps a long work key usable", () => {

@@ -83,8 +83,19 @@ HTTPS で記録したものが SSH で開いても見つかることを、受け
   - コミット: `fix(db): name forgotten words a merge keeps, and match the key triggers to normalizeKey (T06)`
   - 結果: `bun run check`・`unit`・`acceptance`・`sql:live`・`hooks:live`・`codex-trust:live` → すべて終了コード 0
 
+- [x] T07: レビュー 2 回目の指摘を直す
+  - 種別: 修正
+  - 計画: S2, S3
+  - 依存: T06（直した差分へのレビュー）
+  - 変更: `server/src/merge-projects.ts`, `db/schema.sql`, `server/test/migrate.test.ts`, `scripts/lib/sql-call-sites.mjs`, `.agents/skills/knowledge-schema/SKILL.md`
+  - red: `node --test server/test/migrate.test.ts` → 直す前のコードで、3 つに分かれたときの通知のテストが失敗。`bun run unit` → 移行の SQL を数えるようにすると `server/src/reconcile.ts:445` が未実行と出る
+  - 完了条件: `mise exec -- bun run verify` → 終了コード 0
+  - コミット: `fix(db): name each forgotten message once, and count migration SQL in the reach check (T07)`
+  - 結果: `bun run check`・`unit`・`acceptance`・`sql:live`・`hooks:live`・`codex-trust:live` → すべて終了コード 0。SQL は 303 か所すべてをテストが実行
+
 ## 記録
 
 - T02・T03・T04 は 1 コミットにした。T02 の完了条件から「中身が片方だけのプロジェクトはまとまり、両方にあるときは止まり」を外した。T03 で統合に変わる途中の動きで、残らないため
 - T02 の変更に `server/test/schema.test.ts` を足した（revision の期待値）
 - T06 を足した。片方で forget した発言のもう片方の写しは、移行では消さず一覧に出す（source を消せるのは持ち主の forget だけのため）
+- T07 を足した。移行の SQL（`io.all`・`io.run`）が `sql:reach` の数に入っていなかったので入れ、前からあった未実行の 1 か所にテストを足した

@@ -35,10 +35,8 @@ create table project (
     check (strftime('%Y-%m-%dT%H:%M:%fZ', created_at) is created_at)
 ) strict;
 
--- One repository has one key however its remote is written. A git key's host is lowercase, and the whole key is on the hosts whose names
--- are case-insensitive. normalizeKey gives the SSH and older forms of Azure DevOps and GitLab.com their HTTPS form; the usual ones are
--- refused here too, and a rarer one is taken (`_full` before the repository, or no project on dev.azure.com).
--- lower() folds ASCII only, as normalizeKey does.
+-- One repository has one key: lowercase host, and lowercase throughout where names are case-insensitive (ASCII only, as normalizeKey folds).
+-- The usual SSH and older forms normalizeKey rewrites are refused too. This is a backstop: the rarer ones it rewrites are taken.
 create trigger project_key_normal_insert before insert on project when new.key glob 'git:*' begin
   select raise(abort, 'the project key is not normalized')
   from (select rest, case when instr(rest, '/') = 0 then rest else substr(rest, 1, instr(rest, '/') - 1) end as host
