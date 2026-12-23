@@ -13,6 +13,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { inIsolation, renamesSince, repoFiles } from "../src/git.ts";
 import { prepareGlean } from "../src/glean.ts";
+import { quietRun } from "../src/hook-log.ts";
 import { localChange } from "../src/review-bridge.ts";
 import { ruleFiles } from "../src/rule-files.ts";
 import { snapshot } from "../src/worktree.ts";
@@ -227,7 +228,7 @@ test("filters, diff drivers, and textconv the repository names run nothing when 
       const head = t.git("rev-parse", "HEAD").trim();
       plant(t);
       const calls: [string, () => unknown][] = [
-        ["snapshot", () => snapshot(t.repo)],
+        ["snapshot", () => snapshot(t.repo, quietRun({ project: 10_000, tree: 10_000 }))],
         ["renamesSince", () => renamesSince(t.repo, head)],
         ["localChange", () => localChange(t.repo, "")],
       ];
@@ -289,7 +290,7 @@ test("hooks, a submodule's config, per-worktree config, and the owner's global f
       return { marks: t.read(), result };
     };
     const plainStatus = () => t.plain("status", "--porcelain");
-    const sphicaStatus = () => snapshot(t.repo);
+    const sphicaStatus = () => snapshot(t.repo, quietRun({ project: 10_000, tree: 10_000 }));
     // Git for Windows runs a hook through its own shell, so the control holds there too
     assert.ok((await marksOf(plainStatus)).marks.includes("hook"), "plain git runs the hook");
     let seen = await marksOf(sphicaStatus);
@@ -333,7 +334,7 @@ test("hooks, a submodule's config, per-worktree config, and the owner's global f
     const got = await compare(
       t,
       () => t.plain("status", "--porcelain"),
-      () => snapshot(t.repo),
+      () => snapshot(t.repo, quietRun({ project: 10_000, tree: 10_000 })),
     );
     assert.ok(got.plain.includes("submodule"), "plain git runs the submodule's fsmonitor");
     assert.ok(got.plain.includes("submodule-filter"), "plain git runs the submodule's filter");
@@ -373,7 +374,7 @@ test("hooks, a submodule's config, per-worktree config, and the owner's global f
         }),
       () => {
         unstat(t);
-        return snapshot(t.repo);
+        return snapshot(t.repo, quietRun({ project: 10_000, tree: 10_000 }));
       },
     );
     assert.ok(got.plain.includes("global"), "plain git runs the owner's global filter");

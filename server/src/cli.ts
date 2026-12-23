@@ -31,6 +31,7 @@ import { dbFile, inTransaction, type Reads, SCHEMA_REVISION } from "./db.ts";
 import { refusalText, workerPlace } from "./git.ts";
 import { ghUser } from "./github.ts";
 import { readLogs, unrecorded, written } from "./history.ts";
+import { hookReport } from "./hook-log.ts";
 import { type Mark, mark, outside, pad, plain, width } from "./panel.ts";
 import { observe, removalSteps, ROOT, report, UPDATE_NOTE, versionAt } from "./plugin.ts";
 import { checkLocalName, identify, nameLocal, repositoryRoot } from "./project.ts";
@@ -219,6 +220,26 @@ async function doctor(cwd: string): Promise<void> {
         s.stuck ? ` / failed: ${outside(s.stuck)} (sent again after the next turn)` : ""
       }`,
     );
+  const h = hookReport();
+  const counted = (of: Record<string, number>) =>
+    Object.entries(of)
+      .sort(([, a], [, b]) => b - a)
+      .map(([what, n]) => `${what}: ${n}`)
+      .join(" / ");
+  const cut = Object.keys(h.cut).length > 0;
+  const missed = Object.keys(h.missed).length > 0;
+  say(
+    // A named project outside git has no status to read, so a failed one alone is no fault
+    cut || Object.keys(h.missed).some((k) => !k.endsWith("(failed)")) ? "warn" : h.runs ? "ok" : "none",
+    "Hooks",
+    h.runs === 0
+      ? "no run logged in the last 7 days"
+      : [
+          `${plural(h.runs, "run")} logged in the last 7 days${h.slowest ? `, the slowest ${(h.slowest.ms / 1000).toFixed(1)} s (${h.slowest.what}, ${(h.slowest.stepMs / 1000).toFixed(1)} s of it on ${h.slowest.step})` : ""}`,
+          ...(cut ? [`ended before they finished, at the step they were on: ${counted(h.cut)}`] : []),
+          ...(missed ? [`steps that gave nothing: ${counted(h.missed)}`] : []),
+        ].join(". "),
+  );
   const q = queueReport();
   const dirOf = {
     queue: spoolDir(),

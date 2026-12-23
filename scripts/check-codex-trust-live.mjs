@@ -46,8 +46,8 @@ await withTempDir(async (dir) => {
   const home = path.join(dir, "home");
   fs.mkdirSync(home);
 
-  // Codex 0.160.0 hashes {event_name, hooks: [{async, command, timeout, type}], matcher?} with sorted keys; Sphica's hooks set
-  // nothing else, and UserPromptSubmit, Stop, and Interrupt drop their matcher
+  // Codex 0.160.0 hashes {event_name, hooks: [{async, command, statusMessage, timeout, type}], matcher?} with sorted keys; Sphica's
+  // hooks set nothing else, and UserPromptSubmit, Stop, and Interrupt drop their matcher
   const hooks = JSON.parse(fs.readFileSync(path.join(installed, "hooks", "codex.json"), "utf8")).hooks;
   const entries = [];
   for (const [event, groups] of Object.entries(hooks))
@@ -58,7 +58,7 @@ await withTempDir(async (dir) => {
           group.matcher && !["UserPromptSubmit", "Stop", "Interrupt"].includes(event)
             ? `,"matcher":${JSON.stringify(group.matcher)}`
             : "";
-        const identity = `{"event_name":"${LABELS[event]}","hooks":[{"async":false,"command":${JSON.stringify(command)},"timeout":${h.timeout},"type":"command"}]${matcher}}`;
+        const identity = `{"event_name":"${LABELS[event]}","hooks":[{"async":false,"command":${JSON.stringify(command)},"statusMessage":${JSON.stringify(h.statusMessage)},"timeout":${h.timeout},"type":"command"}]${matcher}}`;
         const hash = `sha256:${crypto.createHash("sha256").update(identity).digest("hex")}`;
         entries.push({ key: `sphica@sphica:hooks/codex.json:${LABELS[event]}:${g}:${i}`, hash });
       }

@@ -9,7 +9,8 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/dist/capture.js"
             ],
-            "timeout": 10
+            "timeout": 10,
+            "statusMessage": "Sphica: checking the recording"
           }
         ]
       },
@@ -21,7 +22,8 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/dist/deliver.js"
             ],
-            "timeout": 5
+            "timeout": 5,
+            "statusMessage": "Sphica: looking up past records"
           }
         ]
       }
@@ -35,7 +37,8 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/dist/deliver.js"
             ],
-            "timeout": 5
+            "timeout": 5,
+            "statusMessage": "Sphica: looking up past records for the subagent"
           }
         ]
       }
@@ -49,7 +52,8 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/dist/capture.js"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "statusMessage": "Sphica: recording your message"
           }
         ]
       },
@@ -61,7 +65,8 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/dist/deliver.js"
             ],
-            "timeout": 5
+            "timeout": 5,
+            "statusMessage": "Sphica: looking up past records for your message"
           }
         ]
       }
@@ -76,7 +81,8 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/dist/capture.js"
             ],
-            "async": true
+            "async": true,
+            "statusMessage": "Sphica: recording the edited files"
           }
         ]
       }
@@ -90,7 +96,8 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/dist/capture.js"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "statusMessage": "Sphica: recording the reply"
           }
         ]
       }
@@ -105,7 +112,8 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/dist/capture.js"
             ],
-            "timeout": 10
+            "timeout": 10,
+            "statusMessage": "Sphica: noting which turn saves a record"
           }
         ]
       },
@@ -118,7 +126,8 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/dist/deliver.js"
             ],
-            "timeout": 5
+            "timeout": 5,
+            "statusMessage": "Sphica: looking up past records for this call"
           }
         ]
       }
@@ -132,7 +141,8 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/dist/deliver.js"
             ],
-            "timeout": 5
+            "timeout": 5,
+            "statusMessage": "Sphica: looking up past records for this command"
           }
         ]
       }

@@ -84,7 +84,8 @@ await withTempDir(async (dir) => {
   if (windows && systemRoot) dirs.push(path.join(systemRoot, "System32"));
   env.PATH = dirs.join(path.delimiter);
 
-  const repo = path.join(dir, "repo");
+  // The name git gives the folder: a host passes that one too, while Windows CI names its temp folder in the short form (RUNNER~1)
+  const repo = path.join(fs.realpathSync.native(dir), "repo");
   fs.mkdirSync(path.join(repo, "src"), { recursive: true });
   fs.writeFileSync(path.join(repo, "src", "a.ts"), "export const store = new Map();\n");
   for (const args of [
@@ -530,11 +531,144 @@ await withTempDir(async (dir) => {
       });
   }
 
+  const codexHooks = JSON.parse(fs.readFileSync(path.join(pkg, "hooks", "codex.json"), "utf8")).hooks;
+  const powershellDir = path.join(systemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0");
+
+  // ---- A git that answers slowly: the words are still queued, no file is reported from half a comparison, and the hook ends in time ----
+  {
+    const slowDir = path.join(dir, "slow-git");
+    fs.mkdirSync(slowDir);
+    // SLOW_GIT=status holds only the status past every limit; SLOW_GIT=all holds each git 4 seconds, inside its own limit
+    if (windows) {
+      // Node starts only an .exe by the bare name git, so the slow one is compiled here, by the PowerShell every Windows has
+      const code = `using System; using System.Diagnostics; using System.Threading;
+class SlowGit { static int Main() {
+  string line = Environment.CommandLine; string mode = Environment.GetEnvironmentVariable("SLOW_GIT");
+  int cut = line.StartsWith("\\"") ? line.IndexOf('"', 1) + 1 : line.IndexOf(' ');
+  string rest = cut > 0 ? line.Substring(cut).TrimStart() : "";
+  if (mode == "all") Thread.Sleep(4000);
+  if (mode == "status" && rest.Contains(" status ")) Thread.Sleep(20000);
+  var p = Process.Start(new ProcessStartInfo(@"${git}", rest) { UseShellExecute = false });
+  p.WaitForExit(); return p.ExitCode; } }`;
+      const source = path.join(slowDir, "slow.cs");
+      fs.writeFileSync(source, code);
+      const quoted = (p) => `'${p.replaceAll("'", "''")}'`;
+      const made = spawnSync(
+        path.join(powershellDir, "powershell.exe"),
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `$ErrorActionPreference = 'Stop'; Add-Type -TypeDefinition (Get-Content -Raw ${quoted(source)}) -OutputAssembly ${quoted(path.join(slowDir, "git.exe"))} -OutputType ConsoleApplication`,
+        ],
+        { env, encoding: "utf8", timeout: TIMEOUT_MS, windowsHide: true },
+      );
+      if (made.status !== 0 || !fs.existsSync(path.join(slowDir, "git.exe")))
+        stop({
+          where: "hooks:live (slow git)",
+          what: "the slow git could not be compiled",
+          why: NEEDED,
+          fix: "read what Add-Type reports below",
+          detail: `${made.stdout}${made.stderr}`,
+        });
+    } else
+      fs.writeFileSync(
+        path.join(slowDir, "git"),
+        `#!/bin/sh\n[ "$SLOW_GIT" = all ] && /bin/sleep 4\ncase "$SLOW_GIT $* " in "status "*" status "*) exec /bin/sleep 20;; esac\nexec '${git.replaceAll("'", "'\\''")}' "$@"\n`,
+        { mode: 0o755 },
+      );
+    const session = "codex-slow-git";
+    const log = path.join(dir, `rollout-${session}.jsonl`);
+    fs.writeFileSync(
+      log,
+      `${JSON.stringify({ type: "session_meta", payload: { id: session, originator: "codex-tui", thread_source: "user" } })}\n`,
+    );
+    // What the package gives each event, as Codex would stop the hook there
+    const limitOf = (event) =>
+      1000 * codexHooks[event].flatMap((g) => g.hooks).find((h) => h.command.includes("capture.js")).timeout;
+    const turn = (event, id, mode, input) => {
+      const started = Date.now();
+      const r = spawnSync(process.execPath, [path.join(pkg, "dist", "capture.js"), "codex"], {
+        cwd: repo,
+        env: { ...env, PATH: [slowDir, ...dirs].join(path.delimiter), SLOW_GIT: mode },
+        input: JSON.stringify({
+          hook_event_name: event,
+          session_id: session,
+          turn_id: id,
+          transcript_path: log,
+          cwd: repo,
+          ...input,
+        }),
+        encoding: "utf8",
+        timeout: TIMEOUT_MS,
+      });
+      const took = Date.now() - started;
+      if (r.error || r.status !== 0 || took >= limitOf(event))
+        fail({
+          where: `hooks:live Codex ${event} with a slow git (${mode || "none"})`,
+          what: r.error
+            ? `the hook could not run: ${r.error.message}`
+            : `the hook exited ${r.status} after ${took} ms, with ${limitOf(event)} ms to end in`,
+          why: "the host kills a hook at its timeout and shows it as failed, and a killed Stop never starts its send",
+          fix: `keep every git read of ${CAPTURE} inside GIT_TIME, and that inside the timeout`,
+          detail: `${r.stdout}${r.stderr}`,
+        });
+    };
+    const said = (n) => `slow git ${n} ${process.pid}`;
+    const edit = (name) => fs.writeFileSync(path.join(repo, "src", name), "export {};\n");
+    // The start cannot be read, then the end cannot; the last turn, with an ordinary git, shows the shim itself loses nothing
+    turn("UserPromptSubmit", "s1", "status", { prompt: said(1) });
+    edit("no-start.ts");
+    turn("Stop", "s1", "", { last_assistant_message: said(2) });
+    turn("UserPromptSubmit", "s2", "", { prompt: said(3) });
+    edit("no-end.ts");
+    turn("Stop", "s2", "status", { last_assistant_message: said(4) });
+    turn("UserPromptSubmit", "s3", "all", { prompt: said(5) });
+    edit("no-start-all.ts");
+    turn("PostToolUse", "s3", "all", {
+      tool_name: "apply_patch",
+      tool_input: { command: "*** Begin Patch\n*** Add File: src/tool.ts\n+export {};\n*** End Patch" },
+      tool_use_id: "slow-patch",
+    });
+    turn("Stop", "s3", "", { last_assistant_message: said(6) });
+    turn("UserPromptSubmit", "s4", "", { prompt: said(7) });
+    edit("no-end-all.ts");
+    turn("Stop", "s4", "all", { last_assistant_message: said(8) });
+    turn("UserPromptSubmit", "s5", "", { prompt: said(9) });
+    edit("seen.ts");
+    turn("Stop", "s5", "", { last_assistant_message: said(10) });
+    const waiting = () => fs.readdirSync(spool).some((f) => f.endsWith(".json") && !f.startsWith("."));
+    for (let i = 0; i < 60 && waiting(); i++) await new Promise((r) => setTimeout(r, 500));
+    const lost = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(
+      (n) => !query((db) => db.prepare("select 1 from source where text = ?").get(said(n))),
+    );
+    if (lost.length)
+      fail({
+        where: "hooks:live Codex capture with a slow git",
+        what: `messages ${lost.join(", ")} of 10 did not reach the database`,
+        why: "a slow git status may cost the list of changed files, never what the owner or the agent said",
+        fix: `queue the message in ${CAPTURE} before the work tree is read, and leave finding the project enough time`,
+      });
+    const files = query((db) =>
+      db
+        .prepare(
+          "select e.path from edit_observation e join session s on s.id = e.session_id where s.external_id = ? order by e.path",
+        )
+        .all(session)
+        .map((r) => r.path),
+    );
+    if (files.join() !== "src/seen.ts,src/tool.ts")
+      fail({
+        where: "hooks:live Codex capture with a slow git",
+        what: `the turns recorded ${files.join(", ") || "no file"}, not src/seen.ts and src/tool.ts`,
+        why: "a file git status shows is a turn's only when both its start and its end were read, and one an edit tool reports always is",
+        fix: `check openTurn and closeTurn in ${CAPTURE}`,
+      });
+  }
+
   // ---- Codex: every codex.json entry, through each shell Codex can run hooks with, from plugin roots a shell might mangle ----
   // Codex 0.160.0 picks commandWindows on Windows (else command), replaces ${PLUGIN_ROOT} and its siblings as text, sets them in the
   // environment too, and runs the line through the session's shell
-  const codexHooks = JSON.parse(fs.readFileSync(path.join(pkg, "hooks", "codex.json"), "utf8")).hooks;
-  const powershellDir = path.join(systemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0");
   const shells = windows
     ? [
         {

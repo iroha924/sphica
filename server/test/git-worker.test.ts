@@ -11,10 +11,13 @@ import { test } from "node:test";
 import { isolatedConfig, isolatedHome, sweep } from "../src/git-worker.ts";
 import {
   configGet,
+  configValues,
+  gitPlaces,
   inIsolation,
   refusalText,
   renamesSince,
   repoFiles,
+  SAFE_KEYS,
   unreadOf,
   workerPlace,
 } from "../src/git.ts";
@@ -311,6 +314,111 @@ test("core.autocrlf in any of git's spellings, a bare key included, is read as g
     assert.equal(configGet(root, "core.autocrlf"), "true");
     assert.equal((await statusOf(root))[0], "? u.txt\0");
   });
+});
+
+test("the config read together is what git gives for each key alone, in every spelling", async () => {
+  const { root, git } = repo();
+  const keys = Object.keys(SAFE_KEYS) as (keyof typeof SAFE_KEYS)[];
+  const alone = () => Object.fromEntries(keys.map((k) => [k, configGet(root, k)]));
+  const limits = () => ({ timeout: 10_000 });
+  const config = path.join(root, ".git", "config");
+  const base = fs.readFileSync(config, "utf8");
+  await withHome((home) => {
+    for (const [name, lines, want] of [
+      ["as init leaves it", "", {}],
+      ["spelled out", "[core]\n\tignoreCase = YES\n\tsymlinks = 0\n", { "core.ignorecase": "true" }],
+      [
+        "keys with no value",
+        "[core]\n\ttrustctime\n\tautocrlf\n",
+        { "core.trustctime": "true", "core.autocrlf": "true" },
+      ],
+      [
+        "set twice",
+        "[core]\n\tautocrlf = true\n\tautocrlf = Input\n\teol = lf\n\teol = crlf\n",
+        { "core.eol": "crlf" },
+      ],
+      ["a number", "[core]\n\tautocrlf = 2\n", { "core.autocrlf": "true" }],
+      [
+        "one boolean git refuses",
+        "[core]\n\ttrustctime = perhaps\n\tsparseCheckout = on\n",
+        { "core.trustctime": null, "core.sparseCheckout": "true" },
+      ],
+      [
+        "a path under HOME",
+        "[core]\n\texcludesFile = ~/ignore\n",
+        { "core.excludesFile": path.join(home, "ignore") },
+      ],
+      [
+        "an empty path",
+        "[core]\n\texcludesFile =\n[index]\n\tsparse = true\n",
+        { "core.excludesFile": "", "index.sparse": "true" },
+      ],
+    ] as const) {
+      fs.writeFileSync(config, `${base}${lines}`);
+      const got = configValues(root, limits);
+      assert.deepEqual(got, alone(), name);
+      for (const [k, v] of Object.entries(want)) {
+        const value = got[k as keyof typeof SAFE_KEYS];
+        assert.equal(k === "core.excludesFile" && value ? path.normalize(value) : value, v, `${name}: ${k}`);
+      }
+    }
+    fs.writeFileSync(config, base);
+    assert.throws(() => configValues(root, () => ({ timeout: 1 })), { code: "ETIMEDOUT" });
+  });
+  assert.equal(git("rev-parse", "--is-inside-work-tree").trim(), "true");
+});
+
+test("the places git keeps its files are found together, also when git prints a path with a newline in it", () => {
+  const { root, git } = repo();
+  // From a linked work tree git prints the whole path of the main one, so the newline reaches the output
+  const odd = path.join(root, "a\nb");
+  const linked = path.join(root, "linked");
+  git("init", "-q", odd);
+  git("-C", odd, "commit", "-q", "--allow-empty", "-m", "one");
+  git("-C", odd, "worktree", "add", "-q", linked);
+  for (const [at, common, own] of [
+    [root, path.join(root, ".git"), path.join(root, ".git")],
+    [linked, path.join(odd, ".git"), path.join(odd, ".git", "worktrees", "linked")],
+  ] as const) {
+    const got = gitPlaces(at, () => ({ timeout: 10_000 }));
+    assert.equal(got.common, common);
+    assert.equal(got.paths.index, path.join(own, "index"));
+    assert.equal(got.paths["info/exclude"], path.join(common, "info", "exclude"));
+  }
+});
+
+test("a git read with no time left starts nothing and says it is out of time", async () => {
+  const { root } = repo();
+  assert.throws(() => configValues(root, () => ({ timeout: 0 })), { code: "ETIMEDOUT" });
+  assert.deepEqual(await inIsolation(root, [{ kind: "status" }], { deadline: 0, max: 1024 }), {
+    unread: "timeout",
+  });
+});
+
+// Starting a process is slow on Windows, so what one status reads is asked of as few gits as can answer it
+test("one status of the work tree starts git five times", async () => {
+  const bin = fs.realpathSync(tempDir("git-worker-count-"));
+  const log = path.join(bin, "log");
+  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  fs.writeFileSync(
+    path.join(bin, "git"),
+    `#!/bin/sh\necho run >> ${shellWord(log)}\nexec ${shellWord(real)} "$@"\n`,
+    { mode: 0o755 },
+  );
+  const { root, git } = repo();
+  fs.writeFileSync(path.join(root, "a.txt"), "a");
+  git("add", "a.txt");
+  git("commit", "-qm", "one");
+  const saved = process.env.PATH;
+  await withHome(async () => {
+    process.env.PATH = `${bin}${path.delimiter}${saved ?? ""}`;
+    try {
+      assert.equal((await statusOf(root))[0], "");
+    } finally {
+      process.env.PATH = saved;
+    }
+  });
+  assert.equal(fs.readFileSync(log, "utf8").trim().split("\n").length, 5);
 });
 
 test("a refusal reaches the callers of the worker with its code, and each code has its own words", async () => {

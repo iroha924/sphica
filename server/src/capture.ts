@@ -32,6 +32,7 @@ import { childThread, codexThread, ownThread } from "./codex-log.ts";
 import type { DB } from "./db-types.ts";
 import { openWriter } from "./db-write.ts";
 import { dbFile, inTransaction, iso, sqliteCode } from "./db.ts";
+import { type GitTime, type HookRun, quietRun, startRun } from "./hook-log.ts";
 import { type Host, sessionId } from "./knowledge.ts";
 import { markOnce } from "./once.ts";
 import { panel, plain } from "./panel.ts";
@@ -61,6 +62,11 @@ export const callsRejectedDir = (): string => path.join(callsDir(), "rejected");
 /** Limit for set-aside records: room to move machines and register without filling the disk. */
 export const HOLD_DAYS = 30;
 export const HOLD_MAX = 1000;
+/**
+ * Git's time in one recording call. Nothing can be queued before the project is known, so finding it has room for its two reads of 5
+ * seconds each. The work tree only adds the changed files, so it gets what is left of 8 seconds: the owner waits for this hook.
+ */
+const GIT_TIME: GitTime = { project: 15_000, tree: 8_000 };
 /** Where each session's working tree stood when its running turn began. Turn start and end run in separate hook processes. */
 const baselineDir = (): string => path.join(sphicaHome(), "worktree");
 
@@ -441,14 +447,19 @@ function writeStart(dir: string, s: Start, file = startFile(dir, s.turn)): void 
  * Takes a turn's starting point and returns the step that saves it, or null when the turn is already running (a message typed while
  * it works). Split in two so tests can run another turn's hooks in between. A failed snapshot still saves the turn as the newest.
  */
-export async function openTurn(dir: string, turn: string, root: string): Promise<(() => void) | null> {
+export async function openTurn(
+  dir: string,
+  turn: string,
+  root: string,
+  run: HookRun = quietRun(GIT_TIME),
+): Promise<(() => void) | null> {
   if (readStart(startFile(dir, turn))?.running) return null;
   const starts = readStarts(dir);
   const seq =
     starts && !starts.some((s) => s.seq === null)
       ? Math.max(0, ...starts.map((s) => s.seq as number)) + 1
       : null;
-  const now = await snapshot(root);
+  const now = await snapshot(root, run);
   return () =>
     writeStart(dir, { head: now?.head ?? null, entries: now?.entries ?? null, running: true, turn, seq });
 }
@@ -457,11 +468,16 @@ export async function openTurn(dir: string, turn: string, root: string): Promise
  * Takes a turn's end snapshot and returns the step that gives the paths changed since its start (null: nothing to compare against).
  * The step reads the starts again after the snapshot, since a newer turn that began before it may have edits in the snapshot.
  */
-export async function closeTurn(dir: string, turn: string, root: string): Promise<(() => string[]) | null> {
+export async function closeTurn(
+  dir: string,
+  turn: string,
+  root: string,
+  run: HookRun = quietRun(GIT_TIME),
+): Promise<(() => string[]) | null> {
   const own = readStart(startFile(dir, turn));
   if (!own?.entries) return null;
   const before = { head: own.head, entries: own.entries };
-  const now = await snapshot(root);
+  const now = await snapshot(root, run);
   return () => {
     // A prompt that reused the id while this Stop ran saved a new start: leave it, and its turn, alone
     if (
@@ -471,7 +487,7 @@ export async function closeTurn(dir: string, turn: string, root: string): Promis
       return [];
     // A failed snapshot keeps the start, so a Stop that follows in the same turn still compares from it
     writeStart(dir, { ...own, ...now, running: false });
-    return now ? changed(root, before, now) : [];
+    return now ? changed(root, before, now, run) : [];
   };
 }
 
@@ -601,6 +617,7 @@ export function askedOf(
 export async function onHook(
   host: Host,
   input: HookInput,
+  run: HookRun = quietRun(GIT_TIME),
 ): Promise<{ flush: boolean; notice?: string | null }> {
   const event = input.hook_event_name;
   const whose = whoseTurn(host, input);
@@ -627,8 +644,9 @@ export async function onHook(
     if (turn) attempt(() => stopTurn(turnDir(host, String(input.session_id)), turn));
     return { flush: true };
   }
-  const place = identify(input.cwd ?? process.cwd());
+  const place = identify(input.cwd ?? process.cwd(), run);
   if (!place) return { flush: false };
+  run.step("queue");
   const turn = input.prompt_id ?? input.turn_id;
   if (!turn) return { flush: false };
   const at = new Date().toISOString();
@@ -658,12 +676,12 @@ export async function onHook(
   // Any prompt, a notice too, starts a turn unless its turn is already running. Between turns, the owner's own edits are not the turn's.
   // After the message is queued: a slow git status past its deadline must not cost the owner's words.
   if (event === "UserPromptSubmit")
-    await attemptAsync(async () => (await openTurn(dir, turn, place.root))?.());
+    await attemptAsync(async () => (await openTurn(dir, turn, place.root, run))?.());
   if (event === "Stop") {
     if (input.last_assistant_message) say(`${turn}:assistant`, "assistant", input.last_assistant_message);
     // A turn whose start snapshot failed has nothing to compare, but still ends here so a reused id snapshots again
     const paths = await attemptAsync(async () => {
-      const finish = await closeTurn(dir, turn, place.root);
+      const finish = await closeTurn(dir, turn, place.root, run);
       if (finish) return finish();
       stopTurn(dir, turn);
       return [];
@@ -1396,13 +1414,24 @@ async function main(): Promise<void> {
   }
   const input = await readInput(process.stdin);
   const host: Host = process.argv[2] === "codex" ? "codex" : "claude-code";
+  const run = startRun("capture", host, input.hook_event_name, GIT_TIME);
+  try {
+    await record(host, input, run);
+  } finally {
+    run.end();
+  }
+}
+
+/** What one hook call does with its input, and the send it starts */
+async function record(host: Host, input: HookInput, run: HookRun): Promise<void> {
   if (host === "claude-code" && input.hook_event_name === "PreToolUse") {
+    run.step("database");
     await observeRecordCall(dbFile(), input, isOwnerTurn(input));
     return;
   }
   // Stop needs JSON on success. Return it first so a failed recording never breaks the hook contract.
   if (host === "codex" && input.hook_event_name === "Stop") process.stdout.write("{}");
-  const { flush: send, notice } = await onHook(host, input);
+  const { flush: send, notice } = await onHook(host, input, run);
   // systemMessage is a warning you see; it does not enter the model's context.
   if (notice) process.stdout.write(JSON.stringify({ systemMessage: notice }));
   // Sending happens in a process detached from the session. As the hook's own process, the host would kill it at session end

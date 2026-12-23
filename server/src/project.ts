@@ -13,7 +13,8 @@ import { fileURLToPath } from "node:url";
 import { leaves } from "./anchors.ts";
 import type { Reads } from "./db.ts";
 import { replaceFile, withFileLock } from "./file-lock.ts";
-import { originUrl, topLevel } from "./git.ts";
+import { originUrl, topLevel, unreadOf } from "./git.ts";
+import { type HookRun, leftOf } from "./hook-log.ts";
 import { outside } from "./panel.ts";
 import { sphicaHome } from "./sqlite.ts";
 
@@ -64,15 +65,23 @@ export function normalizeRemote(url: string | null | undefined): string | null {
   return r === null ? null : normalizeKey(`git:${r}`).slice(4);
 }
 
-/** A git answer, or null when git gives none (outside git, no remote, too slow) */
-const ask = (fn: () => string): string | null => {
+/** A git answer, null when git gives none (outside git, no remote), or undefined when it did not answer in time */
+const ask = (fn: (limits: { timeout: number }) => string, run?: HookRun): string | null | undefined => {
   try {
-    return fn() || null;
-  } catch {
-    return null;
+    return fn({ timeout: run ? leftOf(run.until.project, 5_000) : 5_000 }) || null;
+  } catch (e) {
+    if (unreadOf(e).unread !== "timeout") return null;
+    run?.miss("project", "timeout");
+    return undefined;
   }
 };
-const top = (dir: string) => ask(() => topLevel(dir, { timeout: 5_000 }));
+const top = (dir: string, run?: HookRun) => ask((limits) => topLevel(dir, limits), run);
+
+/** What ask gave, for a write that must not take "too slow" for "none" */
+function answered(dir: string, got: string | null | undefined): string | null {
+  if (got === undefined) throw new Error(`git did not answer in time in ${outside(dir)}. Try again.`);
+  return got;
+}
 
 /** The table of named projects. **A broken file is not treated as empty** (writing it back empty would drop every other entry). */
 function localMap(): Record<string, string> {
@@ -104,17 +113,23 @@ function localMap(): Record<string, string> {
 }
 
 /** The repository root, or dir itself outside git. */
-const rootOf = (dir: string): string => top(path.resolve(dir)) || path.resolve(dir);
+const rootOf = (dir: string): string => answered(dir, top(path.resolve(dir))) || path.resolve(dir);
 
 /**
  * The project dir belongs to, or null (nothing is recorded).
  * **The root is the repository's top level**, so relative paths keep the same base when called from a subdirectory.
+ * A hook passes its run, which limits the git reads. Null also when git did not answer in time.
  */
-export function identify(dir: string): (Place & { legacyKey: string }) | null {
+export function identify(dir: string, run?: HookRun): (Place & { legacyKey: string }) | null {
+  run?.step("project");
   const given = path.resolve(dir);
-  const found = top(given);
+  const found = top(given, run);
+  // Too slow is not "outside git": the walk below would file a repository under the named folder it sits in
+  if (found === undefined) return null;
   const root = found || given;
-  const legacy = found ? legacyRemote(ask(() => originUrl(root, { timeout: 5_000 }))) : null;
+  const url = found ? ask((limits) => originUrl(root, limits), run) : null;
+  if (url === undefined) return null;
+  const legacy = legacyRemote(url);
   if (legacy) {
     const key = normalizeKey(`git:${legacy}`);
     const remote = key.slice(4);
@@ -126,7 +141,8 @@ export function identify(dir: string): (Place & { legacyKey: string }) | null {
     const local = map[d];
     if (local && LOCAL_KEY.test(local))
       return { key: `local:${local}`, legacyKey: `local:${local}`, root: d, name: local };
-    if (found || path.dirname(d) === d) return null;
+    // Git gave no answer inside what looks like a repository (its config is broken, or it is not trusted): it is not the outer folder's
+    if (found || path.dirname(d) === d || fs.existsSync(path.join(d, ".git"))) return null;
   }
 }
 
@@ -164,8 +180,8 @@ export function checkLocalName(name: string): void {
     throw new Error(`Use only lowercase letters, digits, and . _ - in the name: ${outside(name)}`);
 }
 
-/** The top of the git repository dir is in, or null outside git */
-export const repositoryRoot = (dir: string): string | null => top(path.resolve(dir));
+/** The top of the git repository dir is in, or null outside git and when git did not answer in time */
+export const repositoryRoot = (dir: string): string | null => top(path.resolve(dir)) ?? null;
 
 /** Names a project without a remote on this machine. */
 export function nameLocal(dir: string, name: string): Place {
@@ -177,6 +193,12 @@ export function nameLocal(dir: string, name: string): Place {
       `${outside(place.root)} has a git remote, so its key is ${outside(place.key)}. Add it without --name.`,
     );
   const root = rootOf(dir);
+  // identify gives null for a remote git was too slow to read, too
+  if (!place)
+    answered(
+      dir,
+      ask((limits) => originUrl(root, limits)),
+    );
   // **Create the directory first.** init creates ~/.sphica/, but a user may name a project before that.
   // Writing without it fails with ENOENT, and the project cannot be named.
   fs.mkdirSync(path.dirname(localFile()), { recursive: true, mode: 0o700 });

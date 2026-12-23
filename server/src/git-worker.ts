@@ -10,12 +10,11 @@ import os from "node:os";
 import path from "node:path";
 import {
   commitOf,
-  commonDir,
-  configGet,
+  configValues,
   DIFF_OPTIONS,
   gitEnv,
   gitOptions,
-  gitPath,
+  gitPlaces,
   SAFE_KEYS,
   startDir,
   unbornHead,
@@ -166,8 +165,7 @@ export function isolatedConfig(values: Partial<Record<keyof typeof SAFE_KEYS, st
 }
 
 /** The global ignore file git would read: core.excludesFile, else git/ignore under XDG_CONFIG_HOME or ~/.config */
-function excludesFile(root: string, limits: { timeout: number }): string | null {
-  const set = configGet(root, "core.excludesFile", limits);
+function excludesFile(root: string, set: string | null): string | null {
   // Set but empty: git reads no global ignore file at all
   if (set === "") return null;
   if (set) return set.startsWith("~/") ? path.join(os.homedir(), set.slice(2)) : path.resolve(root, set);
@@ -193,11 +191,10 @@ function prepare(
     head = "ref: refs/heads/sphica-unborn";
   }
   fs.writeFileSync(path.join(iso, "HEAD"), `${head}\n`);
-  const values = Object.fromEntries(
-    (Object.keys(SAFE_KEYS) as (keyof typeof SAFE_KEYS)[]).map((k) => [k, configGet(root, k, remaining())]),
-  );
+  const values = configValues(root, remaining);
   fs.writeFileSync(path.join(iso, "config"), isolatedConfig(values));
-  const index = gitPath(root, "index", remaining());
+  const { common, paths } = gitPlaces(root, remaining);
+  const index = paths.index;
   // The copy keeps the index's modification time: git trusts an entry as unchanged only when the file is older than the index, and a
   // copy stamped now would hide a change made just before it
   const copyIndex = (from: string, name: string) => {
@@ -213,17 +210,17 @@ function prepare(
     .filter((n) => /^sharedindex\.[0-9a-f]{40,64}$/.test(n)))
     copyIndex(path.join(path.dirname(index), name), name);
   for (const name of ["info/exclude", "info/attributes", "info/sparse-checkout"] as const) {
-    const bytes = readLimited(gitPath(root, name, remaining()), FILE_LIMIT);
+    const bytes = readLimited(paths[name], FILE_LIMIT);
     if (bytes) fs.writeFileSync(path.join(iso, name), bytes);
   }
   const ignore = path.join(iso, "global-ignore");
-  const global = excludesFile(root, remaining());
+  const global = excludesFile(root, values["core.excludesFile"]);
   fs.writeFileSync(ignore, (global && readLimited(global, FILE_LIMIT)) ?? "");
   return {
     env: gitEnv({
       GIT_DIR: iso,
       GIT_WORK_TREE: root,
-      GIT_OBJECT_DIRECTORY: path.join(commonDir(root, remaining()), "objects"),
+      GIT_OBJECT_DIRECTORY: path.join(common, "objects"),
       GIT_CONFIG_NOSYSTEM: "1",
       // Git for Windows opens /dev/null as nul but cannot open \\.\nul, what os.devNull gives there
       GIT_CONFIG_GLOBAL: "/dev/null",

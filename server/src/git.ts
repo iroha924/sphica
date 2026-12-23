@@ -70,6 +70,8 @@ export function startDir(): string {
 }
 
 function run(root: string, args: string[], { max = 1024 * 1024, timeout = 10_000 }: Limits = {}): Buffer {
+  // Node takes a timeout of 0 as no limit at all, so a caller with no time left would wait for ever
+  if (timeout <= 0) throw Object.assign(new Error("no time left for git"), { code: "ETIMEDOUT" });
   return execFileSync("git", ["-C", root, ...gitOptions(), ...args], {
     cwd: startDir(),
     env: gitEnv(),
@@ -123,13 +125,15 @@ export const baseRef = (root: string, which: "origin/HEAD" | "upstream", limits?
 export const mergeBase = (root: string, a: string, b: string, limits?: Limits): string =>
   text(root, ["merge-base", revision(a), revision(b)], limits).trim();
 
-/** Whether commit a is an ancestor of commit b; false when git cannot tell */
+/** Whether commit a is an ancestor of commit b; throws when git cannot tell */
 export function isAncestor(root: string, a: string, b: string, limits?: Limits): boolean {
   try {
     run(root, ["merge-base", "--is-ancestor", objectId(a), objectId(b)], limits);
     return true;
-  } catch {
-    return false;
+  } catch (e) {
+    // git exits 1 for no; anything else (a timeout, a missing commit) tells nothing
+    if ((e as { status?: number | null }).status === 1) return false;
+    throw e;
   }
 }
 
@@ -167,16 +171,37 @@ export function listFiles(
   return list(text(root, ["ls-files", "-z", ...which, "--", ...pathspecs], limits));
 }
 
+const GIT_PATHS = ["index", "info/exclude", "info/attributes", "info/sparse-checkout"] as const;
+
 /** Where a file of the repository's git directory is (`index`, `info/exclude`), as git resolves it for linked work trees */
-export const gitPath = (
-  root: string,
-  name: "index" | "info/exclude" | "info/attributes" | "info/sparse-checkout",
-  limits?: Limits,
-): string => path.resolve(root, text(root, ["rev-parse", "--git-path", name], limits).replace(/\n$/, ""));
+const gitPath = (root: string, name: (typeof GIT_PATHS)[number], limits?: Limits): string =>
+  path.resolve(root, text(root, ["rev-parse", "--git-path", name], limits).replace(/\n$/, ""));
 
 /** The git directory linked work trees share, which holds the objects */
-export const commonDir = (root: string, limits?: Limits): string =>
+const commonDir = (root: string, limits?: Limits): string =>
   path.resolve(root, text(root, ["rev-parse", "--git-common-dir"], limits).replace(/\n$/, ""));
+
+/** commonDir and gitPath for each of GIT_PATHS, from one git: on Windows starting a process costs more than the answer */
+export function gitPlaces(
+  root: string,
+  limits: () => Limits,
+): { common: string; paths: Record<(typeof GIT_PATHS)[number], string> } {
+  const asked = GIT_PATHS.flatMap((name) => ["--git-path", name]);
+  const lines = text(root, ["rev-parse", "--git-common-dir", ...asked], limits()).split("\n");
+  // One line each, and the end of the last. A directory with a newline in its name gives more, so each is asked for alone
+  const got =
+    lines.length === GIT_PATHS.length + 2
+      ? lines.slice(0, -1).map((p) => path.resolve(root, p))
+      : [commonDir(root, limits()), ...GIT_PATHS.map((name) => gitPath(root, name, limits()))];
+  const [common = "", ...paths] = got;
+  return {
+    common,
+    paths: Object.fromEntries(GIT_PATHS.map((name, i) => [name, paths[i] ?? ""])) as Record<
+      (typeof GIT_PATHS)[number],
+      string
+    >,
+  };
+}
 
 /** Whether HEAD names a branch that has no commit yet; false when HEAD is detached, its branch exists, or git cannot tell */
 export function unbornHead(root: string, limits?: Limits): boolean {
@@ -233,6 +258,63 @@ export function configGet(root: string, key: keyof typeof SAFE_KEYS, limits?: Li
   }
 }
 
+type SafeKey = keyof typeof SAFE_KEYS;
+
+/** The last value of each key that is set, from one git; a key written with no value is null. Throws when git cannot read them as asked */
+function configSet(
+  root: string,
+  keys: SafeKey[],
+  type: string[],
+  limits: Limits,
+): Map<SafeKey, string | null> {
+  // git gives the names in lower case
+  const names = new Map(keys.map((k) => [k.toLowerCase(), k]));
+  const pattern = `^(${[...names.keys()].map((k) => k.replaceAll(".", "\\.")).join("|")})$`;
+  let out: string;
+  try {
+    out = text(root, ["config", "-z", ...type, "--get-regexp", pattern], limits);
+  } catch (e) {
+    // git config exits 1 when no key is set
+    if ((e as { status?: number | null }).status === 1) return new Map();
+    throw e;
+  }
+  const values = new Map<SafeKey, string | null>();
+  for (const entry of list(out)) {
+    const cut = entry.indexOf("\n");
+    const key = names.get(cut < 0 ? entry : entry.slice(0, cut));
+    if (key) values.set(key, cut < 0 ? null : entry.slice(cut + 1));
+  }
+  return values;
+}
+
+/**
+ * Every SAFE_KEYS value as configGet reads it, from two gits when the values are ordinary ones. A value git would have to interpret
+ * (a boolean in another spelling, a path) is asked for alone, so the reading stays git's.
+ */
+export function configValues(root: string, limits: () => Limits): Record<SafeKey, string | null> {
+  const keys = Object.keys(SAFE_KEYS) as SafeKey[];
+  const values = Object.fromEntries(keys.map((k) => [k, null])) as Record<SafeKey, string | null>;
+  const bools = keys.filter((k) => SAFE_KEYS[k] === "bool");
+  try {
+    for (const [k, v] of configSet(root, bools, ["--type=bool"], limits())) values[k] = v;
+  } catch (e) {
+    if (unreadOf(e).unread === "timeout") throw e;
+    // One value that is no boolean fails them all together
+    for (const k of bools) values[k] = configGet(root, k, limits());
+  }
+  const others = keys.filter((k) => SAFE_KEYS[k] !== "bool");
+  for (const [k, v] of configSet(root, others, [], limits())) {
+    const plain =
+      SAFE_KEYS[k] === "text"
+        ? true
+        : k === "core.autocrlf"
+          ? /^(true|false|input)$/i.test(v ?? "")
+          : v === "";
+    values[k] = plain ? (v ?? "") : configGet(root, k, limits());
+  }
+  return values;
+}
+
 /** The URL of the origin remote; throws when there is none */
 export const originUrl = (root: string, limits?: Limits): string =>
   text(root, ["remote", "get-url", "origin"], limits).trim();
@@ -261,12 +343,12 @@ export function repoFiles(root: string): string[] | null {
 }
 
 /**
- * `git status --porcelain=v2 -z --untracked-files=all` of the work tree, read in the git worker; null when it fails or misses the
- * deadline
+ * `git status --porcelain=v2 -z --untracked-files=all` of the work tree, read in the git worker, or why it could not
+ * be read
  */
-export async function worktreeStatus(root: string, deadline: number): Promise<string | null> {
+export async function worktreeStatus(root: string, deadline: number): Promise<string | Unread> {
   const out = await inIsolation(root, [{ kind: "status" }], { deadline, max: 16 * 1024 * 1024 });
-  return Array.isArray(out) ? (out[0] ?? null) : null;
+  return Array.isArray(out) ? (out[0] ?? { unread: "failed" }) : out;
 }
 
 /**
@@ -377,6 +459,7 @@ export function inIsolation(
   ops: WorktreeOp[],
   { deadline, max }: { deadline: number; max: number },
 ): Promise<string[] | Unread> {
+  if (deadline <= 0) return Promise.resolve({ unread: "timeout" });
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
