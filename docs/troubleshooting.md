@@ -15,6 +15,7 @@ Run `/sphica:doctor` first (`$sphica:doctor` in Codex). It shows which part is o
   - Claude Code older than 2.1.139 skips Sphica's hooks without a word, so nothing is captured or delivered. `/sphica:doctor` flags it.
   - The "Codex hooks" line shows how many hooks are trusted (for Codex 0.160.0).
 - **A hook times out, or each turn starts slowly.** The "Hooks" line of `/sphica:doctor` shows the hooks that were cut off and the slowest one in the last 7 days, with the step each was on. When git is too slow to list the changed files, your messages are still kept, and the turn lacks some or all of the files `git status` would have shown. When git takes over 5 seconds even to say which repository it is, the turn is not recorded, and the line shows `project (timeout)`.
+- **Search and the record tools stop with "expects revision" after an update.** The update changed the database's format. Update Sphica in both hosts, reload or close the open sessions, then run `/sphica:init` once, in any registered repository. It backs up the database first. Conversations are recorded meanwhile.
 - **Codex skips Sphica's hooks after an update.** Codex asks for trust again when an update changes a hook: open `/hooks` and trust them.
 - **The MCP servers report an older version.** Restart the session, or run `/reload-plugins` in Claude Code.
 - **A search finds nothing.** Search matches words. Try other words, the other language, an identifier, or fewer words. Ask the agent to check `status`: sessions not traced yet are searchable only as captured text.

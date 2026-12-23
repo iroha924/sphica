@@ -64,13 +64,14 @@ base: main
 
 HTTPS で記録したものが SSH で開いても見つかることを、受け入れケースと文書に残す。
 
-- [ ] T05: 受け入れケースと英日の文書を足す
+- [x] T05: 受け入れケースと英日の文書を足す
   - 種別: 追加
   - 計画: S4
   - 依存: T04（統合まで含めた動きを書く）
   - 変更: `server/evals/acceptance/cases.json`, `server/evals/acceptance/driver.ts`, `server/test/acceptance-cases.test.ts`, `docs/data.md`, `docs/ja/data.md`, `docs/troubleshooting.md`, `docs/ja/troubleshooting.md`
   - 完了条件: `mise exec -- bun run acceptance` → 新しいケースを含めてすべて pass
   - コミット: `test(acceptance): find records from either remote form, and document it (T05)`
+  - 結果: `bun run acceptance` → 150 件 pass。`bun run check`・`unit`・`sql:live`・`hooks:live`・`codex-trust:live` は終了コード 0
 
 ## 記録
 

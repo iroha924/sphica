@@ -22,7 +22,8 @@
     "as_of": "export the evaluation snapshot as of a time and query it",
     "overview": "call the MCP overview tool (view live, look, or delivery) in the temp repository",
     "export": "check the save path and build the export document of the chosen decisions, as the read server's export tool does",
-    "set_remote": "point the temp repository's origin at another spelling of its remote"
+    "set_remote": "point the temp repository's origin at another spelling of its remote, or at another remote",
+    "register_remote": "point the temp repository's origin at another remote and run init there"
   },
   "cases": [
     {
@@ -3374,6 +3375,18 @@
         { "adoption_count": { "of": "trace:s-ja-asked-scope/coverage-one-node", "count": 1 } },
         { "check_problem_absent": "is older than the proposal it cites" }
       ]
+    },
+    {
+      "id": "capture-22",
+      "layer": "capture",
+      "lang": "ja",
+      "summary": "An Azure DevOps repository registered over HTTPS keeps the session of a clone whose remote is the SSH form",
+      "given": [
+        { "register_remote": "https://example@dev.azure.com/example/Books/_git/Tsundoku" },
+        { "set_remote": "git@ssh.dev.azure.com:v3/example/Books/Tsundoku" }
+      ],
+      "when": { "capture": "s-ja-storage" },
+      "then": [{ "source_search": { "query": "Postgres SQLite", "hits": 1 } }]
     },
     {
       "id": "forget-01",
