@@ -302,8 +302,8 @@ const INJECTED = [
 ];
 
 /**
- * The words of a prompt the owner typed: without the host's reminders before them, or "" when nothing the owner wrote is left. What is
- * recorded as the owner's and what brings up records both go through here, so neither takes a notice or another agent's message for them.
+ * The words of a prompt the owner typed: without the host's reminders before them, or "" when nothing the owner wrote is left. Recording
+ * a live prompt and bringing up records for it both go through here, so neither takes a notice or another agent's message for the owner's.
  */
 export function ownerWords(prompt: string): string {
   const rest = withoutHost(prompt);

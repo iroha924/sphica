@@ -1835,6 +1835,11 @@ test("a katakana word the splitter cuts counts as one word of the question, not 
       market: "プラグインの配布はマーケットプレイスで行う。",
       session: "セッションの期限は 30 日にする。",
       migration: "マイグレーションが失敗したら戻す。",
+      test: "テストの削除は禁止する。",
+      log: "ログの保存は 30 日。",
+      key: "キーの変更は週に一度にする。",
+      point: "認証で注意するポイントをまとめる。",
+      space: "スペースの数は 2 にする。",
     };
     const ids = Object.fromEntries(
       Object.entries(texts).map(([k, text]) => [k, message(db, p, { id: k, text })]),
@@ -1854,11 +1859,24 @@ test("a katakana word the splitter cuts counts as one word of the question, not 
     assert.deepEqual((await find("リポジトリ")).keys.sort(), ["held", "repo"]);
     assert.deepEqual((await find("トークン ログ")).keys, ["token"], "a word inside a longer one is held");
     assert.deepEqual((await find("プラグインマーケットプレイス")).keys, ["market"], "words written apart");
-    // Several words in one run: a record that names only one of them is still found
-    assert.deepEqual((await find("ログインセッション 期限")).keys, ["session"]);
-    assert.deepEqual((await find("セッションスタートフック")).keys, ["session"]);
-    assert.deepEqual((await find("アクセストークン")).keys, ["token"]);
-    assert.deepEqual((await find("データベースマイグレーション 失敗")).keys, ["migration"]);
+    // Several words in one run: a record that names only one of them is found as before
+    for (const [q, key] of [
+      ["ログインセッション 期限", "session"],
+      ["データベースマイグレーション 失敗", "migration"],
+      ["テストデータ 削除", "test"],
+      ["エラーログ 保存", "log"],
+      ["ログキー 保存", "log"],
+      ["キャッシュキー 変更", "key"],
+    ] as const)
+      assert.deepEqual((await find(q)).keys, [key], q);
+    // A long fragment is not the word, and one word shared by two runs is not two
+    for (const q of [
+      "エンドポイント",
+      "ネームスペース",
+      "セッションスタート セッションエンド",
+      "ログインセッション セッション 上限",
+    ])
+      assert.deepEqual((await find(q)).keys, [], q);
     const src = await searchSources(db.reader, p, "未登録 リポジトリ 知らせ", 5);
     assert.deepEqual([src.hits.map((h) => h.id), src.terms], [[ids.held], ["未登録", "リポジトリ", "知"]]);
   } finally {

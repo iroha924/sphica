@@ -1446,7 +1446,7 @@
       "id": "retrieval-18",
       "layer": "retrieval",
       "lang": "ja>ja",
-      "summary": "A katakana word counts as one word of the question however the splitter cuts it, and one of several words written together is enough",
+      "summary": "A katakana word counts as one word of the question when the splitter cuts it into fragments, and one of several words written together is still found",
       "given": [
         {
           "capture": "s-ja-storage"

@@ -2,12 +2,9 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// Automatic delivery of past records into Claude Code and Codex: at session start (current work and a few broad constraints; a subagent or child
-// thread gets one line asking it to search, and a run another agent started gets nothing at its start or on its reads), before an edit or a read
-// (the active records anchored to that path; a read shows each once per session, and says once when it has no room for any), and on the owner's own prompt (only when it names a record's code
-// symbol, path, or option exactly), and before the user's own review command (the records its local change touches; review-bridge.ts).
-// A shell call that runs a dead end's command is stopped once per conversation, with the dead end as the reason. Only active, supported, sourced records without an unresolved conflict are delivered; candidates never are. What was delivered is logged
-// through the capture connection (never the text). Every failure leaves the host running: the hook prints nothing and exits 0.
+// Automatic delivery of past records into Claude Code and Codex (docs/delivery.md has when and what). Only active, supported, sourced
+// records without an unresolved conflict are delivered, never candidates. What was delivered is logged through the capture connection,
+// never the text. Every failure leaves the host running: the hook prints nothing and exits 0.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

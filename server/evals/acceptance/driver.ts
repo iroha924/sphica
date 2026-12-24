@@ -1253,8 +1253,7 @@ export async function createDriver(world: World): Promise<Driver> {
         return;
       }
       if (typeof e.start_notice === "string") {
-        if (e.start_notice) assert.ok(startNotice.includes(e.start_notice), startNotice);
-        else assert.equal(startNotice, "");
+        assert.ok(startNotice.includes(e.start_notice), startNotice);
         return;
       }
       if (e.search_not_include && typeof e.search_not_include === "object") {

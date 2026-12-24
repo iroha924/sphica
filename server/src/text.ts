@@ -56,8 +56,7 @@ const termOf = (w: string): string | null =>
     : (OKURIGANA.exec(w)?.[1] ?? singular(w));
 
 /**
- * Returns search terms in order of appearance (with duplicates). Indexes and queries use the same rules, except that queries (queryWords)
- * leave out the parts of a name, as parts = false does here, so a name in a question counts once.
+ * Returns search terms in order of appearance (with duplicates); parts = false leaves out the parts of a name, as queryWords does.
  * **Changing the rules leaves existing indexes as they were.** A PR that changes them raises the schema revision and ships a migration that rebuilds
  * the indexes as reindex() in admin.ts does (server/test/terms-golden.test.ts fails until it is decided).
  */
@@ -134,16 +133,16 @@ const QUESTION = new Set([
 const FOLDED_QUESTION = new Set([...QUESTION].flatMap((w) => terms(w)));
 
 const MAX_QUERY_TERMS = 24;
-// The long vowel mark is no script's own
-const KATAKANA = /^[\p{Script=Katakana}\u30fc]+$/u;
+// A piece of katakana short enough to be a fragment of a word. The long vowel mark is no script's own
+const FRAGMENT = /^[\p{Script=Katakana}\u30fc]{1,2}$/u;
 
 /** One word of a question: as shown, and the index terms it is made of */
 export type QueryWord = { word: string; terms: string[] };
 
 /**
  * A question's content words, each once, in order, without question framing; a name in it counts once, whole, so its parts never weigh in.
- * The splitter cuts many katakana words into pieces (a "repository" into three), so pieces in a row are one word: counted one by one,
- * they would let a record holding that word alone seem to hold most of a short question.
+ * The splitter cuts some katakana words into fragments (a "repository" into three): counted one by one, they let a record holding that
+ * word alone seem to hold most of a short question. Only fragments around a single character are joined, which is never a word itself.
  */
 export function queryWords(question: string): QueryWord[] {
   const norm = question.normalize("NFKC").toLowerCase();
@@ -152,17 +151,19 @@ export function queryWords(question: string): QueryWord[] {
   const add = (word: string, pieces: string[]) => {
     if (FOLDED_QUESTION.has(word)) return;
     const fit = pieces.filter((t) => used.has(t) || (used.size < MAX_QUERY_TERMS && used.add(t)));
-    if (fit.length && !out.has(word)) out.set(word, fit);
+    // The same word can be cut otherwise the second time: ask the index for both
+    if (fit.length) out.set(word, [...new Set([...(out.get(word) ?? []), ...fit])]);
   };
   let cut = { word: "", pieces: [] as string[] };
   const close = () => {
-    const [only, ...more] = new Set(cut.pieces);
-    if (only !== undefined) add(more.length ? cut.word : only, [only, ...more]);
+    if (cut.pieces.length > 1 && cut.pieces.some((t) => t.length === 1))
+      add(cut.word, [...new Set(cut.pieces)]);
+    else for (const t of cut.pieces) add(t, [t]);
     cut = { word: "", pieces: [] };
   };
   for (const s of segmenter.segment(norm)) {
     const term = s.isWordLike ? termOf(s.segment.trim()) : null;
-    if (KATAKANA.test(s.segment)) {
+    if (FRAGMENT.test(s.segment)) {
       cut.word += s.segment;
       if (term !== null) cut.pieces.push(term);
       continue;
@@ -183,21 +184,13 @@ export const queryTerms = (question: string): string[] => [
   ...new Set(queryWords(question).flatMap((w) => w.terms)),
 ];
 
-/** From this length on, a piece of a katakana run is taken for a word of its own, not a fragment of one */
-const WHOLE_WORD = 4;
-
-/**
- * Which of a question's words a text holds. The splitter cannot tell one katakana word from several written together, so a run it cut is
- * held as written, by most of its pieces, or by one piece long enough to be a word: a record often names only one of the words.
- */
+/** Which of a question's words a text holds: all its terms, or a joined word as written, which the splitter can cut otherwise there */
 export function heldBy(text: string): (w: QueryWord) => boolean {
   const held = new Set(terms(text));
   let flat: string | undefined;
   return (w) => {
-    const has = w.terms.filter((t) => held.has(t));
-    if (has.length * 2 > w.terms.length) return true;
+    if (w.terms.every((t) => held.has(t))) return true;
     if (w.terms.length === 1) return false;
-    if (has.some((t) => t.length >= WHOLE_WORD)) return true;
     flat ??= text.normalize("NFKC").toLowerCase();
     return flat.includes(w.word);
   };
