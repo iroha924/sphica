@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // Search over records (units) and retained sources. Ranked word search (FTS5 bm25) finds candidates; a candidate counts as a hit only
-// when it holds more than half of the question's content words (text.ts queryWords). Weaker matches are counted, not shown, so a question
-// with no answer comes back empty instead of returning whatever shares one word with it. Only when nothing is a hit are the few closest
-// of them named, apart from any hit.
+// when it holds more than half of the question's content words (text.ts queryWords). Weaker matches are counted, not shown, or a question
+// with no answer would return whatever shares one word with it; with no hit at all, the few closest are named apart.
 
 import { type SqlBool, sql } from "kysely";
 import { AI_DECIDED, AUTHORITY, type Authority, authorityOf } from "./authority.ts";
@@ -133,16 +132,11 @@ type Ranked = UnitHit & { rank: number };
 const CLOSE_SHOWN = 3;
 /** One shared word is what most records have in common with a question that has no answer; two seldom are */
 const CLOSE_WORDS = 2;
-/** The weaker matches worth naming when nothing was a hit, most words held first */
+/** The weaker matches worth naming when nothing was a hit, most words held first. Only records in force: nothing here leads on from an old one */
 const closest = (weak: Ranked[]): Ranked[] =>
   weak
-    .filter((h) => h.matched.length >= CLOSE_WORDS)
-    .sort(
-      (a, b) =>
-        b.matched.length - a.matched.length ||
-        (LIFE_ORDER[a.lifecycle] ?? 9) - (LIFE_ORDER[b.lifecycle] ?? 9) ||
-        a.rank - b.rank,
-    )
+    .filter((h) => h.lifecycle === "active" && h.matched.length >= CLOSE_WORDS)
+    .sort((a, b) => b.matched.length - a.matched.length || a.rank - b.rank)
     .slice(0, CLOSE_SHOWN);
 
 const strong = (matched: number, of: number) => matched * 2 > of;
@@ -242,7 +236,7 @@ export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): P
   return {
     ...(hits.length ? { hits: views, close: [] } : { hits: [], close: views }),
     weaker,
-    terms: wanted.map((w) => w.word),
+    terms: words,
     stopped,
     read,
   };

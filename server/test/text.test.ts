@@ -111,6 +111,10 @@ test("query terms drop question framing and keep each subject word once", () => 
     ["ファイルゴミ箱の扱い", ["ファイル", "ゴミ箱", "扱"]],
   ] as const)
     assert.deepEqual(queryTerms(q), want);
+  // A run with more pieces than the cap is asked for by its first ones, not left out whole
+  const long =
+    "リポジトリマーケットプレイスログインセッションデータベースマイグレーションアクセストークンプラグインフックサブエージェントレートリミットワークフローコミットメッセージ";
+  assert.equal(queryTerms(long).length, 24);
 });
 
 // Segmenter splits `docs.ts` and `OT-123`. Questions with ids only match on the whole token.

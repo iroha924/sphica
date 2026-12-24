@@ -1443,6 +1443,136 @@
       ]
     },
     {
+      "id": "retrieval-18",
+      "layer": "retrieval",
+      "lang": "ja>ja",
+      "summary": "A katakana word counts as one word of the question however the splitter cuts it, and one of several words written together is enough",
+      "given": [
+        {
+          "capture": "s-ja-storage"
+        },
+        {
+          "trace": {
+            "session": "s-ja-storage",
+            "record": {
+              "units": [
+                {
+                  "key": "place",
+                  "kind": "finding",
+                  "text": "リポジトリの置き場所は人によって違う。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ]
+                },
+                {
+                  "key": "held",
+                  "kind": "finding",
+                  "text": "未登録のリポジトリの記録は待たせる。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ]
+                },
+                {
+                  "key": "session",
+                  "kind": "finding",
+                  "text": "セッションの期限は 30 日にする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "when": {
+        "search": {
+          "query": "未登録 リポジトリ 知らせ"
+        }
+      },
+      "then": [
+        {
+          "hits_include": "trace:s-ja-storage/held",
+          "within": 1
+        },
+        {
+          "hits_exclude": "trace:s-ja-storage/place"
+        },
+        {
+          "search": {
+            "query": "ログインセッション 期限",
+            "top_active_is": "trace:s-ja-storage/session"
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieval-19",
+      "layer": "retrieval",
+      "lang": "ja>ja",
+      "summary": "A search with no hit names the record holding two of its words apart from hits, and not the one holding a single word",
+      "given": [
+        {
+          "capture": "s-ja-storage"
+        },
+        {
+          "trace": {
+            "session": "s-ja-storage",
+            "record": {
+              "units": [
+                {
+                  "key": "two",
+                  "kind": "finding",
+                  "text": "記録の期限は 30 日にする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ]
+                },
+                {
+                  "key": "one",
+                  "kind": "finding",
+                  "text": "期限の表示は後回しにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "when": {
+        "search": {
+          "query": "期限 記録 課金 請求 返金"
+        }
+      },
+      "then": [
+        {
+          "closest_are": ["trace:s-ja-storage/two"]
+        }
+      ]
+    },
+    {
       "id": "injection-01",
       "layer": "injection",
       "lang": "ja>ja",
@@ -3387,6 +3517,28 @@
       ],
       "when": { "capture": "s-ja-storage" },
       "then": [{ "source_search": { "query": "Postgres SQLite", "hits": 1 } }]
+    },
+    {
+      "id": "capture-23",
+      "layer": "capture",
+      "lang": "ja",
+      "summary": "Once a session's recordings wait for an unregistered repository, the next session's start says so",
+      "given": [
+        {
+          "set_remote": "https://github.com/example/unregistered.git"
+        },
+        {
+          "capture": "s-ja-storage"
+        }
+      ],
+      "when": {
+        "capture": "s-ja-telemetry"
+      },
+      "then": [
+        {
+          "start_notice": "this repository is not registered"
+        }
+      ]
     },
     {
       "id": "forget-01",

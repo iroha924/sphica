@@ -35,13 +35,8 @@ const fileOf = (kind: string, key: string, top: string): string =>
   path.join(top, kind, sha256(key).toString("hex").slice(0, 24));
 
 /** Whether markOnce already marked the key, without marking it */
-export function marked(kind: string, key: string, top: string = marksDir()): boolean {
-  try {
-    return ours(top) && fs.existsSync(fileOf(kind, key, top));
-  } catch {
-    return false;
-  }
-}
+export const marked = (kind: string, key: string, top: string): boolean =>
+  fs.existsSync(fileOf(kind, key, top));
 
 /**
  * Marks a key once. True the first time; only an existing mark in this user's own directory counts as seen, so a directory that

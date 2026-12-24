@@ -31,7 +31,7 @@ import type { Kysely } from "kysely";
 import { childThread, codexThread, ownThread } from "./codex-log.ts";
 import type { DB } from "./db-types.ts";
 import { openWriter } from "./db-write.ts";
-import { dbFile, inTransaction, iso, openReader, sqliteCode } from "./db.ts";
+import { dbFile, inTransaction, iso, sqliteCode } from "./db.ts";
 import { type GitTime, type HookRun, quietRun, startRun } from "./hook-log.ts";
 import { type Host, sessionId } from "./knowledge.ts";
 import { marked, markOnce } from "./once.ts";
@@ -391,10 +391,9 @@ const toldDir = (): string => path.join(sphicaHome(), "told");
 
 /** Whether the database holds the project. Unreadable counts as held: a notice that may be wrong is not worth giving */
 async function isRegistered(key: string): Promise<boolean> {
-  if (!fs.existsSync(dbFile())) return false;
-  let db: ReturnType<typeof openReader> | undefined;
+  let db: ReturnType<typeof openWriter> | undefined;
   try {
-    db = openReader();
+    db = openWriter("capture");
     return (await projectId(db, key)) !== null;
   } catch {
     return true;
@@ -696,9 +695,11 @@ export async function onHook(
     // No starting point here: at startup this runs in the background and may finish after the first prompt's, and after a compaction
     // the running turn keeps its own.
     attempt(pruneBaselines);
+    // A codex exec run shows its notice to nobody, and it is said only once
+    const unseen = host === "codex" && codexThread(input)?.originator === "codex_exec";
     return {
       flush: false,
-      notice: captureNotice() ?? (await unregisteredNotice(input.cwd ?? process.cwd(), run)),
+      notice: captureNotice() ?? (unseen ? null : await unregisteredNotice(input.cwd ?? process.cwd(), run)),
     };
   }
   // Interrupt is cut off after at most 3 seconds. No new records are made, so only the queue is sent without checking git or the project.

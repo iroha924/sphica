@@ -78,20 +78,23 @@ const leftOut = (n: number) =>
 /** Ends the note of a read that showed no record: the note alone comes once, so an agent that is told nothing later must not take it for none */
 export const QUIET =
   "Said once in this conversation: from here on, a call whose records do not fit shows nothing, so search with path before you change a file.";
-/**
- * All a subagent or child thread is given at its start, in Sphica's own words: it starts without the conversation where Sphica's tools were
- * introduced, and the work items and broad constraints shown there were seldom of use to it.
- */
-const SEARCH_FIRST = "Sphica: before choosing an approach, search Sphica's past records for it.";
-const SUBAGENT_START: Plan = {
-  text: SEARCH_FIRST,
-  note: SEARCH_FIRST,
+/** A call with nothing to show */
+const NOTHING: Plan = {
+  text: "",
+  note: "",
   units: [],
   eligible: 0,
   omitted: 0,
   path: null,
   reason: null,
 };
+
+/**
+ * All a subagent or child thread is given at its start, in Sphica's own words: it starts without the conversation where Sphica's tools were
+ * introduced, and the work items and broad constraints shown there were seldom of use to it.
+ */
+const SEARCH_FIRST = "Sphica: before choosing an approach, search Sphica's past records for it.";
+const SUBAGENT_START: Plan = { ...NOTHING, text: SEARCH_FIRST, note: SEARCH_FIRST };
 const workLeftOut = (n: number) =>
   n > 0
     ? `- ${n} more work item${n === 1 ? "" : "s"} not shown: Sphica's status lists the 5 most recently updated.`
@@ -502,17 +505,6 @@ async function toldNoRoom(
   return row !== undefined;
 }
 
-/** A call with nothing to show */
-const NOTHING: Plan = {
-  text: "",
-  note: "",
-  units: [],
-  eligible: 0,
-  omitted: 0,
-  path: null,
-  reason: null,
-};
-
 /**
  * Before a read: the decisions and constraints anchored to the path that this conversation has not been shown since its context last
  * restarted, within the read budget left for it. Deduplication reads the delivery log, so it is best effort (a failed log or concurrent
@@ -906,16 +898,7 @@ async function onPrompt(db: Reads, projectId: number, root: string, prompt: stri
 }
 
 /** A held-back session start: nothing shown, logged as suppressed */
-const HELD: Plan = {
-  text: "",
-  note: "",
-  units: [],
-  eligible: 0,
-  omitted: 0,
-  path: null,
-  reason: null,
-  outcome: "suppressed",
-};
+const HELD: Plan = { ...NOTHING, outcome: "suppressed" };
 
 /** How long after a Codex hook starts its review may go on reading the change, inside the 5 seconds Codex gives a tool hook */
 const REVIEW_MS = 3500;

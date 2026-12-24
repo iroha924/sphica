@@ -56,8 +56,8 @@ const termOf = (w: string): string | null =>
     : (OKURIGANA.exec(w)?.[1] ?? singular(w));
 
 /**
- * Returns search terms in order of appearance (with duplicates). Indexes and queries use the same rules, except that queries leave out the parts
- * of a name (parts = false), so a name in a question counts once.
+ * Returns search terms in order of appearance (with duplicates). Indexes and queries use the same rules, except that queries (queryWords)
+ * leave out the parts of a name, as parts = false does here, so a name in a question counts once.
  * **Changing the rules leaves existing indexes as they were.** A PR that changes them raises the schema revision and ships a migration that rebuilds
  * the indexes as reindex() in admin.ts does (server/test/terms-golden.test.ts fails until it is decided).
  */
@@ -135,47 +135,40 @@ const FOLDED_QUESTION = new Set([...QUESTION].flatMap((w) => terms(w)));
 
 const MAX_QUERY_TERMS = 24;
 // The long vowel mark is no script's own
-const KATAKANA_RUN = /[\p{Script=Katakana}\u30fc]{2,}/gu;
+const KATAKANA = /^[\p{Script=Katakana}\u30fc]+$/u;
 
 /** One word of a question: as shown, and the index terms it is made of */
 export type QueryWord = { word: string; terms: string[] };
 
 /**
  * A question's content words, each once, in order, without question framing; a name in it counts once, whole, so its parts never weigh in.
- * The splitter cuts many katakana words into pieces (a "repository" into three), so a run it cut is one word: counted by its pieces, a
- * record holding that word alone would seem to hold most of a short question.
+ * The splitter cuts many katakana words into pieces (a "repository" into three), so pieces in a row are one word: counted one by one,
+ * they would let a record holding that word alone seem to hold most of a short question.
  */
 export function queryWords(question: string): QueryWord[] {
   const norm = question.normalize("NFKC").toLowerCase();
-  const runs = [...norm.matchAll(KATAKANA_RUN)].map((m) => ({ at: m.index, end: m.index + m[0].length }));
   const out = new Map<string, string[]>();
-  let used = 0;
+  const used = new Set<string>();
   const add = (word: string, pieces: string[]) => {
-    if (!pieces.length || out.has(word) || FOLDED_QUESTION.has(word)) return;
-    if (used + pieces.length > MAX_QUERY_TERMS) return;
-    used += pieces.length;
-    out.set(word, pieces);
+    if (FOLDED_QUESTION.has(word)) return;
+    const fit = pieces.filter((t) => used.has(t) || (used.size < MAX_QUERY_TERMS && used.add(t)));
+    if (fit.length && !out.has(word)) out.set(word, fit);
   };
-  /** The pieces of the run being read, and the part of the question they cover */
-  let open = { at: 0, end: 0, pieces: [] as string[] };
+  let cut = { word: "", pieces: [] as string[] };
   const close = () => {
-    const [only, ...more] = [...new Set(open.pieces)];
-    if (only !== undefined) add(more.length ? norm.slice(open.at, open.end) : only, [only, ...more]);
-    open = { at: 0, end: 0, pieces: [] };
+    const [only, ...more] = new Set(cut.pieces);
+    if (only !== undefined) add(more.length ? cut.word : only, [only, ...more]);
+    cut = { word: "", pieces: [] };
   };
   for (const s of segmenter.segment(norm)) {
-    const end = s.index + s.segment.length;
     const term = s.isWordLike ? termOf(s.segment.trim()) : null;
-    // A word that only starts or ends in katakana reaches past its run: it stands alone, and ends the run before it
-    const run = runs.find((r) => r.at <= s.index && end <= r.end);
-    if (!run || s.index !== open.end) close();
-    if (!run) {
-      if (term !== null) add(term, [term]);
+    if (KATAKANA.test(s.segment)) {
+      cut.word += s.segment;
+      if (term !== null) cut.pieces.push(term);
       continue;
     }
-    if (open.end !== s.index) open.at = s.index;
-    open.end = end;
-    if (term !== null) open.pieces.push(term);
+    close();
+    if (term !== null) add(term, [term]);
   }
   close();
   for (const m of norm.matchAll(IDENT)) {
@@ -190,18 +183,21 @@ export const queryTerms = (question: string): string[] => [
   ...new Set(queryWords(question).flatMap((w) => w.terms)),
 ];
 
+/** From this length on, a piece of a katakana run is taken for a word of its own, not a fragment of one */
+const WHOLE_WORD = 4;
+
 /**
- * Which of a question's words a text holds. A word the splitter cut is held as written, also inside a longer word, or when the text has
- * all its pieces: a run of several words is written apart elsewhere.
+ * Which of a question's words a text holds. The splitter cannot tell one katakana word from several written together, so a run it cut is
+ * held as written, by most of its pieces, or by one piece long enough to be a word: a record often names only one of the words.
  */
-export function heldBy(
-  text: string,
-  held: ReadonlySet<string> = new Set(terms(text)),
-): (w: QueryWord) => boolean {
+export function heldBy(text: string): (w: QueryWord) => boolean {
+  const held = new Set(terms(text));
   let flat: string | undefined;
   return (w) => {
-    if (w.terms.every((t) => held.has(t))) return true;
+    const has = w.terms.filter((t) => held.has(t));
+    if (has.length * 2 > w.terms.length) return true;
     if (w.terms.length === 1) return false;
+    if (has.some((t) => t.length >= WHOLE_WORD)) return true;
     flat ??= text.normalize("NFKC").toLowerCase();
     return flat.includes(w.word);
   };

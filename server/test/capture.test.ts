@@ -2606,6 +2606,10 @@ test("session start tells the owner once that an unregistered repository's recor
     db.owner.exec("delete from project");
     // A loose mode on the directory, as a restored backup leaves it, must not repeat the notice
     fs.mkdirSync(path.join(path.dirname(spoolDir()), "told"), { recursive: true, mode: 0o755 });
+    // A codex exec run has nobody to read it, so it must not use up the one time
+    const exec = { session_id: "ux", transcript_path: codexLog("ux", { originator: "codex_exec" }) };
+    const quiet = await onHook("codex", { hook_event_name: "SessionStart", ...exec, cwd: repoDir });
+    assert.equal(quiet.notice ?? null, null);
     assert.equal(
       await start("u2"),
       [
