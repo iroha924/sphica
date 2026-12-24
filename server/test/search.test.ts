@@ -1824,66 +1824,6 @@ test("a past view does not say nobody adopted a decision: it says no adoption in
   }
 });
 
-test("a katakana word the splitter cuts counts as one word of the question, not one for each piece", async () => {
-  const db = tempDb();
-  try {
-    const p = project(db);
-    const texts = {
-      repo: "リポジトリの置き場所は人によって違う。",
-      held: "未登録のリポジトリの記録は待たせる。",
-      token: "アクセストークンはログに出さない。",
-      market: "プラグインの配布はマーケットプレイスで行う。",
-      session: "セッションの期限は 30 日にする。",
-      migration: "マイグレーションが失敗したら戻す。",
-      test: "テストの削除は禁止する。",
-      log: "ログの保存は 30 日。",
-      key: "キーの変更は週に一度にする。",
-      point: "認証で注意するポイントをまとめる。",
-      space: "スペースの数は 2 にする。",
-    };
-    const ids = Object.fromEntries(
-      Object.entries(texts).map(([k, text]) => [k, message(db, p, { id: k, text })]),
-    );
-    await save(db, p, {
-      units: Object.entries(texts).map(([k, text]) => decision(k, ids[k] ?? 0, text)),
-    });
-    const find = async (question: string) => {
-      const r = await searchUnits(db.reader, p, { question, limit: 10 });
-      return { keys: r.hits.map((h) => h.key.split("/")[1]), terms: r.terms, matched: r.hits[0]?.matched };
-    };
-    // Counted by its pieces, one word of three would hold most of the question
-    const three = await find("未登録 リポジトリ 知らせ");
-    assert.deepEqual(three.keys, ["held"]);
-    assert.deepEqual(three.terms, ["未登録", "リポジトリ", "知"]);
-    assert.deepEqual(three.matched, ["未登録", "リポジトリ"]);
-    assert.deepEqual((await find("リポジトリ")).keys.sort(), ["held", "repo"]);
-    assert.deepEqual((await find("トークン ログ")).keys, ["token"], "a word inside a longer one is held");
-    assert.deepEqual((await find("プラグインマーケットプレイス")).keys, ["market"], "words written apart");
-    // Several words in one run: a record that names only one of them is found as before
-    for (const [q, key] of [
-      ["ログインセッション 期限", "session"],
-      ["データベースマイグレーション 失敗", "migration"],
-      ["テストデータ 削除", "test"],
-      ["エラーログ 保存", "log"],
-      ["ログキー 保存", "log"],
-      ["キャッシュキー 変更", "key"],
-    ] as const)
-      assert.deepEqual((await find(q)).keys, [key], q);
-    // A long fragment is not the word, and one word shared by two runs is not two
-    for (const q of [
-      "エンドポイント",
-      "ネームスペース",
-      "セッションスタート セッションエンド",
-      "ログインセッション セッション 上限",
-    ])
-      assert.deepEqual((await find(q)).keys, [], q);
-    const src = await searchSources(db.reader, p, "未登録 リポジトリ 知らせ", 5);
-    assert.deepEqual([src.hits.map((h) => h.id), src.terms], [[ids.held], ["未登録", "リポジトリ", "知"]]);
-  } finally {
-    await db.done();
-  }
-});
-
 test("a search with no hit names the closest weaker matches that hold two of its words, and none otherwise", async () => {
   const db = tempDb();
   try {
