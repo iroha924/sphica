@@ -18,7 +18,7 @@ const PER_LAYER = {
   capture: 22,
   status: 9,
   retrieval: 17,
-  injection: 34,
+  injection: 36,
   review: 8,
   glean: 19,
   forget: 1,

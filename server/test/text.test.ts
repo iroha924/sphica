@@ -104,6 +104,13 @@ test("query terms drop question framing and keep each subject word once", () => 
   // Question words are dropped in the form terms() folds them to, so "does" is not left behind as "doe"
   assert.deepEqual(queryTerms("what does sanitize do"), ["sanitize"]);
   assert.deepEqual(queryTerms("DB サーバーを使わない理由"), ["db", "サーバー", "使"]);
+  // A word that begins in katakana and ends in kanji or hiragana takes the end of the run, never the words before it
+  for (const [q, want] of [
+    ["セッションゴミ箱", ["セッション", "ゴミ箱"]],
+    ["レビューサボる", ["レビュー", "サボる"]],
+    ["ファイルゴミ箱の扱い", ["ファイル", "ゴミ箱", "扱"]],
+  ] as const)
+    assert.deepEqual(queryTerms(q), want);
 });
 
 // Segmenter splits `docs.ts` and `OT-123`. Questions with ids only match on the whole token.

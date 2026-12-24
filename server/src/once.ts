@@ -24,27 +24,39 @@ export function marksDir(): string {
  * user could make it first and place marks in it. Windows gives each user a temp directory of their own and has no uid to compare.
  */
 function ours(dir: string): boolean {
+  // Any other place is in Sphica's own directory, where a loose mode must not make the hook say the same thing every time
+  if (dir !== marksDir()) return true;
   if (process.platform === "win32" || !process.getuid) return true;
   const st = fs.lstatSync(dir);
   return st.isDirectory() && st.uid === process.getuid() && (st.mode & 0o077) === 0;
+}
+
+const fileOf = (kind: string, key: string, top: string): string =>
+  path.join(top, kind, sha256(key).toString("hex").slice(0, 24));
+
+/** Whether markOnce already marked the key, without marking it */
+export function marked(kind: string, key: string, top: string = marksDir()): boolean {
+  try {
+    return ours(top) && fs.existsSync(fileOf(kind, key, top));
+  } catch {
+    return false;
+  }
 }
 
 /**
  * Marks a key once. True the first time; only an existing mark in this user's own directory counts as seen, so a directory that
  * cannot be written, or one another user made, never silences what the mark guards.
  */
-export function markOnce(kind: string, key: string): boolean {
-  const top = marksDir();
-  const dir = path.join(top, kind);
+export function markOnce(kind: string, key: string, top: string = marksDir()): boolean {
   // Only the mark's own exclusive create answers EEXIST for a seen key: a file in the way of either directory is no mark
   try {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.mkdirSync(path.join(top, kind), { recursive: true, mode: 0o700 });
     if (!ours(top)) return true;
   } catch {
     return true;
   }
   try {
-    fs.writeFileSync(path.join(dir, sha256(key).toString("hex").slice(0, 24)), "", { flag: "wx" });
+    fs.writeFileSync(fileOf(kind, key, top), "", { flag: "wx" });
     return true;
   } catch (e) {
     return (e as NodeJS.ErrnoException).code !== "EEXIST";

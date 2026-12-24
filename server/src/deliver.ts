@@ -4,7 +4,7 @@
 
 // Automatic delivery of past records into Claude Code and Codex: at session start (current work and a few broad constraints; a subagent or child
 // thread gets one line asking it to search, and a run another agent started gets nothing at its start or on its reads), before an edit or a read
-// (the active records anchored to that path; a read shows each once per session), and on a prompt (only when it names a record's code
+// (the active records anchored to that path; a read shows each once per session, and says once when it has no room for any), and on the owner's own prompt (only when it names a record's code
 // symbol, path, or option exactly), and before the user's own review command (the records its local change touches; review-bridge.ts).
 // A shell call that runs a dead end's command is stopped once per conversation, with the dead end as the reason. Only active, supported, sourced records without an unresolved conflict are delivered; candidates never are. What was delivered is logged
 // through the capture connection (never the text). Every failure leaves the host running: the hook prints nothing and exits 0.
@@ -15,7 +15,7 @@ import { type ExpressionBuilder, type Kysely, type SqlBool, sql } from "kysely";
 import type { ReadonlyKysely } from "kysely/readonly";
 import { leaves } from "./anchors.ts";
 import { AI_DECIDED, authorityOf, ownerAdopted } from "./authority.ts";
-import { branchOf, type HookInput, isOwnerTurn, readInput, startedByAgent } from "./capture.ts";
+import { branchOf, type HookInput, isOwnerTurn, ownerWords, readInput, startedByAgent } from "./capture.ts";
 import { childThread, codexThread, ownThread } from "./codex-log.ts";
 import type { DB, Delivery } from "./db-types.ts";
 import { openWriter } from "./db-write.ts";
@@ -75,6 +75,9 @@ const leftOut = (n: number) =>
   n > 0
     ? `- ${n} more record${n === 1 ? " applies here but was" : "s apply here but were"} left out for space: find them with Sphica's search or read.`
     : "";
+/** Ends the note of a read that showed no record: the note alone comes once, so an agent that is told nothing later must not take it for none */
+export const QUIET =
+  "Said once in this conversation: from here on, a call whose records do not fit shows nothing, so search with path before you change a file.";
 /**
  * All a subagent or child thread is given at its start, in Sphica's own words: it starts without the conversation where Sphica's tools were
  * introduced, and the work items and broad constraints shown there were seldom of use to it.
@@ -470,6 +473,47 @@ async function readRoom(db: Reads, session: string, agent: string | null) {
 }
 
 /**
+ * Whether this conversation was already told, since its context last restarted, that records were left out by a delivery that showed none:
+ * a read's (null) or a dead end's. Repeated on every later read, that note would be most of what a long session is given.
+ */
+async function toldNoRoom(
+  db: Reads,
+  session: string,
+  agent: string | null,
+  since: number,
+  why: typeof COMMAND_CONTEXT | null,
+): Promise<boolean> {
+  const row = await db
+    .selectFrom("delivery as d")
+    .where("d.session_id", "=", session)
+    .where(sameAgent(agent))
+    .where("d.id", ">", since)
+    .where("d.event", "=", "pre_read")
+    .where("d.outcome", "=", "emitted")
+    .where("d.reason", "is", why)
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(selectFrom("delivery_unit as x").select("x.unit_id").whereRef("x.delivery_id", "=", "d.id")),
+      ),
+    )
+    .select("d.id")
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
+/** A call with nothing to show */
+const NOTHING: Plan = {
+  text: "",
+  note: "",
+  units: [],
+  eligible: 0,
+  omitted: 0,
+  path: null,
+  reason: null,
+};
+
+/**
  * Before a read: the decisions and constraints anchored to the path that this conversation has not been shown since its context last
  * restarted, within the read budget left for it. Deduplication reads the delivery log, so it is best effort (a failed log or concurrent
  * reads can repeat one, and a restart whose start could not be logged is not seen).
@@ -509,8 +553,10 @@ async function beforeRead(
     shown.map((u) => u.id),
   );
   const omitted = rows.length - shown.length + f.omitted;
+  const bare = omitted > 0 && !f.text;
+  if (bare && (await toldNoRoom(db, session, agent, left.since, null))) return NOTHING;
   return {
-    ...noted(f.text, f.lead, [leftOut(omitted)]),
+    ...noted(f.text, f.lead, [bare ? `${leftOut(omitted)} ${QUIET}` : leftOut(omitted)]),
     units: f.kept.flatMap((i) => shown[i]?.id ?? []),
     eligible: rows.length,
     omitted,
@@ -561,8 +607,7 @@ async function beforeCommand(
 ): Promise<Plan> {
   const left = await readRoom(db, session, agent);
   const rows = ids.filter((id) => !left.seen.has(id) && !before?.units.includes(id));
-  const none = { text: "", note: "", units: [], eligible: 0, omitted: 0, path: null, reason: null };
-  if (!rows.length) return none;
+  if (!rows.length) return NOTHING;
   const stops = await db
     .selectFrom("delivery as d")
     .innerJoin("delivery_unit as x", "x.delivery_id", "d.id")
@@ -610,8 +655,10 @@ async function beforeCommand(
     lead,
   );
   const omitted = rows.length - shown.length + f.omitted;
+  const bare = omitted > 0 && !f.text;
+  if (bare && (await toldNoRoom(db, session, agent, left.since, COMMAND_CONTEXT))) return NOTHING;
   return {
-    ...noted(f.text, lead, [leftOut(omitted)]),
+    ...noted(f.text, lead, [bare ? `${leftOut(omitted)} ${QUIET}` : leftOut(omitted)]),
     units: f.kept.flatMap((i) => shown[i]?.id ?? []),
     eligible: rows.length,
     omitted,
@@ -1288,12 +1335,18 @@ export async function deliver(
  * the database, started is when the hook began, and run is where the call notes its steps (tests pass their own).
  */
 export async function respond(
-  input: ReviewInput & { source?: string },
+  given: ReviewInput & { source?: string },
   host: Host = "claude-code",
   file: string = dbFile(),
   started: number = Date.now(),
-  run: HookRun = quietRun(gitTime(host, input.hook_event_name)),
+  run: HookRun = quietRun(gitTime(host, given.hook_event_name)),
 ): Promise<string | Stop> {
+  // Background notices and other agents' messages arrive as prompts too. They name many files, and none of it is the owner asking
+  const input =
+    given.hook_event_name === "UserPromptSubmit"
+      ? { ...given, prompt: ownerWords(given.prompt ?? "") }
+      : given;
+  if (input.hook_event_name === "UserPromptSubmit" && !input.prompt) return "";
   // A Codex child thread carries no agent id (its built-in review): only the session log tells it from the session's own thread.
   // A log that does not say leaves the call with the main conversation
   const thread = host === "codex" && !agentOf(input) ? codexThread(input) : null;

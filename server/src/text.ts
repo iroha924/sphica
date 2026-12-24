@@ -49,6 +49,12 @@ function singular(w: string): string {
 /** A whole identifier (an anchored path or symbol) in the form terms() gives a query word, without splitting it. */
 export const identTerm = (x: string): string => singular(x.normalize("NFKC").toLowerCase());
 
+/** The term a split word is indexed and asked as, or null when it is left out */
+const termOf = (w: string): string | null =>
+  w.length > MAX_TERM || STOP.has(w) || HIRAGANA_ONLY.test(w)
+    ? null
+    : (OKURIGANA.exec(w)?.[1] ?? singular(w));
+
 /**
  * Returns search terms in order of appearance (with duplicates). Indexes and queries use the same rules, except that queries leave out the parts
  * of a name (parts = false), so a name in a question counts once.
@@ -60,8 +66,8 @@ export function terms(text: string, parts = true): string[] {
   const norm = nfkc.toLowerCase();
   const out: string[] = [];
   const keep = (w: string) => {
-    if (w.length > MAX_TERM || STOP.has(w) || HIRAGANA_ONLY.test(w)) return;
-    out.push(OKURIGANA.exec(w)?.[1] ?? singular(w));
+    const term = termOf(w);
+    if (term !== null) out.push(term);
   };
   for (const s of segmenter.segment(norm)) if (s.isWordLike) keep(s.segment.trim());
   for (const m of norm.matchAll(IDENT)) if (m[0].length >= 3) keep(m[0]);
@@ -127,9 +133,78 @@ const QUESTION = new Set([
 // The list compared in the form terms() folds a question to ("does" becomes "doe")
 const FOLDED_QUESTION = new Set([...QUESTION].flatMap((w) => terms(w)));
 
-/** A question's content terms, each once, in order, without question framing; a name in it counts once, whole, so its parts never weigh in. */
-export function queryTerms(question: string): string[] {
-  return [...new Set(terms(question, false).filter((w) => !FOLDED_QUESTION.has(w)))].slice(0, 24);
+const MAX_QUERY_TERMS = 24;
+// The long vowel mark is no script's own
+const KATAKANA_RUN = /[\p{Script=Katakana}\u30fc]{2,}/gu;
+
+/** One word of a question: as shown, and the index terms it is made of */
+export type QueryWord = { word: string; terms: string[] };
+
+/**
+ * A question's content words, each once, in order, without question framing; a name in it counts once, whole, so its parts never weigh in.
+ * The splitter cuts many katakana words into pieces (a "repository" into three), so a run it cut is one word: counted by its pieces, a
+ * record holding that word alone would seem to hold most of a short question.
+ */
+export function queryWords(question: string): QueryWord[] {
+  const norm = question.normalize("NFKC").toLowerCase();
+  const runs = [...norm.matchAll(KATAKANA_RUN)].map((m) => ({ at: m.index, end: m.index + m[0].length }));
+  const out = new Map<string, string[]>();
+  let used = 0;
+  const add = (word: string, pieces: string[]) => {
+    if (!pieces.length || out.has(word) || FOLDED_QUESTION.has(word)) return;
+    if (used + pieces.length > MAX_QUERY_TERMS) return;
+    used += pieces.length;
+    out.set(word, pieces);
+  };
+  /** The pieces of the run being read, and the part of the question they cover */
+  let open = { at: 0, end: 0, pieces: [] as string[] };
+  const close = () => {
+    const [only, ...more] = [...new Set(open.pieces)];
+    if (only !== undefined) add(more.length ? norm.slice(open.at, open.end) : only, [only, ...more]);
+    open = { at: 0, end: 0, pieces: [] };
+  };
+  for (const s of segmenter.segment(norm)) {
+    const end = s.index + s.segment.length;
+    const term = s.isWordLike ? termOf(s.segment.trim()) : null;
+    // A word that only starts or ends in katakana reaches past its run: it stands alone, and ends the run before it
+    const run = runs.find((r) => r.at <= s.index && end <= r.end);
+    if (!run || s.index !== open.end) close();
+    if (!run) {
+      if (term !== null) add(term, [term]);
+      continue;
+    }
+    if (open.end !== s.index) open.at = s.index;
+    open.end = end;
+    if (term !== null) open.pieces.push(term);
+  }
+  close();
+  for (const m of norm.matchAll(IDENT)) {
+    const term = m[0].length >= 3 ? termOf(m[0]) : null;
+    if (term !== null) add(term, [term]);
+  }
+  return [...out].map(([word, pieces]) => ({ word, terms: pieces }));
+}
+
+/** The index terms of a question's content words, each once */
+export const queryTerms = (question: string): string[] => [
+  ...new Set(queryWords(question).flatMap((w) => w.terms)),
+];
+
+/**
+ * Which of a question's words a text holds. A word the splitter cut is held as written, also inside a longer word, or when the text has
+ * all its pieces: a run of several words is written apart elsewhere.
+ */
+export function heldBy(
+  text: string,
+  held: ReadonlySet<string> = new Set(terms(text)),
+): (w: QueryWord) => boolean {
+  let flat: string | undefined;
+  return (w) => {
+    if (w.terms.every((t) => held.has(t))) return true;
+    if (w.terms.length === 1) return false;
+    flat ??= text.normalize("NFKC").toLowerCase();
+    return flat.includes(w.word);
+  };
 }
 
 /**

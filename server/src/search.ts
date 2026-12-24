@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 // Search over records (units) and retained sources. Ranked word search (FTS5 bm25) finds candidates; a candidate counts as a hit only
-// when it holds more than half of the question's content terms (text.ts queryTerms). Weaker matches are counted, not shown, so a question
-// with no answer comes back empty instead of returning whatever shares one word with it.
+// when it holds more than half of the question's content words (text.ts queryWords). Weaker matches are counted, not shown, so a question
+// with no answer comes back empty instead of returning whatever shares one word with it. Only when nothing is a hit are the few closest
+// of them named, apart from any hit.
 
 import { type SqlBool, sql } from "kysely";
 import { AI_DECIDED, AUTHORITY, type Authority, authorityOf } from "./authority.ts";
@@ -12,7 +13,7 @@ import { framed } from "./frame.ts";
 import type { LIFECYCLES, UNIT_KINDS } from "./knowledge.ts";
 import { repoPath } from "./record.ts";
 import { fitCount, keyShown, leftOut, preview, READ_BUDGET } from "./reply-budget.ts";
-import { ftsQuery, identTerm, queryTerms, terms } from "./text.ts";
+import { ftsQuery, heldBy, identTerm, type QueryWord, queryWords } from "./text.ts";
 
 /** Candidates are read from the index in rank order, a page at a time, up to a cap; a search that hits the cap says it stopped. */
 const UNIT_PAGE = 200;
@@ -83,6 +84,8 @@ type AsOfNotes = {
 type Found = {
   hits: UnitHit[];
   weaker: number;
+  /** With no hit, the closest of the weaker matches: what the question may have asked about in other words */
+  close: UnitHit[];
   terms: string[];
   stopped: boolean;
   read: number;
@@ -124,19 +127,38 @@ function filtered(db: Reads, projectId: number, q: UnitQuery, path: string | und
   return query;
 }
 
+/** A judged record with its place in the index's order */
+type Ranked = UnitHit & { rank: number };
+
+const CLOSE_SHOWN = 3;
+/** One shared word is what most records have in common with a question that has no answer; two seldom are */
+const CLOSE_WORDS = 2;
+/** The weaker matches worth naming when nothing was a hit, most words held first */
+const closest = (weak: Ranked[]): Ranked[] =>
+  weak
+    .filter((h) => h.matched.length >= CLOSE_WORDS)
+    .sort(
+      (a, b) =>
+        b.matched.length - a.matched.length ||
+        (LIFE_ORDER[a.lifecycle] ?? 9) - (LIFE_ORDER[b.lifecycle] ?? 9) ||
+        a.rank - b.rank,
+    )
+    .slice(0, CLOSE_SHOWN);
+
 const strong = (matched: number, of: number) => matched * 2 > of;
 
 const PATH_REFUSED =
   "path must be relative to the repository root, such as src/x.ts: absolute paths, .., backslashes, and empty parts are refused";
 
 export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): Promise<Found> {
-  const wanted = queryTerms(q.question);
+  const wanted = queryWords(q.question);
+  const words = wanted.map((w) => w.word);
   // Anchors are stored by these rules, so a path written another way would match nothing and look like no record
   const path = q.path === undefined ? undefined : repoPath(q.path);
   if (path === null)
-    return { hits: [], weaker: 0, terms: wanted, stopped: false, read: 0, refused: PATH_REFUSED };
+    return { hits: [], weaker: 0, close: [], terms: words, stopped: false, read: 0, refused: PATH_REFUSED };
   const match = ftsQuery(q.question);
-  if (!match) return { hits: [], weaker: 0, terms: wanted, stopped: false, read: 0 };
+  if (!match) return { hits: [], weaker: 0, close: [], terms: words, stopped: false, read: 0 };
   if (q.asOf !== undefined) return searchAsOf(db, projectId, q, q.asOf, wanted, path, match);
   const query = filtered(db, projectId, q, path, match);
   // The order is taken in one statement, after every filter, so a write between pages shifts nothing and matches a filter drops
@@ -151,7 +173,8 @@ export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): P
   const stopped = ranked.length > UNIT_SCAN_MAX;
   let weaker = 0;
   let read = 0;
-  const hits: (UnitHit & { rank: number })[] = [];
+  const hits: Ranked[] = [];
+  const weak: Ranked[] = [];
   for (let at = 0; at < Math.min(ranked.length, UNIT_SCAN_MAX); at += UNIT_PAGE) {
     const part = ranked.slice(at, Math.min(at + UNIT_PAGE, UNIT_SCAN_MAX));
     // Rows are read through the same filters, so a unit gone or changed since the order was taken is simply not read,
@@ -180,7 +203,7 @@ export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): P
         .execute()
     ).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
     read += rows.length;
-    weaker += await judgeUnits(db, rows, wanted, hits);
+    weaker += await judgeUnits(db, rows, wanted, hits, weak);
   }
   // A superseded hit points to what replaced it: the record at the end of the chain joins the hits even when it shares no word with
   // the question. The caller's kind and lifecycle filters hold for it too; a path filter does not, since it replaces a record anchored there
@@ -210,15 +233,16 @@ export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): P
       b.matched.length - a.matched.length ||
       a.rank - b.rank,
   );
-  const top = hits.slice(0, q.limit);
+  const top = hits.length ? hits.slice(0, q.limit) : closest(weak);
   const whose = await authorityOf(
     db,
     top.filter((h) => ["decision", "constraint"].includes(h.kind)).map((h) => h.id),
   );
+  const views = top.map(({ rank: _rank, ...h }) => ({ ...h, authority: whose.get(h.id) }));
   return {
-    hits: top.map(({ rank: _rank, ...h }) => ({ ...h, authority: whose.get(h.id) })),
+    ...(hits.length ? { hits: views, close: [] } : { hits: [], close: views }),
     weaker,
-    terms: wanted,
+    terms: wanted.map((w) => w.word),
     stopped,
     read,
   };
@@ -233,7 +257,7 @@ async function searchAsOf(
   projectId: number,
   q: UnitQuery,
   asOf: string,
-  wanted: string[],
+  wanted: QueryWord[],
   path: string | undefined,
   match: string,
 ): Promise<Found> {
@@ -277,7 +301,8 @@ async function searchAsOf(
 
   let weaker = 0;
   let read = 0;
-  const hits: (UnitHit & { rank: number })[] = [];
+  const hits: Ranked[] = [];
+  const weak: Ranked[] = [];
   for (const [list, counted] of [
     [taken, true],
     [extra, false],
@@ -309,7 +334,7 @@ async function searchAsOf(
       )
         .map((r) => ({ ...r, rank: order.get(r.id)?.rank ?? EXTRA_RANK }))
         .sort((a, b) => (order.get(a.id)?.i ?? 0) - (order.get(b.id)?.i ?? 0));
-      const left = await judgeUnits(db, rows, wanted, hits, asOf);
+      const left = await judgeUnits(db, rows, wanted, hits, counted ? weak : [], asOf);
       // A record the index did not match is not a weaker match of the question: it was only looked at
       if (counted) {
         read += rows.length;
@@ -342,7 +367,7 @@ async function searchAsOf(
       b.matched.length - a.matched.length ||
       a.rank - b.rank,
   );
-  const top = hits.slice(0, q.limit);
+  const top = hits.length ? hits.slice(0, q.limit) : closest(weak);
   const whose = await authorityOf(
     db,
     top.filter((h) => ["decision", "constraint"].includes(h.kind)).map((h) => h.id),
@@ -358,7 +383,7 @@ async function searchAsOf(
     .orderBy("u.id")
     .limit(UNIT_SCAN_MAX + 1)
     .execute();
-  const laterHits: (UnitHit & { rank: number })[] = [];
+  const laterHits: Ranked[] = [];
   for (let at = 0; at < Math.min(after.length, UNIT_SCAN_MAX); at += UNIT_PAGE) {
     const part = after.slice(at, Math.min(at + UNIT_PAGE, UNIT_SCAN_MAX));
     const order = new Map(part.map((r, i) => [r.id, i]));
@@ -384,18 +409,19 @@ async function searchAsOf(
         )
         .execute()
     ).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-    await judgeUnits(db, rows, wanted, laterHits);
+    await judgeUnits(db, rows, wanted, laterHits, []);
   }
   const savedAt = new Map(after.map((r) => [r.id, r.created_at]));
   const later = laterHits.map((h) => ({ id: h.id, created_at: savedAt.get(h.id) ?? "" }));
+  const views = top.map(({ rank: _rank, ...h }) => ({
+    ...h,
+    authority: whose.get(h.id),
+    ...(whose.get(h.id) === "none" ? { noAdoptionKept: true as const } : {}),
+  }));
   return {
-    hits: top.map(({ rank: _rank, ...h }) => ({
-      ...h,
-      authority: whose.get(h.id),
-      ...(whose.get(h.id) === "none" ? { noAdoptionKept: true as const } : {}),
-    })),
+    ...(hits.length ? { hits: views, close: [] } : { hits: [], close: views }),
     weaker,
-    terms: wanted,
+    terms: wanted.map((w) => w.word),
     stopped,
     read,
     asOf: {
@@ -506,8 +532,9 @@ type UnitRow = {
 async function judgeUnits(
   db: Reads,
   rows: UnitRow[],
-  wanted: string[],
-  hits: (UnitHit & { rank: number })[],
+  wanted: QueryWord[],
+  hits: Ranked[],
+  weak: Ranked[],
   asOf?: string,
 ): Promise<number> {
   const ids = rows.map((r) => r.id);
@@ -557,32 +584,29 @@ async function judgeUnits(
     const alias = aliases.find(
       (a) => a.unit_id === r.id && Buffer.from(a.content_hash).equals(Buffer.from(r.content_hash)),
     );
-    const own = new Set(
-      terms(
-        [
-          r.text,
-          r.why,
-          r.scope_note,
-          r.revisit_when,
-          ...opts.flatMap((o) => [o.text, o.why, o.reconsider_when]),
-          ...anch.flatMap((a) => [a.path, a.symbol]),
-          ...commands.filter((c) => c.unit_id === r.id).map((c) => c.command),
-          ...fields.filter((f) => f.unit_id === r.id).flatMap((f) => [f.name, f.value]),
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      ),
+    const own = heldBy(
+      [
+        r.text,
+        r.why,
+        r.scope_note,
+        r.revisit_when,
+        ...opts.flatMap((o) => [o.text, o.why, o.reconsider_when]),
+        ...anch.flatMap((a) => [a.path, a.symbol]),
+        ...commands.filter((c) => c.unit_id === r.id).map((c) => c.command),
+        ...fields.filter((f) => f.unit_id === r.id).flatMap((f) => [f.name, f.value]),
+      ]
+        .filter(Boolean)
+        .join("\n"),
     );
-    const extra = new Set(alias ? terms((JSON.parse(alias.terms) as string[]).join(" ")) : []);
-    const matched = wanted.filter((w) => own.has(w) || extra.has(w));
+    const extra = heldBy(alias ? (JSON.parse(alias.terms) as string[]).join(" ") : "");
+    const held = wanted.filter((w) => own(w) || extra(w));
+    const matched = held.map((w) => w.word);
     // Naming an anchored path or symbol exactly is a strong signal on its own, however many other words the query has.
     // Each is compared whole, folded as the query's terms are, so getUsers meets the term getuser and src alone stays weak
     const ident = new Set(anch.flatMap((a) => [a.path, a.symbol].flatMap((x) => (x ? [identTerm(x)] : []))));
-    if (!strong(matched.length, wanted.length) && !matched.some((w) => ident.has(w))) {
-      weaker++;
-      continue;
-    }
-    hits.push({
+    const hit = strong(matched.length, wanted.length) || matched.some((w) => ident.has(w));
+    if (!hit) weaker++;
+    (hit ? hits : weak).push({
       id: r.id,
       key: r.key,
       kind: r.kind,
@@ -594,7 +618,7 @@ async function judgeUnits(
       options: opts.map((o) => ({ text: o.text, outcome: o.outcome, why: o.why })),
       anchors: anch.map((a) => ({ path: a.path, symbol: a.symbol, role: a.role })),
       matched,
-      aliasOnly: matched.every((w) => !own.has(w)),
+      aliasOnly: held.every((w) => !own(w)),
       rank: r.rank,
       ...(r.now !== undefined && r.now !== r.lifecycle ? { now: r.now } : {}),
     });
@@ -625,9 +649,10 @@ export async function searchSources(
   limit: number,
   owner?: { notSessions: string[] },
 ): Promise<{ hits: SourceHit[]; weaker: number; terms: string[]; stopped: boolean; read: number }> {
-  const wanted = queryTerms(question);
+  const wanted = queryWords(question);
+  const words = wanted.map((w) => w.word);
   const match = ftsQuery(question);
-  if (!match) return { hits: [], weaker: 0, terms: wanted, stopped: false, read: 0 };
+  if (!match) return { hits: [], weaker: 0, terms: words, stopped: false, read: 0 };
   // cross join: the index's matches drive, as in searchUnits
   const query = db
     .selectFrom(
@@ -692,8 +717,8 @@ export async function searchSources(
       if (!r) continue;
       read++;
       bytes += Buffer.byteLength(r.text);
-      const own = new Set(terms(r.text));
-      const matched = wanted.filter((w) => own.has(w));
+      const own = heldBy(r.text);
+      const matched = wanted.filter(own).map((w) => w.word);
       if (!strong(matched.length, wanted.length)) {
         weaker++;
         continue;
@@ -714,7 +739,7 @@ export async function searchSources(
   }
   // Every id taken was looked at, but the order was cut at the cap: candidates past it were never taken
   if (!stopped && hits.length < limit && ranked.length > SOURCE_SCAN_MAX) stopped = true;
-  return { hits, weaker, terms: wanted, stopped, read };
+  return { hits, weaker, terms: words, stopped, read };
 }
 
 /** How much of each part of a hit search shows, in UTF-8 bytes and counts: a preview, with the whole record one read away */
@@ -823,6 +848,19 @@ export function hitsReply(
       ),
     ].join("\n");
   return reply(fitCount(parts, READ_BUDGET, reply));
+}
+
+/** The closest weaker matches of a search with no hit, one line each inside the frame, or nothing. Never called hits: they may not answer */
+export function closeText(close: UnitHit[], asked: number): string[] {
+  if (!close.length) return [];
+  const lines = close.map(
+    (h) =>
+      `- ${keyShown(h.key, h.id)} (u${h.id}): ${h.kind}${h.stance ? ` ${h.stance}` : ""}, ${h.lifecycle}${h.now ? `, now ${h.now}` : ""}${h.noAdoptionKept ? ", no adoption in effect then is on record" : h.authority ? `, ${AUTHORITY[h.authority]}` : ""}: ${preview(h.text, SHOWN.why)} [holds ${h.matched.length} of ${asked}: ${preview(h.matched.join(", "), SHOWN.matched)}]`,
+  );
+  return [
+    `Closest of the weaker matches, which hold only some of the words and may be about something else (read one before relying on it):`,
+    framed([...lines, ...(close.some((h) => h.authority === "agent") ? [AI_DECIDED] : [])].join("\n")),
+  ];
 }
 
 /** search's whole reply for source hits within READ_BUDGET; hits that do not fit are named by s<id> for read, outside the frame */

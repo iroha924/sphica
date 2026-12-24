@@ -2335,6 +2335,18 @@ test("search takes as_of only as a time with its offset, for record search alone
       (await search({ query: "nothingmatches" })).text,
       /^No record holds most of: nothingmatch\S*\. 0 weaker matches left out\. Search again with other words or the other language, or search sources; status says whether sessions are still untraced\.$/,
     );
+    // Records that hold two of the words are named apart, in the frame, below the same answer
+    const near = (await search({ query: "settled owner jitter backoff ceiling" })).text;
+    assert.match(
+      near,
+      /^No record holds most of: settled, owner, jitter, backoff, ceiling\. 12 weaker matches/,
+    );
+    assert.match(near, /\nClosest of the weaker matches, .*\n<past-records id="[0-9a-f]+">\n/);
+    assert.equal(
+      near.match(/^- trace:ext-s1\/k\d+ \(u\d+\): .* \[holds 2 of 5: settled, owner\]$/gm)?.length,
+      3,
+    );
+    assert.doesNotMatch(near, /^## /m);
     assert.match(
       later ?? "",
       /^Saved after this time and not counted: (u\d+ \(saved 2026-09-27T00:00:00\.000Z\), ){9}u\d+ \(saved 2026-09-27T00:00:00\.000Z\), and 2 more\.$/,

@@ -17,7 +17,7 @@ import { readRefs, readUnit } from "../src/read.ts";
 import { reconcile } from "../src/reconcile.ts";
 import { checkRecord, saveRecord, type Target } from "../src/record.ts";
 import { fitCount, leftOut, readCalls } from "../src/reply-budget.ts";
-import { hitsReply, searchSources, searchUnits, type UnitHit } from "../src/search.ts";
+import { closeText, hitsReply, searchSources, searchUnits, type UnitHit } from "../src/search.ts";
 import { openRun } from "../src/trace.ts";
 import {
   aiDecided,
@@ -1818,6 +1818,94 @@ test("a past view does not say nobody adopted a decision: it says no adoption in
         ["pnpm", true],
         ["yarn", true],
       ],
+    );
+  } finally {
+    await db.done();
+  }
+});
+
+test("a katakana word the splitter cuts counts as one word of the question, not one for each piece", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const texts = {
+      repo: "リポジトリの置き場所は人によって違う。",
+      held: "未登録のリポジトリの記録は待たせる。",
+      token: "アクセストークンはログに出さない。",
+      market: "プラグインの配布はマーケットプレイスで行う。",
+    };
+    const ids = Object.fromEntries(
+      Object.entries(texts).map(([k, text]) => [k, message(db, p, { id: k, text })]),
+    );
+    await save(db, p, {
+      units: Object.entries(texts).map(([k, text]) => decision(k, ids[k] ?? 0, text)),
+    });
+    const find = async (question: string) => {
+      const r = await searchUnits(db.reader, p, { question, limit: 10 });
+      return { keys: r.hits.map((h) => h.key.split("/")[1]), terms: r.terms, matched: r.hits[0]?.matched };
+    };
+    // Counted by its pieces, one word of three would hold most of the question
+    const three = await find("未登録 リポジトリ 知らせ");
+    assert.deepEqual(three.keys, ["held"]);
+    assert.deepEqual(three.terms, ["未登録", "リポジトリ", "知"]);
+    assert.deepEqual(three.matched, ["未登録", "リポジトリ"]);
+    assert.deepEqual((await find("リポジトリ")).keys.sort(), ["held", "repo"]);
+    assert.deepEqual((await find("トークン ログ")).keys, ["token"], "a word inside a longer one is held");
+    assert.deepEqual((await find("プラグインマーケットプレイス")).keys, ["market"], "words written apart");
+    const src = await searchSources(db.reader, p, "未登録 リポジトリ 知らせ", 5);
+    assert.deepEqual([src.hits.map((h) => h.id), src.terms], [[ids.held], ["未登録", "リポジトリ", "知"]]);
+  } finally {
+    await db.done();
+  }
+});
+
+test("a search with no hit names the closest weaker matches that hold two of its words, and none otherwise", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const texts = {
+      three: "Retry budget covers uploads.",
+      two: "Retry with a budget.",
+      late: "The budget caps every retry.",
+      last: "One retry budget per client.",
+      one: "Uploads go to disk.",
+    };
+    const ids = Object.fromEntries(
+      Object.entries(texts).map(([k, text]) => [k, message(db, p, { id: k, text })]),
+    );
+    await save(db, p, {
+      units: Object.entries(texts).map(([k, text]) => decision(k, ids[k] ?? 0, text)),
+    });
+    const find = (question: string, extra = {}) =>
+      searchUnits(db.reader, p, { question, limit: 10, ...extra });
+    const names = (hits: { key: string }[]) => hits.map((h) => h.key.split("/")[1]);
+    const r = await find("retry budget uploads jitter backoff ceiling");
+    assert.deepEqual([r.hits.length, r.weaker, r.close.length], [0, 5, 3]);
+    assert.equal(names(r.close)[0], "three", "the one holding most words comes first");
+    assert.ok(!names(r.close).includes("one"), "one shared word is not close");
+    const [head, body] = closeText(r.close, r.terms.length);
+    assert.match(head ?? "", /weaker matches, which hold only some of the words/);
+    assert.match(body ?? "", /^<past-records /);
+    assert.match(
+      body ?? "",
+      /three \(u\d+\): decision do, active, .*\[holds 3 of 6: retry, budget, upload\]/,
+    );
+    // A question with no answer still gets nothing but the count
+    const none = await find("disk quota alert paging");
+    assert.deepEqual([none.hits.length, none.weaker, none.close.length], [0, 1, 0]);
+    assert.deepEqual(closeText(none.close, none.terms.length), []);
+    assert.deepEqual((await find("retry budget")).close, [], "a hit leaves the weaker ones unnamed");
+    // The caller's filters hold, and a past view judges them as of its time
+    assert.deepEqual(
+      (await find("retry budget uploads jitter backoff ceiling", { kinds: ["finding"] })).close,
+      [],
+    );
+    const asOf = new Date(Date.now() + 60_000).toISOString();
+    assert.equal((await find("retry budget uploads jitter backoff ceiling", { asOf })).close.length, 3);
+    assert.equal(
+      (await find("retry budget uploads jitter backoff ceiling", { asOf: "2020-01-01T00:00:00.000Z" })).close
+        .length,
+      0,
     );
   } finally {
     await db.done();

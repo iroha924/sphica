@@ -4,13 +4,13 @@ English | [日本語](ja/delivery.md)
 
 Without being asked, Sphica adds a few past records to what the agent sees, each marked as a past record rather than an instruction.
 
-The agent also searches with Sphica's `search` and opens full records with `read`. `status` tells it how much of the history has been traced, so an empty search is less likely to be mistaken for "never decided".
+The agent also searches with Sphica's `search` and opens full records with `read`. When no record holds most of the words searched for, `search` names up to 3 records that hold at least two of them, marked as weaker matches. `status` tells it how much of the history has been traced, so an empty search is less likely to be mistaken for "never decided".
 
 ## When
 
 - At session start: the current work and project-wide constraints, and, when earlier sessions wait to be traced, a request to trace them after your request is done (only when the session was started from the terminal).
-- On a prompt that names a recorded code symbol, file path, or option.
-- Before the agent reads or edits a file a decision applies to, and before a shell command that names such a file (naming it is not proof the command reads it). A read shows each record once per session.
+- On a prompt of yours that names a recorded code symbol, file path, or option. Notices of finished background work and messages from subagents or other sessions, which hosts deliver as prompts too, bring up nothing.
+- Before the agent reads or edits a file a decision applies to, and before a shell command that names such a file (naming it is not proof the command reads it). A read shows each record once per session, and what reads show in one conversation is limited. When a read has no room left for any of its records, the agent is told so once (again after a compaction or `/clear`) and later reads like it show nothing; edits have room of their own.
 - Before a shell command that runs the command a recorded dead end is about: the call is stopped, with the dead end as the reason. A dead end stops a conversation once (once more after a compaction or `/clear`), and a conversation is stopped at most three times. Running the call again goes through. Past three stops, or for a dead end the conversation has already seen, the dead end is shown without stopping, within the read limit.
 - Before a review. When you run your own review command (any name containing `review`, or a name listed in the review commands [setting](settings.md)), it gets the decisions your local change touches. `/sphica:review` checks them itself.
 

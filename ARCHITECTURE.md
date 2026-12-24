@@ -12,7 +12,7 @@ Everything ships as one plugin, for Claude Code and Codex alike. Each release pu
 |---|---|---|
 | `capture.js` | The host's hooks, at session start, each prompt, each edit made with the host's edit tools, and each turn's end. In Claude Code also before a call to the record server; in Codex the record server notes the call itself | Records the owner's prompts, the agent's last reply of a turn, and the paths of changed files |
 | `deliver.js` | The host's hooks, at session start and when a subagent starts, at each prompt, before a file is read or edited, and before a shell command | Finds the records that apply and hands them to the agent as context |
-| `mcp.js` | The host, as an MCP server | The read server: status, search, read, overview, export, fields, and the review tools |
+| `mcp.js` | The host, as an MCP server | The read server: status, search, read, overview, export, and the review tools |
 | `mcp-record.js` | The host, as an MCP server | The record server: the only way records are written, and the only way sources are removed, apart from a duplicate removed when `init` merges projects of one repository |
 | `cli.js` | The agent, in the init and uninstall Skills (only when the user calls them) and the doctor Skill | `init`, `doctor`, and `uninstall` |
 

@@ -25,6 +25,7 @@ import {
   leadFor,
   namable,
   namedRecords,
+  QUIET,
   RAN,
   recordLines,
   respond,
@@ -1244,14 +1245,14 @@ test("every delivery says how many records or work items it left out, even when 
       start.includes("\n- 1 more work item not shown: Sphica's status lists the 5 most recently updated."),
       start,
     );
-    // Once a session's read budget is spent, a read still says records apply instead of saying nothing
+    // The first read past a session's budget says records apply instead of saying nothing
     const spent = crypto.randomUUID();
     const reads: string[] = [];
     for (const f of ["src/r.ts", "src/e.ts", "src/p0.ts", "src/p1.ts"])
       reads.push(await tool(spent, "Read", f));
-    const last = reads.at(-1) ?? "";
-    assert.match(last, /^Active decisions applying to src\/p1\.ts/);
-    assert.equal(last.split("\n").at(-1), note(1));
+    const last = reads.find((r) => r && !/^- trace:/m.test(r)) ?? "";
+    assert.match(last, /^Active decisions applying to src\/p\d\.ts/);
+    assert.equal(last.split("\n").at(-1), `${note(1)} ${QUIET}`);
     assert.doesNotMatch(last, /^- trace:/m, "no record fits once the budget is spent");
   } finally {
     await db.done();
@@ -3736,6 +3737,131 @@ test("a run another agent started gets nothing at its start or on a read, even w
     ] as const)
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("a prompt the host or another agent wrote brings up no record, and a reminder before the owner's words is not read", async () => {
+  const db = tempDb();
+  const repo = checkout();
+  try {
+    const p = project(db);
+    const m = message(db, p, { id: "m1", text: "Use alphaFn. Use betaFn." });
+    await save(db, p, {
+      units: [
+        decided("alpha", m, "Use alphaFn.", {
+          anchors: [{ path: "src/a.ts", symbol: "alphaFn", role: "applies_to" }],
+        }),
+        decided("beta", m, "Use betaFn.", {
+          anchors: [{ path: "src/b.ts", symbol: "betaFn", role: "applies_to" }],
+        }),
+      ],
+    });
+    const prompt = (text: string, host: "claude-code" | "codex" = "claude-code") =>
+      deliver(
+        { session_id: `sess-${host}`, cwd: repo, hook_event_name: "UserPromptSubmit", prompt: text },
+        host,
+        db.file,
+      );
+    const rows = () => db.owner.prepare("select count(*) as n from delivery").get()?.n;
+    for (const host of ["claude-code", "codex"] as const)
+      for (const text of [
+        "<task-notification>\n<result>alphaFn in src/a.ts is done</result>\n</task-notification>",
+        '  <agent-message from="review">alphaFn returns null</agent-message>',
+        "Another Claude session sent a message:\nalphaFn in src/a.ts is done",
+        "<system-reminder>src/a.ts was read</system-reminder>\n<task-notification>alphaFn</task-notification>",
+        "<system-reminder>alphaFn is in src/a.ts</system-reminder>",
+      ])
+        assert.equal(await prompt(text, host), "", `${host}: ${text}`);
+    assert.equal(rows(), 0, "nothing is logged for a prompt the owner did not write");
+    const mixed = await prompt(
+      "<system-reminder>alphaFn is in src/a.ts</system-reminder>\nbetaFn を直したい",
+    );
+    assert.match(mixed, /trace:ext-s1\/beta /);
+    assert.doesNotMatch(mixed, /trace:ext-s1\/alpha /);
+    // The owner quoting such a message inside their own words is still the owner's prompt
+    assert.match(await prompt("alphaFn の <task-notification> が来た"), /trace:ext-s1\/alpha /);
+  } finally {
+    await db.done();
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("a read with room for no record says so once per conversation, again after a compaction, and an edit still shows them", async () => {
+  const db = tempDb();
+  const repo = checkout();
+  try {
+    const p = project(db);
+    const rule = (n: number) => `Rule ${n} ${"x".repeat(200)}.`;
+    const m = message(db, p, { id: "m1", text: Array.from({ length: 12 }, (_, n) => rule(n)).join(" ") });
+    await save(db, p, {
+      units: Array.from({ length: 12 }, (_, n) =>
+        decided(`r${n}`, m, rule(n), { anchors: [{ path: `src/f${n}.ts`, role: "applies_to" }] }),
+      ),
+    });
+    const at = (input: Record<string, unknown>) =>
+      deliver({ session_id: "once", cwd: repo, ...input }, "claude-code", db.file);
+    const tool = (name: string, n: number, agent?: string) =>
+      at({
+        hook_event_name: "PreToolUse",
+        tool_name: name,
+        tool_input: { file_path: path.join(repo, `src/f${n}.ts`) },
+        ...(agent ? { agent_id: agent } : {}),
+      });
+    const shell = (n: number) =>
+      at({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: `cat src/f${n}.ts` } });
+    const spend = async (agent?: string) => {
+      const out: string[] = [];
+      for (let n = 0; n < 12; n++) out.push(await tool("Read", n, agent));
+      return out;
+    };
+    const bare = (out: string[]) => out.filter((o) => o && !/^- trace:/m.test(o));
+    const first = await spend();
+    assert.equal(bare(first).length, 1, "the note alone comes once");
+    assert.ok(bare(first)[0]?.endsWith(QUIET));
+    assert.equal(first.at(-1), "", "later reads past the budget say nothing");
+    assert.equal(await tool("Read", 11), "", "nor does the same file again");
+    assert.equal(await shell(11), "", "nor a shell command that names it");
+    assert.match(await tool("Edit", 11), /^- trace:ext-s1\/r11 /m, "an edit has its own room");
+    assert.equal(bare(await spend("sub-1")).length, 1, "a subagent is a conversation of its own");
+    // A silent read leaves no row, so what the log counts is what was shown
+    const rows = () => Number(db.owner.prepare("select count(*) as n from delivery").get()?.n);
+    const before = rows();
+    await tool("Read", 11);
+    assert.equal(rows(), before);
+    await at({ hook_event_name: "SessionStart", source: "compact" });
+    assert.equal(bare(await spend()).length, 1, "a compaction drops what was said, so it is said again");
+  } finally {
+    await db.done();
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("dead ends with no room left to show say so once per conversation, apart from the note on reads", async () => {
+  const db = tempDb();
+  const repo = checkout();
+  try {
+    const p = project(db);
+    const m = message(db, p, { id: "m-many", text: "The long build failed." });
+    await save(db, p, {
+      units: Array.from({ length: 16 }, (_, i) => ({
+        key: `d${i}`,
+        kind: "dead_end",
+        text: `d${i}: ${"this flag fails on every runner we tried ".repeat(6)}`,
+        evidence: [{ source: `s${m}`, quote: "The long build failed.", role: "states" }],
+        commands: [`tool${i} run`],
+      })),
+    });
+    const out: string[] = [];
+    for (let i = 0; i < 16; i++) {
+      const r = await shellCall(db, repo, "many", `tool${i} run`);
+      if (typeof r === "string") out.push(r);
+    }
+    assert.equal(out.length, 13, "three calls were stopped");
+    assert.equal(out.filter((o) => o && !/^- trace:/m.test(o)).length, 1);
+    assert.equal(out.at(-1), "");
+  } finally {
+    await db.done();
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
