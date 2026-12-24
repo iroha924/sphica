@@ -470,6 +470,8 @@ test("judge budget: one check or save into a place with a long chain and many wa
     assert.ok(check.held < BUDGET_MS, `the check held the write lock ${check.held.toFixed(1)} ms`);
     const runId = await runIn(db, p);
     const facts = prepareRecord(null, record);
+    // The commit waits for the disk, which other test files write to at the same time, so its part is told apart
+    let worked = 0;
     const t0 = performance.now();
     const saved = await inTransaction(db.ingest, async (trx) => {
       const out = await saveRecord(
@@ -480,16 +482,18 @@ test("judge budget: one check or save into a place with a long chain and many wa
         [],
       );
       await finishRun(trx, runId);
+      worked = performance.now() - t0;
       return out;
     });
     const held = performance.now() - t0;
+    const spent = `${held.toFixed(1)} ms (${worked.toFixed(1)} ms before the commit)`;
     t.diagnostic(
-      `judge budget: ${CHAINS * CHAIN + PROPOSALS} units, the lock held ${held.toFixed(1)} ms (setup ${setup.toFixed(0)} ms)`,
+      `judge budget: ${CHAINS * CHAIN + PROPOSALS} units, the lock held ${spent} (setup ${setup.toFixed(0)} ms)`,
     );
     assert.deepEqual(saved.active, [`${PREFIX}new-store`]);
     assert.deepEqual(saved.superseded, [`${PREFIX}c0-${CHAIN - 1}`]);
     assert.equal(life(db, "proposal-0"), "candidate");
-    assert.ok(held < BUDGET_MS, `the save held the write lock ${held.toFixed(1)} ms`);
+    assert.ok(held < BUDGET_MS, `the save held the write lock ${spent}`);
   } finally {
     await db.done();
   }

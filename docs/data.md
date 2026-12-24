@@ -4,7 +4,7 @@ English | [日本語](ja/data.md)
 
 ## Where
 
-The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, `~/.sphica/spool`, until they are written to it. Each machine has its own database; nothing is shared between machines. `~/.sphica` also holds the backups `/sphica:init` makes before a migration (the newest 3), and `hook-log`, which says when each of Sphica's hooks ran, how long it took, and which step it was on. The log holds no words, paths, or session ids, and `/sphica:doctor` reads it to show hooks that were cut off or slow. It is one file a day, of about 5 MB at most, deleted after about 8 days while the hooks run.
+The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, `~/.sphica/spool`, until they are written to it. Each machine has its own database; nothing is shared between machines. `~/.sphica` also holds the backups `/sphica:init` makes before a migration (the newest 3), and `hook-log`, which says when each of Sphica's hooks ran, how long it took, and which step it was on. The log holds no words, paths, or session ids, and `/sphica:doctor` reads it to show hooks that were cut off or slow. It is one file a day, of about 5 MB at most, deleted after about 8 days while the hooks run. `told` holds an empty file, named by a hash, for each unregistered repository you were told about.
 
 Outside `~/.sphica`, Sphica keeps empty marker files in the system's temporary directory, named by a hash, and passes the session's id on in the environment file Claude Code gives it. `/sphica:review` can also leave the diff, its prompts, and its results in ignored files in your repository or in the temporary directory.
 
@@ -45,7 +45,7 @@ The time limits on this page apply while Sphica runs: if you stop using it, what
 
 ## Unregistered repositories
 
-Sessions in a repository you have not registered stay in the queue and are written after you register it. The sessions of one without a remote are not recorded until you name it with `/sphica:init --name`. What waits is dropped after 30 days. When more than 1,000 records (messages and changed files, over all unregistered repositories) are waiting, the oldest go first, so one long session can lose its start: register the repository soon.
+Sessions in a repository you have not registered stay in the queue and are written after you register it. The sessions of one without a remote are not recorded until you name it with `/sphica:init --name`. What waits is dropped after 30 days. When more than 1,000 records (messages and changed files, over all unregistered repositories) are waiting, the oldest go first, so one long session can lose its start: register the repository soon. The first session that starts in such a repository while its recordings wait tells you how many there are, once for each repository; `codex exec` shows no notice.
 
 Until the first `/sphica:init` there is no database, and the sessions of every repository with a remote wait in the queue under the same limits: 30 days, and the newest 1,000 records. After you delete `~/.sphica/sphica.db` or move it away, new sessions wait the same way, apart from those of unregistered repositories already waiting.
 

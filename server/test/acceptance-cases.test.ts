@@ -15,10 +15,10 @@ import { tempDir } from "./temp-dir.ts";
 const ROOT = path.join(import.meta.dirname, "..", "..");
 
 const PER_LAYER = {
-  capture: 22,
+  capture: 23,
   status: 9,
-  retrieval: 17,
-  injection: 34,
+  retrieval: 18,
+  injection: 36,
   review: 8,
   glean: 19,
   forget: 1,

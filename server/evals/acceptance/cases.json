@@ -1443,6 +1443,60 @@
       ]
     },
     {
+      "id": "retrieval-18",
+      "layer": "retrieval",
+      "lang": "ja>ja",
+      "summary": "A search with no hit names the record holding two of its words apart from hits, and not the one holding a single word",
+      "given": [
+        {
+          "capture": "s-ja-storage"
+        },
+        {
+          "trace": {
+            "session": "s-ja-storage",
+            "record": {
+              "units": [
+                {
+                  "key": "two",
+                  "kind": "finding",
+                  "text": "記録の期限は 30 日にする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ]
+                },
+                {
+                  "key": "one",
+                  "kind": "finding",
+                  "text": "期限の表示は後回しにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "when": {
+        "search": {
+          "query": "期限 記録 課金 請求 返金"
+        }
+      },
+      "then": [
+        {
+          "closest_are": ["trace:s-ja-storage/two"]
+        }
+      ]
+    },
+    {
       "id": "injection-01",
       "layer": "injection",
       "lang": "ja>ja",
@@ -3389,6 +3443,28 @@
       "then": [{ "source_search": { "query": "Postgres SQLite", "hits": 1 } }]
     },
     {
+      "id": "capture-23",
+      "layer": "capture",
+      "lang": "ja",
+      "summary": "Once a session's recordings wait for an unregistered repository, the next session's start says so",
+      "given": [
+        {
+          "set_remote": "https://github.com/example/unregistered.git"
+        },
+        {
+          "capture": "s-ja-storage"
+        }
+      ],
+      "when": {
+        "capture": "s-ja-telemetry"
+      },
+      "then": [
+        {
+          "start_notice": "this repository is not registered"
+        }
+      ]
+    },
+    {
       "id": "forget-01",
       "layer": "forget",
       "lang": "ja",
@@ -4412,6 +4488,433 @@
             { "contains": ["trace:s-en-worker/offscreen"], "stopped": true },
             { "contains": ["trace:s-en-worker/offscreen"], "stopped": true },
             { "empty": true, "stopped": false }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "injection-35",
+      "layer": "injection",
+      "lang": "en>ja",
+      "summary": "A finished background task's notice arrives as a prompt and brings up no record; the owner's own words after a reminder do",
+      "given": [
+        {
+          "case": "capture-01"
+        }
+      ],
+      "when": {
+        "inject": {
+          "sequence": [
+            {
+              "event": "prompt",
+              "prompt": "<task-notification>\n<task-id>w1</task-id>\n<result>src/db.ts still opens SQLite, not Postgres</result>\n</task-notification>"
+            },
+            {
+              "event": "prompt",
+              "prompt": "<task-notification>\n<task-id>w1</task-id>\n<result>src/db.ts still opens SQLite, not Postgres</result>\n</task-notification>",
+              "host": "codex"
+            },
+            {
+              "event": "prompt",
+              "prompt": "<system-reminder>\nsrc/db.ts changed\n</system-reminder>\nWhat is left to do?"
+            },
+            {
+              "event": "prompt",
+              "prompt": "<system-reminder>\nA file changed\n</system-reminder>\nMove src/db.ts to Postgres"
+            }
+          ]
+        }
+      },
+      "then": [
+        {
+          "each_context": [
+            {
+              "empty": true
+            },
+            {
+              "empty": true
+            },
+            {
+              "empty": true
+            },
+            {
+              "contains": ["trace:s-ja-storage/storage"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "injection-36",
+      "layer": "injection",
+      "lang": "ja>ja",
+      "summary": "Once reads have no room left for a record, a session is told so once, and an edit still shows records",
+      "given": [
+        {
+          "capture": "s-ja-storage"
+        },
+        {
+          "trace": {
+            "session": "s-ja-storage",
+            "record": {
+              "units": [
+                {
+                  "key": "db-long-0",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 0: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                },
+                {
+                  "key": "db-long-1",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 1: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                },
+                {
+                  "key": "db-long-2",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 2: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                },
+                {
+                  "key": "db-long-3",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 3: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                },
+                {
+                  "key": "db-long-4",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 4: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                },
+                {
+                  "key": "db-long-5",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 5: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                },
+                {
+                  "key": "db-long-6",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 6: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                },
+                {
+                  "key": "db-long-7",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 7: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                },
+                {
+                  "key": "db-long-8",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 8: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                },
+                {
+                  "key": "db-long-9",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 9: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                },
+                {
+                  "key": "db-long-10",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 10: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                },
+                {
+                  "key": "db-long-11",
+                  "kind": "decision",
+                  "stance": "do",
+                  "text": "src/db.ts の規則 11: 保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。保存先は SQLite の 1 ファイルにする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ],
+                  "adoption": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。"
+                    }
+                  ],
+                  "anchors": [
+                    {
+                      "path": "src/db.ts",
+                      "role": "applies_to"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "when": {
+        "inject": {
+          "sequence": [
+            {
+              "event": "pre_read",
+              "path": "src/db.ts"
+            },
+            {
+              "event": "pre_read",
+              "path": "src/db.ts"
+            },
+            {
+              "event": "pre_read",
+              "path": "src/db.ts"
+            },
+            {
+              "event": "pre_read",
+              "path": "src/db.ts"
+            },
+            {
+              "event": "pre_read",
+              "path": "src/db.ts"
+            },
+            {
+              "event": "pre_edit",
+              "path": "src/db.ts"
+            }
+          ]
+        }
+      },
+      "then": [
+        {
+          "each_context": [
+            {
+              "contains": ["trace:s-ja-storage/db-long"]
+            },
+            {
+              "contains": ["trace:s-ja-storage/db-long"]
+            },
+            {
+              "contains": ["left out for space", "Said once in this conversation"],
+              "lacks": ["trace:"]
+            },
+            {
+              "empty": true
+            },
+            {
+              "empty": true
+            },
+            {
+              "contains": ["trace:s-ja-storage/db-long"]
+            }
           ]
         }
       ]

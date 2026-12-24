@@ -275,8 +275,15 @@ export async function createDriver(world: World): Promise<Driver> {
   let beforeGlean = "";
   /** The same for the latest trace, for searching as of just before it. */
   let beforeTrace = "";
-  const search = async (query: string, asOf?: string) =>
-    (await searchUnits(db(), await projectId(), { question: query, limit: 10, asOf })).hits;
+  /** The weaker matches the last search named because nothing was a hit */
+  let closest: UnitHit[] = [];
+  const search = async (query: string, asOf?: string) => {
+    const r = await searchUnits(db(), await projectId(), { question: query, limit: 10, asOf });
+    closest = r.close;
+    return r.hits;
+  };
+  /** What the last captured session's start told the owner */
+  let startNotice = "";
   /** The last check output, for expectations about what check reported. */
   let checked = "";
   /** What the last trace or harvest save reported, for expectations about why a record waits. */
@@ -362,7 +369,7 @@ export async function createDriver(world: World): Promise<Driver> {
     const entrypoint = process.env.CLAUDE_CODE_ENTRYPOINT;
     if (s.entrypoint) process.env.CLAUDE_CODE_ENTRYPOINT = s.entrypoint;
     try {
-      await hook("start", { hook_event_name: "SessionStart" });
+      startNotice = (await hook("start", { hook_event_name: "SessionStart" })).notice ?? "";
       for (const [i, t] of s.turns.entries()) {
         const turn = turnId(i + 1);
         await hook(turn, { hook_event_name: "UserPromptSubmit", prompt: t.owner });
@@ -1239,6 +1246,14 @@ export async function createDriver(world: World): Promise<Driver> {
         const want = e.search as { query: string; top_active_is: string };
         const hits = (await search(want.query)).filter((h) => h.lifecycle === "active");
         assert.equal(hits[0]?.key, want.top_active_is, hits.map((h) => h.key).join(", "));
+        return;
+      }
+      if (Array.isArray(e.closest_are)) {
+        assert.deepEqual([found.length, closest.map((h) => h.key)], [0, e.closest_are]);
+        return;
+      }
+      if (typeof e.start_notice === "string") {
+        assert.ok(startNotice.includes(e.start_notice), startNotice);
         return;
       }
       if (e.search_not_include && typeof e.search_not_include === "object") {

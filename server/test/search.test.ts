@@ -17,7 +17,7 @@ import { readRefs, readUnit } from "../src/read.ts";
 import { reconcile } from "../src/reconcile.ts";
 import { checkRecord, saveRecord, type Target } from "../src/record.ts";
 import { fitCount, leftOut, readCalls } from "../src/reply-budget.ts";
-import { hitsReply, searchSources, searchUnits, type UnitHit } from "../src/search.ts";
+import { closeText, hitsReply, searchSources, searchUnits, type UnitHit } from "../src/search.ts";
 import { openRun } from "../src/trace.ts";
 import {
   aiDecided,
@@ -1819,6 +1819,65 @@ test("a past view does not say nobody adopted a decision: it says no adoption in
         ["yarn", true],
       ],
     );
+  } finally {
+    await db.done();
+  }
+});
+
+test("a search with no hit names the closest weaker matches that hold two of its words, and none otherwise", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const texts = {
+      three: "Retry budget covers uploads.",
+      two: "Retry with a budget.",
+      late: "The budget caps every retry.",
+      last: "One retry budget per client.",
+      one: "Uploads go to disk.",
+    };
+    const ids = Object.fromEntries(
+      Object.entries(texts).map(([k, text]) => [k, message(db, p, { id: k, text })]),
+    );
+    await save(db, p, {
+      units: Object.entries(texts).map(([k, text]) => decision(k, ids[k] ?? 0, text)),
+    });
+    const find = (question: string, extra = {}) =>
+      searchUnits(db.reader, p, { question, limit: 10, ...extra });
+    const names = (hits: { key: string }[]) => hits.map((h) => h.key.split("/")[1]);
+    const r = await find("retry budget uploads jitter backoff ceiling");
+    assert.deepEqual([r.hits.length, r.weaker, r.close.length], [0, 5, 3]);
+    assert.equal(names(r.close)[0], "three", "the one holding most words comes first");
+    assert.ok(!names(r.close).includes("one"), "one shared word is not close");
+    const [head, body] = closeText(r.close, r.terms.length);
+    assert.match(head ?? "", /weaker matches, which hold only some of the words/);
+    assert.match(body ?? "", /^<past-records /);
+    assert.match(
+      body ?? "",
+      /three \(u\d+\): decision do, active, .*\[holds 3 of 6: retry, budget, upload\]/,
+    );
+    // A question with no answer still gets nothing but the count
+    const none = await find("disk quota alert paging");
+    assert.deepEqual([none.hits.length, none.weaker, none.close.length], [0, 1, 0]);
+    assert.deepEqual(closeText(none.close, none.terms.length), []);
+    assert.deepEqual((await find("retry budget")).close, [], "a hit leaves the weaker ones unnamed");
+    // The caller's filters hold, and a past view judges them as of its time
+    assert.deepEqual(
+      (await find("retry budget uploads jitter backoff ceiling", { kinds: ["finding"] })).close,
+      [],
+    );
+    const asOf = new Date(Date.now() + 60_000).toISOString();
+    assert.equal((await find("retry budget uploads jitter backoff ceiling", { asOf })).close.length, 3);
+    assert.equal(
+      (await find("retry budget uploads jitter backoff ceiling", { asOf: "2020-01-01T00:00:00.000Z" })).close
+        .length,
+      0,
+    );
+    // A record no longer in force is not named: nothing here would lead on to the one that replaced it
+    const m = message(db, p, { id: "gone", text: "Give up at once." });
+    await save(db, p, {
+      units: [decision("gone", m, "Give up at once.", { supersedes: "trace:ext-s1/three" })],
+    });
+    assert.ok(!names((await find("retry budget uploads jitter backoff ceiling")).close).includes("three"));
   } finally {
     await db.done();
   }

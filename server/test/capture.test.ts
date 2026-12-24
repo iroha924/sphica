@@ -2584,3 +2584,57 @@ test("record call: hook values out of bounds are never stored as sent", async ()
     await db.done();
   }
 });
+
+test("session start tells the owner once that an unregistered repository's recordings wait, and not elsewhere", async () => {
+  reset();
+  const db = tempDb();
+  const saved = process.env.SPHICA_DB;
+  process.env.SPHICA_DB = db.file;
+  try {
+    const start = async (session: string) =>
+      (await onHook("claude-code", { hook_event_name: "SessionStart", session_id: session, cwd: repoDir }))
+        .notice ?? null;
+    assert.equal(await start("u0"), null, "nothing waits yet");
+    queue(unregisteredDir(), Date.now(), 1, owned("git:github.com/o/other", 1));
+    assert.equal(await start("u1"), null, "only another repository's recordings wait");
+    const day = 24 * 60 * 60 * 1000;
+    queue(unregisteredDir(), Date.now() - 3 * day, 2, owned("git:github.com/o/r", 2));
+    queue(unregisteredDir(), Date.now(), 3, owned("git:github.com/o/r", 3));
+    // Registered from a terminal, whose init sends nothing: the held ones wait for the next turn's end, and nothing is wrong
+    db.owner.exec("insert into project (key, name) values ('git:github.com/o/r', 'r')");
+    assert.equal(await start("u-registered"), null, "registered since they were held");
+    db.owner.exec("delete from project");
+    // A loose mode on the directory, as a restored backup leaves it, must not repeat the notice
+    fs.mkdirSync(path.join(path.dirname(spoolDir()), "told"), { recursive: true, mode: 0o755 });
+    // A codex exec run has nobody to read it, so it must not use up the one time
+    const exec = { session_id: "ux", transcript_path: codexLog("ux", { originator: "codex_exec" }) };
+    const quiet = await onHook("codex", { hook_event_name: "SessionStart", ...exec, cwd: repoDir });
+    assert.equal(quiet.notice ?? null, null);
+    assert.equal(
+      await start("u2"),
+      [
+        "✦ sphica: this repository is not registered",
+        "│ 2 recordings of its sessions wait, and Sphica shows no past records here",
+        "│ They are dropped after 30 days, or sooner when more than 1,000 wait over all unregistered repositories",
+        "╰─ Keep them with `/sphica:init` (`$sphica:init` in Codex). This is said once for each repository",
+      ].join("\n"),
+    );
+    assert.equal(await start("u3"), null, "said once");
+    assert.equal(
+      (
+        await onHook("claude-code", {
+          hook_event_name: "SessionStart",
+          session_id: "u4",
+          cwd: repoDir,
+          agent_id: "sub",
+        })
+      ).notice ?? null,
+      null,
+    );
+  } finally {
+    if (saved === undefined) delete process.env.SPHICA_DB;
+    else process.env.SPHICA_DB = saved;
+    await db.done();
+    reset();
+  }
+});

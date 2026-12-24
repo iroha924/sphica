@@ -23,7 +23,7 @@ import { readRefs } from "./read.ts";
 import { READ_BUDGET, withinBudget } from "./reply-budget.ts";
 import { checkedText, checkFindings } from "./review-findings.ts";
 import { parseDiff, REVIEW_BATCH, reviewBatch, selectReply } from "./review.ts";
-import { asOfLines, hitsReply, searchSources, searchUnits, sourcesReply } from "./search.ts";
+import { asOfLines, closeText, hitsReply, searchSources, searchUnits, sourcesReply } from "./search.ts";
 import { requireRuntime } from "./sqlite.ts";
 import { status } from "./status.ts";
 import { stopOnOverflow } from "./stdio-limit.ts";
@@ -138,7 +138,8 @@ server.registerTool(
       "captured conversation and pull request text instead. asked: true finds the owner's earlier messages like the query in other sessions, " +
       "with the records that quote each and whether a decision was recorded. as_of searches the records as Sphica held them at a past time: " +
       "only those saved by then, by their states, anchors, aliases, and replacements of that time, ranked by today's index; records saved " +
-      "later that match are named apart. An empty result also says how many weaker matches were left out. " +
+      "later that match are named apart. An empty result also says how many weaker matches were left out, and names up to 3 active records that hold " +
+      "at least two of the words (a katakana word can count as two), apart from any hit. " +
       `Each hit is a preview, and a reply stays within ${READ_BUDGET / 1024} KiB: hits that do not fit are named after the results, by u<id> or s<id>, for read.`,
     inputSchema: z
       .object({
@@ -244,6 +245,7 @@ server.registerTool(
                 ? "Search again with other words or the other language, or without as_of for the records as they are now; status says whether sessions are still untraced."
                 : "Search again with other words or the other language, or search sources; status says whether sessions are still untraced."),
             ...(lines?.notes ?? []),
+            ...closeText(r.close, r.terms.length),
           ].join("\n"),
         );
       }

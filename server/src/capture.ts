@@ -34,9 +34,9 @@ import { openWriter } from "./db-write.ts";
 import { dbFile, inTransaction, iso, sqliteCode } from "./db.ts";
 import { type GitTime, type HookRun, quietRun, startRun } from "./hook-log.ts";
 import { type Host, sessionId } from "./knowledge.ts";
-import { markOnce } from "./once.ts";
+import { marked, markOnce } from "./once.ts";
 import { panel, plain } from "./panel.ts";
-import { identify, normalizeKey, patchPaths, relativeTo } from "./project.ts";
+import { identify, normalizeKey, patchPaths, projectId, relativeTo } from "./project.ts";
 import { sphicaHome } from "./sqlite.ts";
 import { bytes, clean, head, mask, plural, reason, sha256, tail, withoutHost, skill } from "./text.ts";
 import { changed, snapshot } from "./worktree.ts";
@@ -67,6 +67,8 @@ export const HOLD_MAX = 1000;
  * seconds each. The work tree only adds the changed files, so it gets what is left of 8 seconds: the owner waits for this hook.
  */
 const GIT_TIME: GitTime = { project: 15_000, tree: 8_000 };
+/** Session start only looks for a notice, inside the 10 seconds the host gives it */
+const START_TIME: GitTime = { project: 4_000, tree: 4_000 };
 /** Where each session's working tree stood when its running turn began. Turn start and end run in separate hook processes. */
 const baselineDir = (): string => path.join(sphicaHome(), "worktree");
 
@@ -300,6 +302,18 @@ const INJECTED = [
 ];
 
 /**
+ * The words of a prompt the owner typed: without the host's reminders before them, or "" when nothing the owner wrote is left. Recording
+ * a live prompt and bringing up records for it both go through here, so neither takes a notice or another agent's message for the owner's.
+ */
+export function ownerWords(prompt: string): string {
+  const rest = withoutHost(prompt);
+  // A reminder quoting its own closing tag ends early there. Its tail must not pass as the owner's words, so the whole prompt is dropped
+  if (rest !== prompt && rest.includes("</system-reminder>")) return "";
+  const words = rest.trimStart();
+  return INJECTED.some((r) => r.test(words)) ? "" : words;
+}
+
+/**
  * The second half of message and response ids. **One turn id can carry several messages and responses** — messages typed while working arrive
  * with the running turn's id (143 of 148 in transcripts), and turns started by messages from other sessions reuse the previous turn's id
  * (all 127). Ids from the turn id alone collide on the unique constraint, and the later one is silently dropped.
@@ -370,6 +384,51 @@ export function captureNotice(file: string = dbFile()): string | null {
       `Fix them first, then check with ${skill("doctor")}`,
     );
   return null;
+}
+
+/** Repositories the owner was told about. In Sphica's own directory: the system empties the temporary one, and the notice would come back */
+const toldDir = (): string => path.join(sphicaHome(), "told");
+
+/** Whether the database holds the project. Unreadable counts as held: a notice that may be wrong is not worth giving */
+async function isRegistered(key: string): Promise<boolean> {
+  let db: ReturnType<typeof openWriter> | undefined;
+  try {
+    db = openWriter("capture");
+    return (await projectId(db, key)) !== null;
+  } catch {
+    return true;
+  } finally {
+    await db?.destroy();
+  }
+}
+
+/**
+ * The notice, once per repository, that a repository is not registered. Recordings alone do not show it: those held before the
+ * repository was registered stay until the next send.
+ */
+async function unregisteredNotice(cwd: string, run: HookRun): Promise<string | null> {
+  const names = listQueue(unregisteredDir()).files ?? [];
+  if (!names.length) return null;
+  const place = identify(cwd, run);
+  if (!place || marked("unregistered", place.key, toldDir())) return null;
+  const waiting = names.filter((name) => {
+    try {
+      const { project } = JSON.parse(fs.readFileSync(path.join(unregisteredDir(), name), "utf8"));
+      return typeof project === "string" && normalizeKey(project) === place.key;
+    } catch {
+      return false; // sent or dropped since listed, or unreadable, which doctor shows
+    }
+  }).length;
+  if (!waiting || (await isRegistered(place.key))) return null;
+  if (!markOnce("unregistered", place.key, toldDir())) return null;
+  return panel(
+    "sphica: this repository is not registered",
+    [
+      `${plural(waiting, "recording")} of its sessions ${waiting === 1 ? "waits" : "wait"}, and Sphica shows no past records here`,
+      `They are dropped after ${HOLD_DAYS} days, or sooner when more than ${HOLD_MAX.toLocaleString("en-US")} wait over all unregistered repositories`,
+    ],
+    `Keep them with ${skill("init")}. This is said once for each repository`,
+  );
 }
 
 /**
@@ -636,7 +695,12 @@ export async function onHook(
     // No starting point here: at startup this runs in the background and may finish after the first prompt's, and after a compaction
     // the running turn keeps its own.
     attempt(pruneBaselines);
-    return { flush: false, notice: captureNotice() };
+    // A codex exec run shows its notice to nobody, and it is said only once
+    const unseen = host === "codex" && codexThread(input)?.originator === "codex_exec";
+    return {
+      flush: false,
+      notice: captureNotice() ?? (unseen ? null : await unregisteredNotice(input.cwd ?? process.cwd(), run)),
+    };
   }
   // Interrupt is cut off after at most 3 seconds. No new records are made, so only the queue is sent without checking git or the project.
   if (event === "Interrupt") {
@@ -667,11 +731,8 @@ export async function onHook(
 
   const dir = turnDir(host, base.session);
   if (event === "UserPromptSubmit" && input.prompt) {
-    const rest = withoutHost(input.prompt);
-    // A reminder quoting its own closing tag ends early there. Its tail must not pass as the owner's words, so the whole prompt is dropped
-    const torn = rest !== input.prompt && rest.includes("</system-reminder>");
-    const prompt = torn ? "" : rest.trimStart();
-    if (prompt && !INJECTED.some((r) => r.test(prompt))) say(`${turn}:owner`, "owner", prompt);
+    const prompt = ownerWords(input.prompt);
+    if (prompt) say(`${turn}:owner`, "owner", prompt);
   }
   // Any prompt, a notice too, starts a turn unless its turn is already running. Between turns, the owner's own edits are not the turn's.
   // After the message is queued: a slow git status past its deadline must not cost the owner's words.
@@ -1414,7 +1475,8 @@ async function main(): Promise<void> {
   }
   const input = await readInput(process.stdin);
   const host: Host = process.argv[2] === "codex" ? "codex" : "claude-code";
-  const run = startRun("capture", host, input.hook_event_name, GIT_TIME);
+  const time = input.hook_event_name === "SessionStart" ? START_TIME : GIT_TIME;
+  const run = startRun("capture", host, input.hook_event_name, time);
   try {
     await record(host, input, run);
   } finally {
