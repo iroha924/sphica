@@ -139,9 +139,10 @@ export function queryTerms(question: string): string[] {
 const SPELLINGS = new Map(katakana.words.flatMap((same) => same.map((w) => [w, same] as const)));
 // english-exempt: the middle dot some writers put between the parts of a word
 const DOT = "・";
-// english-exempt: the long vowel mark is no script's own
-const KATAKANA = /[\p{Script=Katakana}ー]/u;
+/** The spelling that stands for a listed word */
+const spelled = (w: string): string => SPELLINGS.get(w)?.[0] ?? w;
 const LETTER = /[\p{L}\p{N}]/u;
+const LONGEST = Math.max(...[...SPELLINGS.keys()].map((w) => w.length));
 // The longest first, so a word that starts with another is found whole
 const LISTED = new RegExp(
   [...SPELLINGS.keys()]
@@ -151,30 +152,30 @@ const LISTED = new RegExp(
   "gu",
 );
 
-/** The words of a text: listed katakana words whole, wherever they stand in a run, and the terms of everything between them */
+/**
+ * The words of a text: a listed katakana word whole where the splitter's cuts fall on both its ends, and the terms of everything else.
+ * Elsewhere its letters may belong to two other words (server and response hold serverless), so they stay the terms they are.
+ */
 function wordsOf(text: string, parts: boolean): string[] {
   const t = text.normalize("NFKC");
-  const found = [...t.matchAll(LISTED)];
-  if (!found.length) return terms(t, parts);
-  const known = segmenter.segment(t);
-  const between = (from: number, to?: number) => {
-    const piece = t.slice(from, to);
-    return LETTER.test(piece) ? terms(piece, parts) : [];
-  };
+  const cuts = [...Array.from(segmenter.segment(t), (s) => s.index), t.length];
   const out: string[] = [];
   let from = 0;
-  for (const m of found) {
-    const end = m.index + m[0].length;
-    // A listed word inside a longer one the splitter knows is no word there: maintenance holds the letters of maintainer, printer those of linter
-    const joined = KATAKANA.test(t[m.index - 1] ?? "") || KATAKANA.test(t[end] ?? "");
-    const around = joined ? known.containing(m.index) : undefined;
-    if (around && around.segment.length > m[0].length && around.index + around.segment.length >= end)
-      continue;
-    const word = m[0].replaceAll(DOT, "");
-    out.push(...between(from, m.index), SPELLINGS.get(word)?.[0] ?? word);
+  const upTo = (to: number) => {
+    const piece = t.slice(from, to);
+    if (LETTER.test(piece)) out.push(...terms(piece, parts));
+  };
+  for (const [i, start] of cuts.entries()) {
+    if (start < from) continue;
+    const ends = cuts.slice(i + 1, i + 1 + LONGEST).filter((c) => SPELLINGS.has(t.slice(start, c)));
+    const end = ends.at(-1);
+    if (end === undefined) continue;
+    upTo(start);
+    out.push(spelled(t.slice(start, end)));
     from = end;
   }
-  return [...out, ...between(from)];
+  upTo(t.length);
+  return out;
 }
 
 /**
@@ -185,16 +186,40 @@ export function questionWords(question: string): string[] {
   return [...new Set(wordsOf(question, false).filter((w) => !FOLDED_QUESTION.has(w)))].slice(0, MAX_WORDS);
 }
 
-/** What a text holds of the words questionWords gives: its terms, and its words cut as a question's are, so a text always holds its own */
+/**
+ * What a text holds of the words questionWords gives: its terms, its words cut as a question's are (so a text always holds its own), and every
+ * listed word written in it, unless that would cut a longer word the splitter knows (printer holds the letters of linter).
+ */
 export function heldWords(text: string): Set<string> {
   const held = new Set(terms(text));
-  if (text.normalize("NFKC").search(LISTED) >= 0) for (const w of wordsOf(text, true)) held.add(w);
+  // Splitting costs the most, and no word crosses a line: only the lines with a listed word are split again
+  for (const line of text.normalize("NFKC").split("\n"))
+    if (line.search(LISTED) >= 0) for (const w of [...wordsOf(line, true), ...writtenIn(line)]) held.add(w);
   return held;
 }
 
+/** The listed words written in a line, except where one would cut a word of four characters or more the splitter keeps whole */
+function writtenIn(line: string): string[] {
+  const known = segmenter.segment(line);
+  const out: string[] = [];
+  LISTED.lastIndex = 0;
+  for (let m = LISTED.exec(line); m; m = LISTED.exec(line)) {
+    const start = m.index;
+    const end = start + m[0].length;
+    const word = m[0].replaceAll(DOT, "");
+    // A dot also parts the items of a list, so a dotted word has to begin and end where the splitter cuts
+    const long = word === m[0] ? 4 : 1;
+    const cut = [known.containing(start), known.containing(end - 1)].some(
+      (s) => s && s.segment.length >= long && (s.index < start || s.index + s.segment.length > end),
+    );
+    if (cut) LISTED.lastIndex = start + 1;
+    else out.push(spelled(word));
+  }
+  return out;
+}
+
 /**
- * An FTS5 query matching any of the question's words, by the terms the index holds: a listed katakana word is asked for by the fragments of each spelling.
- * null when there are no terms (no search).
+ * An FTS5 query matching any of the question's words, by the terms the index holds. null when there are no terms (no search).
  * **Every term is wrapped in `"..."` with inner `"` doubled.** Unwrapped, `AND`, `NEAR`, `*`, `:`, and `-` would be read as FTS5
  * operators and the user's text would change the query syntax (`sql:live` would become a column filter).
  */

@@ -17,7 +17,7 @@ import { ftsQuery, heldWords, identTerm, questionWords } from "./text.ts";
 /** Candidates are read from the index in rank order, a page at a time, up to a cap; a search that hits the cap says it stopped. */
 const UNIT_PAGE = 200;
 const UNIT_SCAN_MAX = 2000;
-// Sources can be 1 MiB file excerpts (term extraction takes ~50 ms per MiB, over twice that in text full of listed katakana words), so they are read in smaller pages and capped by bytes too
+// Sources can be 1 MiB file excerpts (term extraction takes ~50 ms per MiB, up to four times that in text full of listed katakana words), so they are read in smaller pages and capped by bytes too
 const SOURCE_PAGE = 50;
 const SOURCE_SCAN_MAX = 600;
 const SOURCE_SCAN_BYTES = 64 * 1024 * 1024;
@@ -38,7 +38,7 @@ export type UnitHit = {
   revisit_when: string | null;
   options: { text: string; outcome: string; why: string | null }[];
   anchors: { path: string; symbol: string | null; role: string }[];
-  /** The question's content terms this unit holds, and whether aliases alone supplied them */
+  /** The question's content words this unit holds, and whether aliases alone supplied them */
   matched: string[];
   aliasOnly: boolean;
   /** Set when the unit is here because it replaced a hit */

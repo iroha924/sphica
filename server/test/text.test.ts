@@ -251,10 +251,20 @@ test("a listed katakana word is not cut out of a longer word that only holds its
     ["マルチプレクサ", ["マルチプレクサ"]],
     ["フィードバックログ", ["フィードバック", "ログ"]],
     ["ネットワークフロー", ["ネットワーク", "フロー"]],
-    ["フロント・エンド", ["フロントエンド"]],
+    ["サーバーレスポンス", ["サーバー", "レスポンス"]],
+    ["ログオフセット", ["ログ", "オフセット"]],
+    ["パス・キー", ["パス", "キー"]],
   ] as const)
     assert.deepEqual(questionWords(question), [...words], question);
-  assert.ok(!heldWords("プリンターを直す").has("リンター"));
+  for (const [text, word, holds] of [
+    ["プリンターを直す", "リンター", false],
+    ["サーバーレスポンスを返す", "サーバーレス", false],
+    ["ダウンロードマップを作る", "ロードマップ", false],
+    ["ロール・バックアップ・監査", "ロールバック", false],
+    ["フロント・エンドの上限", "フロントエンド", true],
+    ["リポジトリパスの区切り", "リポジトリ", true],
+  ] as const)
+    assert.equal(heldWords(text).has(word), holds, `${text}: ${word}`);
 });
 
 test("a text holds every word of the same text asked as a question", () => {

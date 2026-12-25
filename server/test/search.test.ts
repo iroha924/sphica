@@ -1898,6 +1898,10 @@ test("a common katakana word the splitter cuts counts as one word of the questio
       build: "ビルドの保存期限は 30 日。",
       log: "ログの出力先は標準出力。",
       maintenance: "メンテナンス中のページを出す。",
+      backup: "バックアップの期限は 30 日。",
+      response: "レスポンスは JSON の形式で返す。",
+      join2: "サーバーレスポンスとダウンロードマップを作る。",
+      items: "ロール・バックアップ・監査を分ける。",
       linter: "リンターの設定は一つにまとめる。",
       point: "認証で注意するポイントをまとめる。",
     };
@@ -1925,6 +1929,11 @@ test("a common katakana word the splitter cuts counts as one word of the questio
       ["メンテナンスページ", ["maintenance"]],
       ["プリンター 設定", []],
       ["フィードバックログ 出力先", ["log"]],
+      ["サーバーレスポンス 形式", ["join2", "response"]],
+      ["ロールバックアップ 期限", ["backup", "items"]],
+      ["サーバーレス", []],
+      ["ロードマップ", []],
+      ["ロールバック", []],
       ["エンドポイント", []],
       ["セッションスタート セッションエンド", []],
     ] as const)

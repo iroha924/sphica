@@ -1,5 +1,5 @@
 {
-  "note": "Katakana words of software work, so that a question counts each as one word although Intl.Segmenter cuts most of them into fragments, alone or written together with others (text.ts). One line is one word: its first spelling stands for the others and for its close forms. A word the splitter keeps whole is here when another listed word would otherwise be found across its end (feedback and log hold backlog). Leave out a word whose pieces are words of their own that mean the same (a lock file), and one that common words hold when written together.",
+  "note": "Katakana words of software work, so that a question counts each as one word although Intl.Segmenter cuts most of them into fragments, alone or written together with others (text.ts). One line is one word: its first spelling stands for the others and for its close forms. Leave out a word whose pieces are words of their own that mean the same (a lock file), and one that common words hold when written together.",
   "words": [
     ["アイコン"],
     ["アサイン"],

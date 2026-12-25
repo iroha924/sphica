@@ -186,7 +186,8 @@ Both are contentless and filled by triggers calling `sphica_terms`, which is `te
   question's content words, and reports how many weaker matches it left out, so a question with no answer returns nothing. With no hit it names the closest 3 active weaker ones that hold at least two words, apart from hits
 - The splitter cuts many katakana words into fragments, and the index holds the fragments. `server/src/katakana-words.json` lists common ones, the spellings and close forms of one word on one line: a question and the text it is judged against count each once, whole, and
   `ftsQuery()` asks the index for the fragments of each spelling, so **changing the list needs no migration**. A word not listed counts by its fragments. Do not guess words by rule instead: joining whole runs, long pieces, or short fragments was tried, and each lost records or matched unrelated ones.
-  A listed word inside a longer word the splitter keeps whole is not cut out of it.
+  A question counts a listed word whole only where the splitter's cuts fall on both its ends, and by its fragments elsewhere;
+  a text holds one wherever it is written, except inside a word of four characters or more the splitter keeps whole (which also hides it in a compound the splitter does not cut).
   Check a change to the list with pairs of words, apart and written together, with the other spellings that shared a fragment before, and with ordinary words that hold a listed one; the retrieval benchmark does not see it
 - Always quote query terms (`ftsQuery`); unquoted, `AND`, `NEAR`, `:`, and `-` become operators
 
