@@ -101,8 +101,8 @@ export type Weighed = {
   own: boolean;
   /** Whether they hold most of the question */
   strong: boolean;
-  /** How many words they hold when a listed word whose fragments are all there, apart, counts too: enough to name a record, not to call it a hit */
-  near: number;
+  /** The listed words they hold only by their parts, all there but apart: enough to name a record, not to call it a hit */
+  parts: string[];
 };
 
 /**
@@ -120,7 +120,7 @@ export function weigh(q: Question, ...texts: string[]): Weighed {
     matched: among(q.words, has),
     own: q.words.some((w) => held[0] && has(held[0], w)),
     strong,
-    near: q.words.filter((w) => held.some((h) => has(h, w) || apart(h, w))).length,
+    parts: q.words.filter((w) => !held.some((h) => has(h, w)) && held.some((h) => apart(h, w))),
   });
   const counted = answer(false, inWords);
   if (most(counted.matched.length, q.words.length)) return { ...counted, strong: true };

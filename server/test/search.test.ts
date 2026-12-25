@@ -1198,6 +1198,7 @@ test("a hit is shown plain before it is cut, cut parts are marked, and only Sphi
     options: [],
     anchors: [],
     matched: ["budgetword"],
+    parts: [],
     aliasOnly: false,
     ...over,
   });
@@ -1702,6 +1703,7 @@ test("a search as of a past time keeps its lead and what it left out within the 
     options: [],
     anchors: [],
     matched: ["budgetword"],
+    parts: [],
     aliasOnly: false,
     ...(id === 1 ? { now: "superseded" } : {}),
   });
@@ -1973,6 +1975,9 @@ test("a record naming a listed word by its parts apart is named as close when no
       signout: "サインイン・アウトの手順は README に書く。",
       front: "フロントとバックエンドの上限を決める。",
       place: "リポジトリの置き場所は人によって違う。",
+      a: "設定画面の色を決める。",
+      b: "設定画面の幅を決める。",
+      c: "設定画面の字を決める。",
     };
     const units = Object.entries(texts).map(([k, text]) =>
       decision(k, message(db, p, { id: k, text }), text),
@@ -1981,11 +1986,39 @@ test("a record naming a listed word by its parts apart is named as close when no
     for (const [question, close] of [
       ["サインアウト 手順", ["signout"]],
       ["フロントエンド 上限", ["front"]],
+      ["サインアウトの理由", ["signout"]],
+      ["サインアウト 手順 設定 画面", ["signout", "a", "b"]],
       ["未登録 リポジトリ 知らせ", []],
     ] as const) {
       const r = await searchUnits(db.reader, p, { question, limit: 10 });
       assert.deepEqual([r.hits, r.close.map((h) => h.key.split("/")[1])], [[], close], question);
     }
+    const shown = async (question: string) => {
+      const r = await searchUnits(db.reader, p, { question, limit: 10 });
+      return closeText(r.close, r.terms.length).join("\n");
+    };
+    assert.match(await shown("サインアウト 手順"), /\[holds 1 of 2: 手順; only the parts of サインアウト\]/);
+    assert.match(await shown("サインアウト"), /\[only the parts of サインアウト\]/);
+  } finally {
+    await db.done();
+  }
+});
+
+test("a term shared with another spelling is scored once, so the best record keeps its place among the candidates", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    db.owner.exec("begin");
+    for (let i = 0; i < 650; i++) message(db, p, { id: `r${i}`, text: `リファクタリングを直す。${i}` });
+    for (let i = 0; i < 1350; i++) message(db, p, { id: `o${i}`, text: `テストを書く。${i}` });
+    const text = `リファクタの上限は 10 件。${"別の話題の記録を長く書く。".repeat(7)}`;
+    const wanted = message(db, p, { id: "wanted", text });
+    db.owner.exec("commit");
+    const found = await searchSources(db.reader, p, "リファクタ 上限", 5);
+    assert.deepEqual(
+      found.hits.map((h) => h.id),
+      [wanted],
+    );
   } finally {
     await db.done();
   }

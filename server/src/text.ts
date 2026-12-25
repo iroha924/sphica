@@ -137,6 +137,7 @@ export function queryTerms(question: string): string[] {
 
 /**
  * An FTS5 query matching any of these terms, or every term of one of the groups. null when there are none (no search).
+ * A group sharing a term is left out: the term finds its records already, and bm25 would score it twice and push others past the cap.
  * **Every term is wrapped in `"..."` with inner `"` doubled.** Unwrapped, `AND`, `NEAR`, `*`, `:`, and `-` would be read as FTS5
  * operators and the user's text would change the query syntax (`sql:live` would become a column filter).
  */
@@ -145,7 +146,7 @@ export function ftsAny(ws: string[], groups: string[][] = []): string | null {
   const known = new Set(ws);
   const all = [
     ...ws.map(quoted),
-    ...groups.filter((g) => !g.every((w) => known.has(w))).map((g) => `(${g.map(quoted).join(" AND ")})`),
+    ...groups.filter((g) => !g.some((w) => known.has(w))).map((g) => `(${g.map(quoted).join(" AND ")})`),
   ];
   return all.length ? all.join(" OR ") : null;
 }

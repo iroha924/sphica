@@ -115,7 +115,7 @@ test("several texts are weighed together, and whether the first holds any word i
     matched: ["リポジトリ", "期限", "手順"],
     own: true,
     strong: true,
-    near: 3,
+    parts: [],
   });
 });
 

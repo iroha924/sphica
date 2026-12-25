@@ -42,6 +42,8 @@ export type UnitHit = {
   anchors: { path: string; symbol: string | null; role: string }[];
   /** The question's content words this unit holds, and whether aliases alone supplied them */
   matched: string[];
+  /** The listed words it holds only by their parts, apart */
+  parts: string[];
   aliasOnly: boolean;
   /** Set when the unit is here because it replaced a hit */
   successorOf?: string;
@@ -129,16 +131,18 @@ function filtered(db: Reads, projectId: number, q: UnitQuery, path: string | und
 }
 
 /** A judged record with its place in the index's order */
-type Ranked = UnitHit & { rank: number; near: number };
+type Ranked = UnitHit & { rank: number };
 
 const CLOSE_SHOWN = 3;
 /** One shared word is what most records have in common with a question that has no answer; two seldom are */
 const CLOSE_WORDS = 2;
+/** A word there by its parts shares at least two terms */
+const shared = (h: Ranked): number => h.matched.length + 2 * h.parts.length;
 /** The weaker matches worth naming when nothing was a hit, most words held first. Only records in force: nothing here leads on from an old one */
 const closest = (weak: Ranked[]): Ranked[] =>
   weak
-    .filter((h) => h.lifecycle === "active" && h.near >= CLOSE_WORDS)
-    .sort((a, b) => b.matched.length - a.matched.length || a.rank - b.rank)
+    .filter((h) => h.lifecycle === "active" && shared(h) >= CLOSE_WORDS)
+    .sort((a, b) => shared(b) - shared(a) || a.rank - b.rank)
     .slice(0, CLOSE_SHOWN);
 
 const PATH_REFUSED =
@@ -215,11 +219,11 @@ export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): P
           options: [],
           anchors: [],
           matched: [],
+          parts: [],
           aliasOnly: false,
           successorOf: h.key,
           successorOfId: h.id,
           rank: h.rank,
-          near: 0,
         });
       }
   hits.sort(
@@ -233,7 +237,7 @@ export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): P
     db,
     top.filter((h) => ["decision", "constraint"].includes(h.kind)).map((h) => h.id),
   );
-  const views = top.map(({ rank: _rank, near: _near, ...h }) => ({ ...h, authority: whose.get(h.id) }));
+  const views = top.map(({ rank: _rank, ...h }) => ({ ...h, authority: whose.get(h.id) }));
   return {
     ...(hits.length ? { hits: views, close: [] } : { hits: [], close: views }),
     weaker,
@@ -350,11 +354,11 @@ async function searchAsOf(
           options: [],
           anchors: [],
           matched: [],
+          parts: [],
           aliasOnly: false,
           successorOf: h.key,
           successorOfId: h.id,
           rank: h.rank,
-          near: 0,
         });
       }
   hits.sort(
@@ -409,7 +413,7 @@ async function searchAsOf(
   }
   const savedAt = new Map(after.map((r) => [r.id, r.created_at]));
   const later = laterHits.map((h) => ({ id: h.id, created_at: savedAt.get(h.id) ?? "" }));
-  const views = top.map(({ rank: _rank, near: _near, ...h }) => ({
+  const views = top.map(({ rank: _rank, ...h }) => ({
     ...h,
     authority: whose.get(h.id),
     ...(whose.get(h.id) === "none" ? { noAdoptionKept: true as const } : {}),
@@ -616,9 +620,9 @@ async function judgeUnits(
       options: opts.map((o) => ({ text: o.text, outcome: o.outcome, why: o.why })),
       anchors: anch.map((a) => ({ path: a.path, symbol: a.symbol, role: a.role })),
       matched,
+      parts: found.parts,
       aliasOnly: !found.own,
       rank: r.rank,
-      near: found.near,
       ...(r.now !== undefined && r.now !== r.lifecycle ? { now: r.now } : {}),
     });
   }
@@ -848,12 +852,23 @@ export function hitsReply(
   return reply(fitCount(parts, READ_BUDGET, reply));
 }
 
+/** What a close match shares with the question, such as: holds 1 of 2: limit; only the parts of sign-out */
+function holds(h: UnitHit, asked: number): string {
+  const named = (ws: string[]) => preview(ws.join(", "), SHOWN.matched);
+  return [
+    ...(h.matched.length || !h.parts.length
+      ? [`holds ${h.matched.length} of ${asked}: ${named(h.matched)}`]
+      : []),
+    ...(h.parts.length ? [`only the parts of ${named(h.parts)}`] : []),
+  ].join("; ");
+}
+
 /** The closest weaker matches of a search with no hit, one line each inside the frame, or nothing. Never called hits: they may not answer */
 export function closeText(close: UnitHit[], asked: number): string[] {
   if (!close.length) return [];
   const lines = close.map(
     (h) =>
-      `- ${keyShown(h.key, h.id)} (u${h.id}): ${h.kind}${h.stance ? ` ${h.stance}` : ""}, ${h.lifecycle}${h.now ? `, now ${h.now}` : ""}${h.noAdoptionKept ? ", no adoption in effect then is on record" : h.authority ? `, ${AUTHORITY[h.authority]}` : ""}: ${preview(h.text, SHOWN.why)} [holds ${h.matched.length} of ${asked}: ${preview(h.matched.join(", "), SHOWN.matched)}]`,
+      `- ${keyShown(h.key, h.id)} (u${h.id}): ${h.kind}${h.stance ? ` ${h.stance}` : ""}, ${h.lifecycle}${h.now ? `, now ${h.now}` : ""}${h.noAdoptionKept ? ", no adoption in effect then is on record" : h.authority ? `, ${AUTHORITY[h.authority]}` : ""}: ${preview(h.text, SHOWN.why)} [${holds(h, asked)}]`,
   );
   return [
     `Closest of the weaker matches, which hold only some of the words and may be about something else (read one before relying on it):`,
