@@ -244,6 +244,34 @@ test("a text holds a listed katakana word only when it has the word, not its fra
     assert.deepEqual(heldWords(text), new Set(terms(text)));
 });
 
+test("a listed katakana word is not cut out of a longer word that only holds its letters", () => {
+  for (const [question, words] of [
+    ["メンテナンスモード", ["メンテナンス", "モード"]],
+    ["プリンター", ["プリンター"]],
+    ["マルチプレクサ", ["マルチプレクサ"]],
+    ["フィードバックログ", ["フィードバック", "ログ"]],
+    ["ネットワークフロー", ["ネットワーク", "フロー"]],
+    ["フロント・エンド", ["フロントエンド"]],
+  ] as const)
+    assert.deepEqual(questionWords(question), [...words], question);
+  assert.ok(!heldWords("プリンターを直す").has("リンター"));
+});
+
+test("a text holds every word of the same text asked as a question", () => {
+  for (const w of katakana.words.flat())
+    for (const text of [
+      `${w}_id`,
+      `get_${w}`,
+      `${w}数上限`,
+      `新${w}化`,
+      `ログ${w}モード`,
+      `${w}.ts の${w}`,
+    ]) {
+      const held = heldWords(text);
+      for (const q of questionWords(text)) assert.ok(held.has(q), `${text} holds ${q}`);
+    }
+});
+
 test("the spellings and close forms of a listed katakana word are one word, on both sides", () => {
   for (const [asked, held] of [
     ["レイテンシー", "レイテンシの上限"],
@@ -266,7 +294,7 @@ test("the spellings and close forms of a listed katakana word are one word, on b
   assert.notDeepEqual(questionWords("シリアライズ"), questionWords("デシリアライズ"));
 });
 
-test("the katakana list holds each spelling once, as the splitter's input is folded, and long enough not to turn up by chance", () => {
+test("the katakana list holds each spelling once, as the splitter's input is folded", () => {
   const all = katakana.words.flat();
   assert.equal(new Set(all).size, all.length);
   for (const same of katakana.words)

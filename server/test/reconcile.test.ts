@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Saves that reconcile lifecycles and replacements, on real connections: a broken state is repaired or the whole save goes back, the order
-// of saves does not change where they settle, and one save into a crowded place holds the write lock only briefly.
+// of saves does not change where they settle, and one save into a crowded place works only briefly under the write lock.
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -502,7 +502,7 @@ test("judge budget: one check or save into a place with a long chain and many wa
     assert.deepEqual(saved.active, [`${PREFIX}new-store`]);
     assert.deepEqual(saved.superseded, [`${PREFIX}c0-${CHAIN - 1}`]);
     assert.equal(life(db, "proposal-0"), "candidate");
-    assert.ok(worked < BUDGET_MS, `the save held the write lock ${spent}`);
+    assert.ok(worked < BUDGET_MS, `the save worked too long: ${spent}`);
     assert.ok(rows > 0 && rows < BUDGET_ROWS, `the save changed ${rows} rows`);
   } finally {
     await db.done();

@@ -135,20 +135,47 @@ export function queryTerms(question: string): string[] {
   return [...new Set(terms(question, false).filter((w) => !FOLDED_QUESTION.has(w)))].slice(0, MAX_WORDS);
 }
 
+/** Each listed spelling with every spelling of its word, the first standing for them all: a question and a record often spell a word differently */
+const SPELLINGS = new Map(katakana.words.flatMap((same) => same.map((w) => [w, same] as const)));
+// english-exempt: the middle dot some writers put between the parts of a word
+const DOT = "・";
 // english-exempt: the long vowel mark is no script's own
-const KATAKANA_RUN = /[\p{Script=Katakana}ー]+/gu;
-/** Each listed spelling, and the one that stands for it: a question and a record often spell a word differently */
-const SPELLED = new Map(katakana.words.flatMap((same) => same.map((w) => [w, same[0] ?? w] as const)));
-const SPELLINGS = new Map(katakana.words.map((same) => [same[0], same] as const));
-// The longest first, so a word that starts with another is found whole. The group keeps the found words when split() cuts a run at them
-const LISTED = new RegExp(`(${[...SPELLED.keys()].toSorted((a, b) => b.length - a.length).join("|")})`, "u");
+const KATAKANA = /[\p{Script=Katakana}ー]/u;
+const LETTER = /[\p{L}\p{N}]/u;
+// The longest first, so a word that starts with another is found whole
+const LISTED = new RegExp(
+  [...SPELLINGS.keys()]
+    .toSorted((a, b) => b.length - a.length)
+    .map((w) => [...w].join(`${DOT}?`))
+    .join("|"),
+  "gu",
+);
 
 /** The words of a text: listed katakana words whole, wherever they stand in a run, and the terms of everything between them */
-const wordsOf = (text: string, parts: boolean): string[] =>
-  text
-    .normalize("NFKC")
-    .split(LISTED)
-    .flatMap((piece, i) => (i % 2 ? [SPELLED.get(piece) ?? piece] : terms(piece, parts)));
+function wordsOf(text: string, parts: boolean): string[] {
+  const t = text.normalize("NFKC");
+  const found = [...t.matchAll(LISTED)];
+  if (!found.length) return terms(t, parts);
+  const known = segmenter.segment(t);
+  const between = (from: number, to?: number) => {
+    const piece = t.slice(from, to);
+    return LETTER.test(piece) ? terms(piece, parts) : [];
+  };
+  const out: string[] = [];
+  let from = 0;
+  for (const m of found) {
+    const end = m.index + m[0].length;
+    // A listed word inside a longer one the splitter knows is no word there: maintenance holds the letters of maintainer, printer those of linter
+    const joined = KATAKANA.test(t[m.index - 1] ?? "") || KATAKANA.test(t[end] ?? "");
+    const around = joined ? known.containing(m.index) : undefined;
+    if (around && around.segment.length > m[0].length && around.index + around.segment.length >= end)
+      continue;
+    const word = m[0].replaceAll(DOT, "");
+    out.push(...between(from, m.index), SPELLINGS.get(word)?.[0] ?? word);
+    from = end;
+  }
+  return [...out, ...between(from)];
+}
 
 /**
  * A question's content words, each once, in order, without question framing. A name counts once, whole, so its parts never weigh in, and so does
@@ -158,11 +185,10 @@ export function questionWords(question: string): string[] {
   return [...new Set(wordsOf(question, false).filter((w) => !FOLDED_QUESTION.has(w)))].slice(0, MAX_WORDS);
 }
 
-/** What a text holds of the words questionWords gives: its terms, and each katakana run cut at the listed words as a question's is */
+/** What a text holds of the words questionWords gives: its terms, and its words cut as a question's are, so a text always holds its own */
 export function heldWords(text: string): Set<string> {
   const held = new Set(terms(text));
-  for (const [run] of text.normalize("NFKC").matchAll(KATAKANA_RUN))
-    if (LISTED.test(run)) for (const w of wordsOf(run, true)) held.add(w);
+  if (text.normalize("NFKC").search(LISTED) >= 0) for (const w of wordsOf(text, true)) held.add(w);
   return held;
 }
 

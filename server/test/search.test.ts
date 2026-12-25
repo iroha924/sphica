@@ -1897,6 +1897,8 @@ test("a common katakana word the splitter cuts counts as one word of the questio
       migration: "マイグレーションが失敗したら戻す。",
       build: "ビルドの保存期限は 30 日。",
       log: "ログの出力先は標準出力。",
+      maintenance: "メンテナンス中のページを出す。",
+      linter: "リンターの設定は一つにまとめる。",
       point: "認証で注意するポイントをまとめる。",
     };
     const ids = Object.fromEntries(
@@ -1920,6 +1922,9 @@ test("a common katakana word the splitter cuts counts as one word of the questio
       ["ビルドログ 保存期限", ["build"]],
       ["エラーログ 出力先", ["log"]],
       ["レポジトリ 区切り", ["split"]],
+      ["メンテナンスページ", ["maintenance"]],
+      ["プリンター 設定", []],
+      ["フィードバックログ 出力先", ["log"]],
       ["エンドポイント", []],
       ["セッションスタート セッションエンド", []],
     ] as const)

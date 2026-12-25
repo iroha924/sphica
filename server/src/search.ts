@@ -17,7 +17,7 @@ import { ftsQuery, heldWords, identTerm, questionWords } from "./text.ts";
 /** Candidates are read from the index in rank order, a page at a time, up to a cap; a search that hits the cap says it stopped. */
 const UNIT_PAGE = 200;
 const UNIT_SCAN_MAX = 2000;
-// Sources can be 1 MiB file excerpts (term extraction takes ~50 ms per MiB), so they are read in smaller pages and capped by bytes too
+// Sources can be 1 MiB file excerpts (term extraction takes ~50 ms per MiB, over twice that in text full of listed katakana words), so they are read in smaller pages and capped by bytes too
 const SOURCE_PAGE = 50;
 const SOURCE_SCAN_MAX = 600;
 const SOURCE_SCAN_BYTES = 64 * 1024 * 1024;
