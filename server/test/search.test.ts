@@ -1882,3 +1882,69 @@ test("a search with no hit names the closest weaker matches that hold two of its
     await db.done();
   }
 });
+
+test("a common katakana word the splitter cuts counts as one word of the question, and records that name one word of a run are found", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const texts = {
+      place: "リポジトリの置き場所は人によって違う。",
+      held: "未登録のリポジトリの記録は待たせる。",
+      join: "リポジトリの登録は手で行う。",
+      plugin: "プラグインの登録は自動にする。",
+      split: "リポジトリの区切りはスラッシュにする。",
+      session: "セッションの期限は 30 日にする。",
+      migration: "マイグレーションが失敗したら戻す。",
+      build: "ビルドの保存期限は 30 日。",
+      log: "ログの出力先は標準出力。",
+      maintenance: "メンテナンス中のページを出す。",
+      backup: "バックアップの期限は 30 日。",
+      response: "レスポンスは JSON の形式で返す。",
+      join2: "サーバーレスポンスとダウンロードマップを作る。",
+      team: "チームワークフローの期限は 30 日。",
+      type: "クラスタイプの一覧を直す。",
+      items: "ロール・バックアップ・監査を分ける。",
+      linter: "リンターの設定は一つにまとめる。",
+      point: "認証で注意するポイントをまとめる。",
+    };
+    const ids = Object.fromEntries(
+      Object.entries(texts).map(([k, text]) => [k, message(db, p, { id: k, text })]),
+    );
+    await save(db, p, {
+      units: Object.entries(texts).map(([k, text]) => decision(k, ids[k] ?? 0, text)),
+    });
+    const find = async (question: string) => {
+      const r = await searchUnits(db.reader, p, { question, limit: 10 });
+      return r.hits.map((h) => h.key.split("/")[1]).sort();
+    };
+    for (const [question, keys] of [
+      ["未登録 リポジトリ 知らせ", ["held"]],
+      ["プラグイン リポジトリ 登録", ["join", "plugin"]],
+      ["プラグイン リポジトリ", []],
+      ["リポジトリパス 区切り", ["split"]],
+      ["ログインセッション 期限", ["session"]],
+      ["データベースマイグレーション 失敗", ["migration"]],
+      ["スレッドマイグレーション 失敗", ["migration"]],
+      ["ビルドログ 保存期限", ["build"]],
+      ["エラーログ 出力先", ["log"]],
+      ["レポジトリ 区切り", ["split"]],
+      ["メンテナンスページ", ["maintenance"]],
+      ["プリンター 設定", []],
+      ["フィードバックログ 出力先", ["log"]],
+      ["サーバーレスポンス 形式", ["join2", "response"]],
+      ["ロールバックアップ 期限", ["backup", "items"]],
+      ["ワークフロー 期限", ["team"]],
+      ["クラスター", []],
+      ["サーバーレス", []],
+      ["ロードマップ", []],
+      ["ロールバック", []],
+      ["エンドポイント", []],
+      ["セッションスタート セッションエンド", []],
+    ] as const)
+      assert.deepEqual(await find(question), [...keys], question);
+    const src = await searchSources(db.reader, p, "未登録 リポジトリ 知らせ", 5);
+    assert.deepEqual([src.hits.map((h) => h.id), src.terms], [[ids.held], ["未登録", "リポジトリ", "知"]]);
+  } finally {
+    await db.done();
+  }
+});

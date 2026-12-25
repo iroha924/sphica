@@ -139,7 +139,7 @@ server.registerTool(
       "with the records that quote each and whether a decision was recorded. as_of searches the records as Sphica held them at a past time: " +
       "only those saved by then, by their states, anchors, aliases, and replacements of that time, ranked by today's index; records saved " +
       "later that match are named apart. An empty result also says how many weaker matches were left out, and names up to 3 active records that hold " +
-      "at least two of the words (a katakana word can count as two), apart from any hit. " +
+      "at least two of the words (some katakana words count as two), apart from any hit. " +
       `Each hit is a preview, and a reply stays within ${READ_BUDGET / 1024} KiB: hits that do not fit are named after the results, by u<id> or s<id>, for read.`,
     inputSchema: z
       .object({

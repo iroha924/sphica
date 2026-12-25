@@ -127,20 +127,25 @@ const QUESTION = new Set([
 // The list compared in the form terms() folds a question to ("does" becomes "doe")
 const FOLDED_QUESTION = new Set([...QUESTION].flatMap((w) => terms(w)));
 
+/** How many words of a question count */
+export const MAX_WORDS = 24;
+
 /** A question's content terms, each once, in order, without question framing; a name in it counts once, whole, so its parts never weigh in. */
 export function queryTerms(question: string): string[] {
-  return [...new Set(terms(question, false).filter((w) => !FOLDED_QUESTION.has(w)))].slice(0, 24);
+  return [...new Set(terms(question, false).filter((w) => !FOLDED_QUESTION.has(w)))].slice(0, MAX_WORDS);
 }
 
 /**
- * An FTS5 query matching any of the question's terms. null when there are no terms (no search).
+ * An FTS5 query matching any of these terms. null when there are none (no search).
  * **Every term is wrapped in `"..."` with inner `"` doubled.** Unwrapped, `AND`, `NEAR`, `*`, `:`, and `-` would be read as FTS5
  * operators and the user's text would change the query syntax (`sql:live` would become a column filter).
  */
-export function ftsQuery(question: string): string | null {
-  const ws = queryTerms(question);
+export function ftsAny(ws: string[]): string | null {
   return ws.length ? ws.map((w) => `"${w.replaceAll('"', '""')}"`).join(" OR ") : null;
 }
+
+/** ftsAny for the terms of a text */
+export const ftsQuery = (question: string): string | null => ftsAny(queryTerms(question));
 
 export const sha256 = (s: string): Buffer => crypto.createHash("sha256").update(s).digest();
 

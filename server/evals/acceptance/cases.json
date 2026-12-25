@@ -1497,6 +1497,88 @@
       ]
     },
     {
+      "id": "retrieval-19",
+      "layer": "retrieval",
+      "lang": "ja>ja",
+      "summary": "A common katakana word the splitter cuts into fragments counts as one word of the question, and one of several words written together is still found",
+      "given": [
+        {
+          "capture": "s-ja-storage"
+        },
+        {
+          "trace": {
+            "session": "s-ja-storage",
+            "record": {
+              "units": [
+                {
+                  "key": "place",
+                  "kind": "finding",
+                  "text": "リポジトリの置き場所は人によって違う。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ]
+                },
+                {
+                  "key": "held",
+                  "kind": "finding",
+                  "text": "未登録のリポジトリの記録は待たせる。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ]
+                },
+                {
+                  "key": "session",
+                  "kind": "finding",
+                  "text": "セッションの期限は 30 日にする。",
+                  "evidence": [
+                    {
+                      "source": "session:s-ja-storage#1.owner",
+                      "quote": "保存先は Postgres じゃなくて SQLite にしよう。",
+                      "role": "states"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "when": {
+        "search": {
+          "query": "未登録 リポジトリ 知らせ"
+        }
+      },
+      "then": [
+        {
+          "hits_include": "trace:s-ja-storage/held",
+          "within": 1
+        },
+        {
+          "hits_exclude": "trace:s-ja-storage/place"
+        },
+        {
+          "search": {
+            "query": "ログインセッション 期限",
+            "top_active_is": "trace:s-ja-storage/session"
+          }
+        },
+        {
+          "search": {
+            "query": "リポジトリセッション 期限",
+            "top_active_is": "trace:s-ja-storage/session"
+          }
+        }
+      ]
+    },
+    {
       "id": "injection-01",
       "layer": "injection",
       "lang": "ja>ja",

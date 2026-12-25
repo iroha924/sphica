@@ -7,9 +7,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { inTransaction } from "../../src/db.ts";
+import { judge, questionOf } from "../../src/question.ts";
 import { checkRecord, saveRecord, type Target } from "../../src/record.ts";
 import { searchUnits } from "../../src/search.ts";
-import { queryTerms, terms } from "../../src/text.ts";
 import { openRun } from "../../src/trace.ts";
 import { hash, insert, message, project, type TempDb, tempDb } from "../../test/temp-db.ts";
 
@@ -275,13 +275,13 @@ export function misses(result: Result, corpus: Corpus = JSON.parse(fs.readFileSy
       ]
         .filter(Boolean)
         .join("\n");
-      const own = new Set(terms(body));
       const flat = body.normalize("NFKC").toLowerCase();
-      const wanted = queryTerms(q.text);
-      const matched = wanted.filter((w) => own.has(w));
+      const asked = questionOf(q.text);
+      const wanted = asked.words;
+      const { matched } = judge(asked, body);
       // A term the gold holds as characters but not as a term was cut differently; one it lacks entirely is another word
       const missing = wanted
-        .filter((w) => !own.has(w))
+        .filter((w) => !matched.includes(w))
         .map((term) => ({
           term,
           cause: (!flat.includes(term)

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Search over records (units) and retained sources. Ranked word search (FTS5 bm25) finds candidates; a candidate counts as a hit only
-// when it holds more than half of the question's content terms (text.ts queryTerms). Weaker matches are counted, not shown, or a question
+// when it holds more than half of the question's content words (question.ts). Weaker matches are counted, not shown, or a question
 // with no answer would return whatever shares one word with it; with no hit at all, the few closest are named apart.
 
 import { type SqlBool, sql } from "kysely";
@@ -10,9 +10,10 @@ import { AI_DECIDED, AUTHORITY, type Authority, authorityOf } from "./authority.
 import type { Reads } from "./db.ts";
 import { framed } from "./frame.ts";
 import type { LIFECYCLES, UNIT_KINDS } from "./knowledge.ts";
+import { judge, type Question, questionOf, spelled } from "./question.ts";
 import { repoPath } from "./record.ts";
 import { fitCount, keyShown, leftOut, preview, READ_BUDGET } from "./reply-budget.ts";
-import { ftsQuery, identTerm, queryTerms, terms } from "./text.ts";
+import { ftsAny, identTerm } from "./text.ts";
 
 /** Candidates are read from the index in rank order, a page at a time, up to a cap; a search that hits the cap says it stopped. */
 const UNIT_PAGE = 200;
@@ -38,7 +39,7 @@ export type UnitHit = {
   revisit_when: string | null;
   options: { text: string; outcome: string; why: string | null }[];
   anchors: { path: string; symbol: string | null; role: string }[];
-  /** The question's content terms this unit holds, and whether aliases alone supplied them */
+  /** The question's content words this unit holds, and whether aliases alone supplied them */
   matched: string[];
   aliasOnly: boolean;
   /** Set when the unit is here because it replaced a hit */
@@ -139,20 +140,19 @@ const closest = (weak: Ranked[]): Ranked[] =>
     .sort((a, b) => b.matched.length - a.matched.length || a.rank - b.rank)
     .slice(0, CLOSE_SHOWN);
 
-const strong = (matched: number, of: number) => matched * 2 > of;
-
 const PATH_REFUSED =
   "path must be relative to the repository root, such as src/x.ts: absolute paths, .., backslashes, and empty parts are refused";
 
 export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): Promise<Found> {
-  const wanted = queryTerms(q.question);
+  const asked = questionOf(q.question);
+  const wanted = asked.words;
   // Anchors are stored by these rules, so a path written another way would match nothing and look like no record
   const path = q.path === undefined ? undefined : repoPath(q.path);
   if (path === null)
     return { hits: [], weaker: 0, close: [], terms: wanted, stopped: false, read: 0, refused: PATH_REFUSED };
-  const match = ftsQuery(q.question);
+  const match = ftsAny(asked.asked);
   if (!match) return { hits: [], weaker: 0, close: [], terms: wanted, stopped: false, read: 0 };
-  if (q.asOf !== undefined) return searchAsOf(db, projectId, q, q.asOf, wanted, path, match);
+  if (q.asOf !== undefined) return searchAsOf(db, projectId, q, q.asOf, asked, path, match);
   const query = filtered(db, projectId, q, path, match);
   // The order is taken in one statement, after every filter, so a write between pages shifts nothing and matches a filter drops
   // never crowd out the ones it keeps. Hits are sorted at the end, so every candidate up to the cap is read; the row past the cap
@@ -196,7 +196,7 @@ export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): P
         .execute()
     ).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
     read += rows.length;
-    weaker += await judgeUnits(db, rows, wanted, hits, weak);
+    weaker += await judgeUnits(db, rows, asked, hits, weak);
   }
   // A superseded hit points to what replaced it: the record at the end of the chain joins the hits even when it shares no word with
   // the question. The caller's kind and lifecycle filters hold for it too; a path filter does not, since it replaces a record anchored there
@@ -250,7 +250,7 @@ async function searchAsOf(
   projectId: number,
   q: UnitQuery,
   asOf: string,
-  wanted: string[],
+  asked: Question,
   path: string | undefined,
   match: string,
 ): Promise<Found> {
@@ -327,7 +327,7 @@ async function searchAsOf(
       )
         .map((r) => ({ ...r, rank: order.get(r.id)?.rank ?? EXTRA_RANK }))
         .sort((a, b) => (order.get(a.id)?.i ?? 0) - (order.get(b.id)?.i ?? 0));
-      const left = await judgeUnits(db, rows, wanted, hits, counted ? weak : [], asOf);
+      const left = await judgeUnits(db, rows, asked, hits, counted ? weak : [], asOf);
       // A record the index did not match is not a weaker match of the question: it was only looked at
       if (counted) {
         read += rows.length;
@@ -402,7 +402,7 @@ async function searchAsOf(
         )
         .execute()
     ).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-    await judgeUnits(db, rows, wanted, laterHits, []);
+    await judgeUnits(db, rows, asked, laterHits, []);
   }
   const savedAt = new Map(after.map((r) => [r.id, r.created_at]));
   const later = laterHits.map((h) => ({ id: h.id, created_at: savedAt.get(h.id) ?? "" }));
@@ -414,7 +414,7 @@ async function searchAsOf(
   return {
     ...(hits.length ? { hits: views, close: [] } : { hits: [], close: views }),
     weaker,
-    terms: wanted,
+    terms: asked.words,
     stopped,
     read,
     asOf: {
@@ -525,7 +525,7 @@ type UnitRow = {
 async function judgeUnits(
   db: Reads,
   rows: UnitRow[],
-  wanted: string[],
+  asked: Question,
   hits: Ranked[],
   weak: Ranked[],
   asOf?: string,
@@ -577,28 +577,29 @@ async function judgeUnits(
     const alias = aliases.find(
       (a) => a.unit_id === r.id && Buffer.from(a.content_hash).equals(Buffer.from(r.content_hash)),
     );
-    const own = new Set(
-      terms(
-        [
-          r.text,
-          r.why,
-          r.scope_note,
-          r.revisit_when,
-          ...opts.flatMap((o) => [o.text, o.why, o.reconsider_when]),
-          ...anch.flatMap((a) => [a.path, a.symbol]),
-          ...commands.filter((c) => c.unit_id === r.id).map((c) => c.command),
-          ...fields.filter((f) => f.unit_id === r.id).flatMap((f) => [f.name, f.value]),
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      ),
+    const found = judge(
+      asked,
+      [
+        r.text,
+        r.why,
+        r.scope_note,
+        r.revisit_when,
+        ...opts.flatMap((o) => [o.text, o.why, o.reconsider_when]),
+        ...anch.flatMap((a) => [a.path, a.symbol]),
+        ...commands.filter((c) => c.unit_id === r.id).map((c) => c.command),
+        ...fields.filter((f) => f.unit_id === r.id).flatMap((f) => [f.name, f.value]),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      ...(alias ? [(JSON.parse(alias.terms) as string[]).join(" ")] : []),
     );
-    const extra = new Set(alias ? terms((JSON.parse(alias.terms) as string[]).join(" ")) : []);
-    const matched = wanted.filter((w) => own.has(w) || extra.has(w));
+    const { matched } = found;
     // Naming an anchored path or symbol exactly is a strong signal on its own, however many other words the query has.
     // Each is compared whole, folded as the query's terms are, so getUsers meets the term getuser and src alone stays weak
-    const ident = new Set(anch.flatMap((a) => [a.path, a.symbol].flatMap((x) => (x ? [identTerm(x)] : []))));
-    const hit = strong(matched.length, wanted.length) || matched.some((w) => ident.has(w));
+    const ident = new Set(
+      anch.flatMap((a) => [a.path, a.symbol].flatMap((x) => (x ? [spelled(identTerm(x))] : []))),
+    );
+    const hit = found.strong || matched.some((w) => ident.has(w));
     if (!hit) weaker++;
     (hit ? hits : weak).push({
       id: r.id,
@@ -612,7 +613,7 @@ async function judgeUnits(
       options: opts.map((o) => ({ text: o.text, outcome: o.outcome, why: o.why })),
       anchors: anch.map((a) => ({ path: a.path, symbol: a.symbol, role: a.role })),
       matched,
-      aliasOnly: matched.every((w) => !own.has(w)),
+      aliasOnly: !found.own.length,
       rank: r.rank,
       ...(r.now !== undefined && r.now !== r.lifecycle ? { now: r.now } : {}),
     });
@@ -633,7 +634,7 @@ export type SourceHit = {
 };
 
 /**
- * Retained sources (conversation and pull request text) holding more than half of the question's content terms, best first.
+ * Retained sources (conversation and pull request text) holding more than half of the question's content words, best first.
  * `owner` narrows them to the owner's own messages outside the given sessions, before the caps, so other text never uses them up.
  */
 export async function searchSources(
@@ -643,8 +644,9 @@ export async function searchSources(
   limit: number,
   owner?: { notSessions: string[] },
 ): Promise<{ hits: SourceHit[]; weaker: number; terms: string[]; stopped: boolean; read: number }> {
-  const wanted = queryTerms(question);
-  const match = ftsQuery(question);
+  const asked = questionOf(question);
+  const wanted = asked.words;
+  const match = ftsAny(asked.asked);
   if (!match) return { hits: [], weaker: 0, terms: wanted, stopped: false, read: 0 };
   // cross join: the index's matches drive, as in searchUnits
   const query = db
@@ -710,9 +712,8 @@ export async function searchSources(
       if (!r) continue;
       read++;
       bytes += Buffer.byteLength(r.text);
-      const own = new Set(terms(r.text));
-      const matched = wanted.filter((w) => own.has(w));
-      if (!strong(matched.length, wanted.length)) {
+      const { matched, strong } = judge(asked, r.text);
+      if (!strong) {
         weaker++;
         continue;
       }
