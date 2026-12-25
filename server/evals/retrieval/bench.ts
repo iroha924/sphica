@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { inTransaction } from "../../src/db.ts";
-import { judge, questionOf } from "../../src/question.ts";
+import { questionOf, spellingsOf, weigh } from "../../src/question.ts";
 import { checkRecord, saveRecord, type Target } from "../../src/record.ts";
 import { searchUnits } from "../../src/search.ts";
 import { openRun } from "../../src/trace.ts";
@@ -278,13 +278,13 @@ export function misses(result: Result, corpus: Corpus = JSON.parse(fs.readFileSy
       const flat = body.normalize("NFKC").toLowerCase();
       const asked = questionOf(q.text);
       const wanted = asked.words;
-      const { matched } = judge(asked, body);
-      // A term the gold holds as characters but not as a term was cut differently; one it lacks entirely is another word
+      const { matched } = weigh(asked, body);
+      // A word the gold holds as characters, in any spelling, but not as a word was cut differently; one it lacks entirely is another word
       const missing = wanted
         .filter((w) => !matched.includes(w))
         .map((term) => ({
           term,
-          cause: (!flat.includes(term)
+          cause: (!spellingsOf(term).some((w) => flat.includes(w))
             ? "vocabulary"
             : /^[\p{Script=Latin}0-9]/u.test(term)
               ? "identifier"

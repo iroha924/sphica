@@ -6,12 +6,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
 import katakana from "../src/katakana-words.json" with { type: "json" };
-import { judge, questionOf } from "../src/question.ts";
+import { questionOf, weigh } from "../src/question.ts";
 import { queryTerms, terms } from "../src/text.ts";
 
+const segmenter = new Intl.Segmenter("ja", { granularity: "word" });
 const LISTED = katakana.words.flat();
 const words = (question: string) => questionOf(question).words;
-const takes = (question: string, text: string) => judge(questionOf(question), text).strong;
+const takes = (question: string, text: string) => weigh(questionOf(question), text).strong;
 /** What counting the index's terms alone would take */
 const byTerms = (question: string, text: string) => {
   const held = new Set(terms(text));
@@ -103,11 +104,11 @@ test("a question without a listed word is judged by the index's terms alone", ()
   );
 });
 
-test("the words the first text holds are told apart from those the others add", () => {
-  const found = judge(questionOf("リポジトリ 期限 手順"), "リポジトリの期限", "手順");
+test("several texts are weighed together, and whether the first holds any word is told apart", () => {
+  const found = weigh(questionOf("リポジトリ 期限 手順"), "リポジトリの期限", "手順");
   assert.deepEqual(found, {
     matched: ["リポジトリ", "期限", "手順"],
-    own: ["リポジトリ", "期限"],
+    own: true,
     strong: true,
   });
 });
@@ -124,13 +125,13 @@ test("the katakana list holds each spelling once, as the splitter's input is fol
 
 test("a long line without a break is judged in time proportional to it, however many terms it has", () => {
   const q = questionOf("リポジトリ 期限");
-  assert.ok(judge(q, `リポジトリの期限 ${"b ".repeat(300_000)}`).strong);
+  assert.ok(weigh(q, `リポジトリの期限 ${"b ".repeat(300_000)}`).strong);
   const at = (n: number) => {
     const line = "リポジトリ検討事項確認作業手順書類整理担".repeat(n);
     return Math.min(
       ...[1, 2, 3].map(() => {
         const t = performance.now();
-        judge(q, line);
+        weigh(q, line);
         return performance.now() - t;
       }),
     );
@@ -141,7 +142,18 @@ test("a long line without a break is judged in time proportional to it, however 
   assert.ok(large < small * 40, `${small.toFixed(1)} ms, then ${large.toFixed(1)} ms for 10 times the text`);
 });
 
+test("a listed word written apart in a text is found, whatever stands inside it", () => {
+  for (const same of katakana.words)
+    for (const word of same) {
+      const parts = Array.from(segmenter.segment(word), (x) => x.segment);
+      for (const gap of [" ", "\u3000", "\n", "\r\n", "\t", "-", "/", "・", "\u200b"]) {
+        const text = `${parts.join(gap)}の期限を決める。`;
+        if (byTerms(`${word} 期限`, text)) assert.ok(takes(`${word} 期限`, text), JSON.stringify(text));
+      }
+    }
+});
+
 test("a question of any length asks the index for a bounded number of terms", () => {
   const long = Array.from({ length: 2_000 }, (_, i) => `リポジトリ word${i}`).join(" ");
-  assert.ok(questionOf(long).asked.length < 60);
+  assert.ok((questionOf(long).match ?? "").split(" OR ").length < 60);
 });

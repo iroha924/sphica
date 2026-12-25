@@ -35,6 +35,7 @@ import { gh } from "../../src/github.ts";
 import { type Host, sessionId } from "../../src/knowledge.ts";
 import { liveOverview, lookOverview } from "../../src/overview.ts";
 import { identify } from "../../src/project.ts";
+import { questionOf } from "../../src/question.ts";
 import { readRefs, readUnit } from "../../src/read.ts";
 import { READ_BUDGET } from "../../src/reply-budget.ts";
 import { morePage } from "../../src/result-pages.ts";
@@ -42,7 +43,6 @@ import { checkFindings } from "../../src/review-findings.ts";
 import { type Applicable, parseDiff, reviewBatch } from "../../src/review.ts";
 import { searchSources, searchUnits, type UnitHit } from "../../src/search.ts";
 import { status } from "../../src/status.ts";
-import { ftsQuery } from "../../src/text.ts";
 import { timelineRefs } from "../../src/timeline.ts";
 import { logCall } from "../../src/trace.ts";
 import { childLog, codexLog } from "../../test/codex-log-file.ts";
@@ -1229,7 +1229,7 @@ export async function createDriver(world: World): Promise<Driver> {
       if (typeof e.source_index_misses === "string") {
         const left = await sql<{
           n: number;
-        }>`select count(*) as n from source_fts where source_fts match ${ftsQuery(e.source_index_misses)}`.execute(
+        }>`select count(*) as n from source_fts where source_fts match ${questionOf(e.source_index_misses).match}`.execute(
           // A raw statement needs kysely's executor, which the read-only type does not show; the connection itself still only reads
           db() as unknown as Kysely<DB>,
         );

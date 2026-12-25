@@ -1948,3 +1948,19 @@ test("a common katakana word the splitter cuts counts as one word of the questio
     await db.done();
   }
 });
+
+test("a word that is part of another spelling fills no place among the candidates", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    db.owner.exec("begin");
+    for (let i = 0; i < 650; i++) message(db, p, { id: `class${i}`, text: `このクラスを直す。${i}` });
+    const text = `クラスタの上限は 10 台にする。${"別の話題の記録を長く書く。".repeat(300)}`;
+    const wanted = message(db, p, { id: "cluster", text });
+    db.owner.exec("commit");
+    const found = await searchSources(db.reader, p, "クラスタ 上限", 5);
+    assert.deepEqual([found.hits.map((h) => h.id), found.weaker, found.stopped], [[wanted], 0, false]);
+  } finally {
+    await db.done();
+  }
+});

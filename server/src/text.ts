@@ -136,16 +136,19 @@ export function queryTerms(question: string): string[] {
 }
 
 /**
- * An FTS5 query matching any of these terms. null when there are none (no search).
+ * An FTS5 query matching any of these terms, or every term of one of the groups. null when there are none (no search).
  * **Every term is wrapped in `"..."` with inner `"` doubled.** Unwrapped, `AND`, `NEAR`, `*`, `:`, and `-` would be read as FTS5
  * operators and the user's text would change the query syntax (`sql:live` would become a column filter).
  */
-export function ftsAny(ws: string[]): string | null {
-  return ws.length ? ws.map((w) => `"${w.replaceAll('"', '""')}"`).join(" OR ") : null;
+export function ftsAny(ws: string[], groups: string[][] = []): string | null {
+  const quoted = (w: string) => `"${w.replaceAll('"', '""')}"`;
+  const known = new Set(ws);
+  const all = [
+    ...ws.map(quoted),
+    ...groups.filter((g) => !g.every((w) => known.has(w))).map((g) => `(${g.map(quoted).join(" AND ")})`),
+  ];
+  return all.length ? all.join(" OR ") : null;
 }
-
-/** ftsAny for the terms of a text */
-export const ftsQuery = (question: string): string | null => ftsAny(queryTerms(question));
 
 export const sha256 = (s: string): Buffer => crypto.createHash("sha256").update(s).digest();
 

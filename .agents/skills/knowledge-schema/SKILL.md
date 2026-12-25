@@ -167,7 +167,7 @@ directly (`bun run sql`). Name a node:sqlite connection `raw`, and keep `raw.pre
 | Shape | How to write it |
 |---|---|
 | JSON columns | `ParseJSONResultsPlugin` turns only the `JSON_COLUMNS` in `db.ts` back into values. On write, pass `JSON.stringify` output |
-| Word search | Join FTS5 as a subquery in a `sql` template (`search.ts`). Build the query with `ftsQuery` |
+| Word search | Join FTS5 as a subquery in a `sql` template (`search.ts`). Build the query with `questionOf(q).match` (`question.ts`) |
 | Times | ISO 8601 UTC strings to the millisecond. Lexical order is time order |
 | Booleans | `integer` 0/1 |
 | BLOBs | Come back as Buffer (the adapter converts); compare hashes with `.equals` |
@@ -183,12 +183,13 @@ Both are contentless and filled by triggers calling `sphica_terms`, which is `te
 - **Changing `terms()` leaves existing indexes old.** Raise the revision and end its migration with the statements `reindex()` in `admin.ts` runs,
   so `/sphica:init` rebuilds both indexes. `server/test/terms-golden.test.ts` pins the output for fixed inputs in `server/src/terms-golden.json`; it cannot stop only its expected values being updated. The file ships, and `/sphica:doctor` checks the running Node splits the same inputs the same way (an ICU difference)
 - `queryTerms()` drops question framing (why, which, and their Japanese counterparts) from queries only. Search keeps a candidate only when it holds **more than half** of the
-  question's content words (`judge()` in `server/src/question.ts`), and reports how many weaker matches it left out, so a question with no answer returns nothing. With no hit it names the closest 3 active weaker ones that hold at least two words, apart from hits
+  question's content words (`weigh()` in `server/src/question.ts`), and reports how many weaker matches it left out, so a question with no answer returns nothing. With no hit it names the closest 3 active weaker ones that hold at least two words, apart from hits
 - The splitter cuts many katakana words into fragments, and the index holds the fragments. `server/src/katakana-words.json` lists common ones, the spellings and close forms of one word on one line, and a question and a text count each once, whole,
-  where the splitter's cuts fall on both its ends. The index is asked for the fragments, so **changing the list needs no migration**
-- A listed word cut elsewhere is not found that way, so `judge()` also takes a text that the terms alone would take when most of the words stand in it as written. This is what keeps records from being lost, and it cannot add one the terms would not. Do not guess words by rule instead (whole runs, long pieces, short
+  where the splitter's cuts fall on both its ends. The index is asked for the fragments, so **changing the list needs no migration**. A spelling the question does not use is asked for by all its fragments together: one alone can be a common word that fills the cap on candidates
+- A listed word cut elsewhere, or written with a space or a line break inside, is not found that way, so `weigh()` also takes a text that the terms alone would take when most of the words stand in it as written. It cannot add one the terms would not take. A text that holds only half of the words, or the parts of
+  a listed word far apart, is left out even where its fragments made most of the terms: that is the point of counting a word once. Do not guess words by rule instead (whole runs, long pieces, short
   fragments, a listed word anywhere in a run): each was tried, and each lost records or matched unrelated ones. Check a change with pairs of words, apart and written together, against the count by terms alone; the retrieval benchmark does not see it
-- Always quote query terms (`ftsQuery`); unquoted, `AND`, `NEAR`, `:`, and `-` become operators
+- Always quote query terms (`ftsAny`); unquoted, `AND`, `NEAR`, `:`, and `-` become operators
 
 ## Verification
 

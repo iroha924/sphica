@@ -10,10 +10,10 @@ import { AI_DECIDED, AUTHORITY, type Authority, authorityOf } from "./authority.
 import type { Reads } from "./db.ts";
 import { framed } from "./frame.ts";
 import type { LIFECYCLES, UNIT_KINDS } from "./knowledge.ts";
-import { judge, type Question, questionOf, spelled } from "./question.ts";
+import { type Question, questionOf, spelled, weigh } from "./question.ts";
 import { repoPath } from "./record.ts";
 import { fitCount, keyShown, leftOut, preview, READ_BUDGET } from "./reply-budget.ts";
-import { ftsAny, identTerm } from "./text.ts";
+import { identTerm } from "./text.ts";
 
 /** Candidates are read from the index in rank order, a page at a time, up to a cap; a search that hits the cap says it stopped. */
 const UNIT_PAGE = 200;
@@ -150,7 +150,7 @@ export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): P
   const path = q.path === undefined ? undefined : repoPath(q.path);
   if (path === null)
     return { hits: [], weaker: 0, close: [], terms: wanted, stopped: false, read: 0, refused: PATH_REFUSED };
-  const match = ftsAny(asked.asked);
+  const match = asked.match;
   if (!match) return { hits: [], weaker: 0, close: [], terms: wanted, stopped: false, read: 0 };
   if (q.asOf !== undefined) return searchAsOf(db, projectId, q, q.asOf, asked, path, match);
   const query = filtered(db, projectId, q, path, match);
@@ -577,7 +577,7 @@ async function judgeUnits(
     const alias = aliases.find(
       (a) => a.unit_id === r.id && Buffer.from(a.content_hash).equals(Buffer.from(r.content_hash)),
     );
-    const found = judge(
+    const found = weigh(
       asked,
       [
         r.text,
@@ -613,7 +613,7 @@ async function judgeUnits(
       options: opts.map((o) => ({ text: o.text, outcome: o.outcome, why: o.why })),
       anchors: anch.map((a) => ({ path: a.path, symbol: a.symbol, role: a.role })),
       matched,
-      aliasOnly: !found.own.length,
+      aliasOnly: !found.own,
       rank: r.rank,
       ...(r.now !== undefined && r.now !== r.lifecycle ? { now: r.now } : {}),
     });
@@ -646,7 +646,7 @@ export async function searchSources(
 ): Promise<{ hits: SourceHit[]; weaker: number; terms: string[]; stopped: boolean; read: number }> {
   const asked = questionOf(question);
   const wanted = asked.words;
-  const match = ftsAny(asked.asked);
+  const match = asked.match;
   if (!match) return { hits: [], weaker: 0, terms: wanted, stopped: false, read: 0 };
   // cross join: the index's matches drive, as in searchUnits
   const query = db
@@ -712,7 +712,7 @@ export async function searchSources(
       if (!r) continue;
       read++;
       bytes += Buffer.byteLength(r.text);
-      const { matched, strong } = judge(asked, r.text);
+      const { matched, strong } = weigh(asked, r.text);
       if (!strong) {
         weaker++;
         continue;

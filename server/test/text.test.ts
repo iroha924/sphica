@@ -7,7 +7,7 @@ import { test } from "node:test";
 import {
   bytes,
   clean,
-  ftsQuery,
+  ftsAny,
   head,
   mask,
   privateKeyRanges,
@@ -158,14 +158,15 @@ test("normalizes full-width and uppercase", () => {
 
 // Unquoted, AND, NEAR, :, and - are read as FTS5 operators, and user text changes the query syntax.
 test("FTS5 queries quote each term and double inner quotes", () => {
-  assert.equal(ftsQuery("sql:live"), '"sql:live" OR "sql" OR "live"');
+  assert.equal(ftsAny(queryTerms("sql:live")), '"sql:live" OR "sql" OR "live"');
   for (const q of ['AND NEAR NOT x" -y *z', 'say "hi"', "col:1 (a) {b}"])
-    for (const w of ftsQuery(q)?.split(" OR ") ?? []) assert.match(w, /^"(?:[^"]|"")+"$/, `${q}: ${w}`);
+    for (const w of ftsAny(queryTerms(q))?.split(" OR ") ?? [])
+      assert.match(w, /^"(?:[^"]|"")+"$/, `${q}: ${w}`);
 });
 
 test("a question without terms is not searched", () => {
-  assert.equal(ftsQuery("のはを"), null);
-  assert.equal(ftsQuery("   "), null);
+  assert.equal(ftsAny(queryTerms("のはを")), null);
+  assert.equal(ftsAny(queryTerms("   ")), null);
 });
 
 // Resending in capture relies on the same conversation or message mapping to the same row.
