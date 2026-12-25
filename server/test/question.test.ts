@@ -88,10 +88,14 @@ const piece = fc.oneof(
   ),
   fc.string({ maxLength: 4 }),
 );
+const runs = { seed: 20261225, numRuns: 300 };
 const text = fc.array(piece, { maxLength: 8 }).map((ps) => ps.join(""));
 
 test("any text is taken by itself as a question", () => {
-  fc.assert(fc.property(text, (t) => !words(t).length || takes(t, t)));
+  fc.assert(
+    fc.property(text, (t) => !words(t).length || takes(t, t)),
+    runs,
+  );
 });
 
 test("a question without a listed word is judged by the index's terms alone", () => {
@@ -101,6 +105,7 @@ test("a question without a listed word is judged by the index's terms alone", ()
       assert.deepEqual(words(q), queryTerms(q));
       assert.equal(takes(q, t), byTerms(q, t));
     }),
+    runs,
   );
 });
 
@@ -110,6 +115,7 @@ test("several texts are weighed together, and whether the first holds any word i
     matched: ["リポジトリ", "期限", "手順"],
     own: true,
     strong: true,
+    near: 3,
   });
 });
 
@@ -142,15 +148,19 @@ test("a long line without a break is judged in time proportional to it, however 
   assert.ok(large < small * 40, `${small.toFixed(1)} ms, then ${large.toFixed(1)} ms for 10 times the text`);
 });
 
-test("a listed word written apart in a text is found, whatever stands inside it", () => {
+test("a listed word with a space, a line break, or a mark inside is found where its terms are", () => {
+  let tried = 0;
   for (const same of katakana.words)
     for (const word of same) {
       const parts = Array.from(segmenter.segment(word), (x) => x.segment);
       for (const gap of [" ", "\u3000", "\n", "\r\n", "\t", "-", "/", "・", "\u200b"]) {
         const text = `${parts.join(gap)}の期限を決める。`;
-        if (byTerms(`${word} 期限`, text)) assert.ok(takes(`${word} 期限`, text), JSON.stringify(text));
+        if (!byTerms(`${word} 期限`, text)) continue;
+        tried++;
+        assert.ok(takes(`${word} 期限`, text), JSON.stringify(text));
       }
     }
+  assert.ok(tried > LISTED.length, `${tried} texts tried`);
 });
 
 test("a question of any length asks the index for a bounded number of terms", () => {

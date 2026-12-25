@@ -240,7 +240,7 @@ export async function bench(corpus: Corpus = JSON.parse(fs.readFileSync(CORPUS, 
   }
 }
 
-// Why a question term is missing from the gold's terms: split when the gold holds its characters inside a longer word (Latin ones are part of
+// Why a question word is missing from the gold's words: split when the gold holds its characters, in any spelling, inside a longer word (Latin ones are part of
 // a name, so identifier), vocabulary otherwise. Checked by characters, so one character inside an unrelated word also counts as split.
 type MissCause = "split" | "identifier" | "vocabulary";
 export type Miss = {
@@ -251,7 +251,7 @@ export type Miss = {
   missing: { term: string; cause: MissCause }[];
   /** Its missing terms' one cause, or mixed; excluded when the rules left no term to search; ranked when all matched and it still missed */
   cause: MissCause | "mixed" | "excluded" | "ranked";
-  /** Whether the question would hold more than half of its terms if only the Japanese split misses were fixed */
+  /** Whether the question would hold more than half of its words if only the Japanese split misses were fixed */
   splitAlone: boolean;
 };
 
@@ -262,7 +262,7 @@ export function misses(result: Result, corpus: Corpus = JSON.parse(fs.readFileSy
   for (const row of result.rows) {
     const q = corpus.questions.find((x) => x.id === row.id);
     if (!q?.gold.length || row.rank > 0 || !["ja>ja", "ja>en"].includes(q.lang)) continue;
-    // The closest gold: the one holding most of the question's terms
+    // The closest gold: the one holding most of the question's words
     const judged = q.gold.map((key) => {
       const r = records.get(key);
       if (!r) throw new Error(`question ${q.id}: no record ${key}`);

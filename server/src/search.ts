@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 // Search over records (units) and retained sources. Ranked word search (FTS5 bm25) finds candidates; a candidate counts as a hit only
-// when it holds more than half of the question's content words (question.ts). Weaker matches are counted, not shown, or a question
-// with no answer would return whatever shares one word with it; with no hit at all, the few closest are named apart.
+// when it holds more than half of the question's content words, as words or as written (question.ts weigh), or is anchored to a path or
+// symbol the question names. Weaker matches are counted, not shown, or a question with no answer would return whatever shares one word
+// with it; with no hit at all, the few closest are named apart.
 
 import { type SqlBool, sql } from "kysely";
 import { AI_DECIDED, AUTHORITY, type Authority, authorityOf } from "./authority.ts";
@@ -128,7 +129,7 @@ function filtered(db: Reads, projectId: number, q: UnitQuery, path: string | und
 }
 
 /** A judged record with its place in the index's order */
-type Ranked = UnitHit & { rank: number };
+type Ranked = UnitHit & { rank: number; near: number };
 
 const CLOSE_SHOWN = 3;
 /** One shared word is what most records have in common with a question that has no answer; two seldom are */
@@ -136,7 +137,7 @@ const CLOSE_WORDS = 2;
 /** The weaker matches worth naming when nothing was a hit, most words held first. Only records in force: nothing here leads on from an old one */
 const closest = (weak: Ranked[]): Ranked[] =>
   weak
-    .filter((h) => h.lifecycle === "active" && h.matched.length >= CLOSE_WORDS)
+    .filter((h) => h.lifecycle === "active" && h.near >= CLOSE_WORDS)
     .sort((a, b) => b.matched.length - a.matched.length || a.rank - b.rank)
     .slice(0, CLOSE_SHOWN);
 
@@ -218,6 +219,7 @@ export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): P
           successorOf: h.key,
           successorOfId: h.id,
           rank: h.rank,
+          near: 0,
         });
       }
   hits.sort(
@@ -231,7 +233,7 @@ export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): P
     db,
     top.filter((h) => ["decision", "constraint"].includes(h.kind)).map((h) => h.id),
   );
-  const views = top.map(({ rank: _rank, ...h }) => ({ ...h, authority: whose.get(h.id) }));
+  const views = top.map(({ rank: _rank, near: _near, ...h }) => ({ ...h, authority: whose.get(h.id) }));
   return {
     ...(hits.length ? { hits: views, close: [] } : { hits: [], close: views }),
     weaker,
@@ -352,6 +354,7 @@ async function searchAsOf(
           successorOf: h.key,
           successorOfId: h.id,
           rank: h.rank,
+          near: 0,
         });
       }
   hits.sort(
@@ -406,7 +409,7 @@ async function searchAsOf(
   }
   const savedAt = new Map(after.map((r) => [r.id, r.created_at]));
   const later = laterHits.map((h) => ({ id: h.id, created_at: savedAt.get(h.id) ?? "" }));
-  const views = top.map(({ rank: _rank, ...h }) => ({
+  const views = top.map(({ rank: _rank, near: _near, ...h }) => ({
     ...h,
     authority: whose.get(h.id),
     ...(whose.get(h.id) === "none" ? { noAdoptionKept: true as const } : {}),
@@ -615,6 +618,7 @@ async function judgeUnits(
       matched,
       aliasOnly: !found.own,
       rank: r.rank,
+      near: found.near,
       ...(r.now !== undefined && r.now !== r.lifecycle ? { now: r.now } : {}),
     });
   }
@@ -634,7 +638,7 @@ export type SourceHit = {
 };
 
 /**
- * Retained sources (conversation and pull request text) holding more than half of the question's content words, best first.
+ * Retained sources (conversation and pull request text) holding more than half of the question's content words (question.ts weigh), best first.
  * `owner` narrows them to the owner's own messages outside the given sessions, before the caps, so other text never uses them up.
  */
 export async function searchSources(

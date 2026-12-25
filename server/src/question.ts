@@ -12,6 +12,8 @@ const segmenter = new Intl.Segmenter("ja", { granularity: "word" });
 
 /** Each listed spelling with every spelling of its word, the first standing for them all */
 const SPELLINGS = new Map(katakana.words.flatMap((same) => same.map((w) => [w, same] as const)));
+/** The terms the index holds for each spelling, under the spelling that stands for them */
+const FRAGMENTS = new Map(katakana.words.map((same) => [same[0], same.map((w) => terms(w, false))]));
 const LONGEST = Math.max(...[...SPELLINGS.keys()].map((w) => w.length));
 // english-exempt: the long vowel mark is no script's own
 const KATAKANA = /^[\p{Script=Katakana}ー]+$/u;
@@ -21,6 +23,8 @@ const KATAKANA_RUN = /[\p{Script=Katakana}ー]+/gu;
 const DOT = "・";
 // english-exempt: what can stand inside a word written apart: a space, a line break, a hyphen, a mark
 const GAP = /(?<=[\p{Script=Katakana}ー])[^\p{L}\p{N}]+(?=[\p{Script=Katakana}ー])/gu;
+
+const BREAK = /[^\p{L}\p{M}\p{N}]+/u;
 
 /** Every spelling of a listed word, the one that stands for it first; any other word alone */
 export const spellingsOf = (w: string): readonly string[] => SPELLINGS.get(w) ?? [w];
@@ -97,6 +101,8 @@ export type Weighed = {
   own: boolean;
   /** Whether they hold most of the question */
   strong: boolean;
+  /** How many words they hold when a listed word whose fragments are all there, apart, counts too: enough to name a record, not to call it a hit */
+  near: number;
 };
 
 /**
@@ -108,10 +114,13 @@ export function weigh(q: Question, ...texts: string[]): Weighed {
   const among = (ws: string[], has: (h: Held, w: string) => boolean) =>
     ws.filter((w) => held.some((h) => has(h, w)));
   const inWords = (h: Held, w: string) => h.words.has(w);
+  const apart = (h: Held, w: string) =>
+    (FRAGMENTS.get(w) ?? []).some((parts) => parts.every((f) => h.words.has(f)));
   const answer = (strong: boolean, has: (h: Held, w: string) => boolean): Weighed => ({
     matched: among(q.words, has),
     own: q.words.some((w) => held[0] && has(held[0], w)),
     strong,
+    near: q.words.filter((w) => held.some((h) => has(h, w) || apart(h, w))).length,
   });
   const counted = answer(false, inWords);
   if (most(counted.matched.length, q.words.length)) return { ...counted, strong: true };
@@ -129,9 +138,9 @@ function heldIn(q: Question, text: string): Held {
   if (!q.spellings.length) return { words, text: "" };
   const t = text.normalize("NFKC").replaceAll(DOT, "");
   const here = q.spellings.filter((w) => t.includes(w));
-  // Splitting costs the most, and no word crosses a line, so only the lines with one of the question's words are split again
+  // Splitting costs the most, and no listed word crosses a space or a mark, so only the pieces with one of the question's words are split again
   if (here.length)
-    for (const line of t.split("\n"))
-      if (here.some((w) => line.includes(w))) for (const { word } of listedIn(line)) words.add(word);
+    for (const piece of t.split(BREAK))
+      if (here.some((w) => piece.includes(w))) for (const { word } of listedIn(piece)) words.add(word);
   return { words, text: t };
 }

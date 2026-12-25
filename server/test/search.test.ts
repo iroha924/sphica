@@ -1964,3 +1964,29 @@ test("a word that is part of another spelling fills no place among the candidate
     await db.done();
   }
 });
+
+test("a record naming a listed word by its parts apart is named as close when nothing is a hit, and one sharing a single word is not", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const texts = {
+      signout: "サインイン・アウトの手順は README に書く。",
+      front: "フロントとバックエンドの上限を決める。",
+      place: "リポジトリの置き場所は人によって違う。",
+    };
+    const units = Object.entries(texts).map(([k, text]) =>
+      decision(k, message(db, p, { id: k, text }), text),
+    );
+    await save(db, p, { units });
+    for (const [question, close] of [
+      ["サインアウト 手順", ["signout"]],
+      ["フロントエンド 上限", ["front"]],
+      ["未登録 リポジトリ 知らせ", []],
+    ] as const) {
+      const r = await searchUnits(db.reader, p, { question, limit: 10 });
+      assert.deepEqual([r.hits, r.close.map((h) => h.key.split("/")[1])], [[], close], question);
+    }
+  } finally {
+    await db.done();
+  }
+});
