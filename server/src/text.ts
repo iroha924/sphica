@@ -127,19 +127,28 @@ const QUESTION = new Set([
 // The list compared in the form terms() folds a question to ("does" becomes "doe")
 const FOLDED_QUESTION = new Set([...QUESTION].flatMap((w) => terms(w)));
 
+/** How many words of a question count */
+export const MAX_WORDS = 24;
+
 /** A question's content terms, each once, in order, without question framing; a name in it counts once, whole, so its parts never weigh in. */
 export function queryTerms(question: string): string[] {
-  return [...new Set(terms(question, false).filter((w) => !FOLDED_QUESTION.has(w)))].slice(0, 24);
+  return [...new Set(terms(question, false).filter((w) => !FOLDED_QUESTION.has(w)))].slice(0, MAX_WORDS);
 }
 
 /**
- * An FTS5 query matching any of the question's terms. null when there are no terms (no search).
+ * An FTS5 query matching any of these terms, or every term of one of the groups. null when there are none (no search).
+ * A group sharing a term is left out: the term finds its records already, and bm25 would score it twice and push others past the cap.
  * **Every term is wrapped in `"..."` with inner `"` doubled.** Unwrapped, `AND`, `NEAR`, `*`, `:`, and `-` would be read as FTS5
  * operators and the user's text would change the query syntax (`sql:live` would become a column filter).
  */
-export function ftsQuery(question: string): string | null {
-  const ws = queryTerms(question);
-  return ws.length ? ws.map((w) => `"${w.replaceAll('"', '""')}"`).join(" OR ") : null;
+export function ftsAny(ws: string[], groups: string[][] = []): string | null {
+  const quoted = (w: string) => `"${w.replaceAll('"', '""')}"`;
+  const known = new Set(ws);
+  const all = [
+    ...ws.map(quoted),
+    ...groups.filter((g) => !g.some((w) => known.has(w))).map((g) => `(${g.map(quoted).join(" AND ")})`),
+  ];
+  return all.length ? all.join(" OR ") : null;
 }
 
 export const sha256 = (s: string): Buffer => crypto.createHash("sha256").update(s).digest();

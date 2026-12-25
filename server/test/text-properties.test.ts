@@ -9,8 +9,9 @@ import path from "node:path";
 import { test } from "node:test";
 import fc from "fast-check";
 import { leaves } from "../src/anchors.ts";
+import { questionOf } from "../src/question.ts";
 import { parseDiff } from "../src/review.ts";
-import { bytes, ftsQuery, head, mask, quoteSpan, tail } from "../src/text.ts";
+import { bytes, head, mask, quoteSpan, tail } from "../src/text.ts";
 import { tempDb } from "./temp-db.ts";
 
 const SEED = 20260930;
@@ -36,13 +37,13 @@ const syntax = fc
   )
   .map((parts) => parts.join(""));
 
-test("ftsQuery of any text is a query FTS5 accepts, or null", async () => {
+test("the match of any question is a query FTS5 accepts, or null", async () => {
   const db = tempDb();
   try {
     const match = db.owner.prepare("select count(*) as n from unit_fts where unit_fts match ?");
     fc.assert(
       fc.property(fc.oneof(anyText, syntax), (q) => {
-        const query = ftsQuery(q);
+        const query = questionOf(q).match;
         if (query !== null) match.get(query);
       }),
       runs,

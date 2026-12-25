@@ -14,7 +14,7 @@
         "source": "git-subdir",
         "url": "https://github.com/iroha924/sphica.git",
         "path": "plugin",
-        "ref": "plugin-v0.8.3"
+        "ref": "plugin-v0.8.4"
       },
       "author": {
         "name": "iroha924",

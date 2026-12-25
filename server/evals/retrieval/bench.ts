@@ -7,9 +7,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { inTransaction } from "../../src/db.ts";
+import { questionOf, spellingsOf, weigh } from "../../src/question.ts";
 import { checkRecord, saveRecord, type Target } from "../../src/record.ts";
 import { searchUnits } from "../../src/search.ts";
-import { queryTerms, terms } from "../../src/text.ts";
 import { openRun } from "../../src/trace.ts";
 import { hash, insert, message, project, type TempDb, tempDb } from "../../test/temp-db.ts";
 
@@ -240,7 +240,7 @@ export async function bench(corpus: Corpus = JSON.parse(fs.readFileSync(CORPUS, 
   }
 }
 
-// Why a question term is missing from the gold's terms: split when the gold holds its characters inside a longer word (Latin ones are part of
+// Why a question word is missing from the gold's words: split when the gold holds its characters, in any spelling, inside a longer word (Latin ones are part of
 // a name, so identifier), vocabulary otherwise. Checked by characters, so one character inside an unrelated word also counts as split.
 type MissCause = "split" | "identifier" | "vocabulary";
 export type Miss = {
@@ -251,7 +251,7 @@ export type Miss = {
   missing: { term: string; cause: MissCause }[];
   /** Its missing terms' one cause, or mixed; excluded when the rules left no term to search; ranked when all matched and it still missed */
   cause: MissCause | "mixed" | "excluded" | "ranked";
-  /** Whether the question would hold more than half of its terms if only the Japanese split misses were fixed */
+  /** Whether the question would hold more than half of its words if only the Japanese split misses were fixed */
   splitAlone: boolean;
 };
 
@@ -262,7 +262,7 @@ export function misses(result: Result, corpus: Corpus = JSON.parse(fs.readFileSy
   for (const row of result.rows) {
     const q = corpus.questions.find((x) => x.id === row.id);
     if (!q?.gold.length || row.rank > 0 || !["ja>ja", "ja>en"].includes(q.lang)) continue;
-    // The closest gold: the one holding most of the question's terms
+    // The closest gold: the one holding most of the question's words
     const judged = q.gold.map((key) => {
       const r = records.get(key);
       if (!r) throw new Error(`question ${q.id}: no record ${key}`);
@@ -275,16 +275,16 @@ export function misses(result: Result, corpus: Corpus = JSON.parse(fs.readFileSy
       ]
         .filter(Boolean)
         .join("\n");
-      const own = new Set(terms(body));
       const flat = body.normalize("NFKC").toLowerCase();
-      const wanted = queryTerms(q.text);
-      const matched = wanted.filter((w) => own.has(w));
-      // A term the gold holds as characters but not as a term was cut differently; one it lacks entirely is another word
+      const asked = questionOf(q.text);
+      const wanted = asked.words;
+      const { matched } = weigh(asked, body);
+      // A word the gold holds as characters, in any spelling, but not as a word was cut differently; one it lacks entirely is another word
       const missing = wanted
-        .filter((w) => !own.has(w))
+        .filter((w) => !matched.includes(w))
         .map((term) => ({
           term,
-          cause: (!flat.includes(term)
+          cause: (!spellingsOf(term).some((w) => flat.includes(w))
             ? "vocabulary"
             : /^[\p{Script=Latin}0-9]/u.test(term)
               ? "identifier"

@@ -1,6 +1,6 @@
 {
   "name": "sphica",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "private": true,
   "description": "Records Claude Code and Codex sessions on your machine and keeps past implementation and decisions, with their sources, for your agent to find.",
   "license": "MIT",
