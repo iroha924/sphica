@@ -9,7 +9,7 @@ description: Changes Sphica's DB schema (db/schema.sql, SQLite), the record mode
 
 - Changing tables, columns, CHECKs, indexes, views, or triggers in `db/schema.sql`
 - Changing connection roles (the authorizers in `server/src/sqlite.ts` and `server/src/db-write.ts`)
-- Changing the full-text search index (FTS5, `sphica_terms`, `terms()` / `queryTerms()` in `server/src/text.ts`, `server/src/search.ts`)
+- Changing the full-text search index (FTS5, `sphica_terms`, `terms()` / `questionWords()` / `heldWords()` and `katakana-words.json` in `server/src/text.ts`, `server/src/search.ts`)
 - Changing the vocabulary in `server/src/knowledge.ts` (unit kinds, stances, lifecycles, option outcomes, evidence roles, source kinds)
 - Adding an ingestion source, or changing how capture, trace, harvest, or glean write
 
@@ -182,8 +182,11 @@ Both are contentless and filled by triggers calling `sphica_terms`, which is `te
   (conjugations meet), and makes English plurals singular. **The index and queries go through the same function**
 - **Changing `terms()` leaves existing indexes old.** Raise the revision and end its migration with the statements `reindex()` in `admin.ts` runs,
   so `/sphica:init` rebuilds both indexes. `server/test/terms-golden.test.ts` pins the output for fixed inputs in `server/src/terms-golden.json`; it cannot stop only its expected values being updated. The file ships, and `/sphica:doctor` checks the running Node splits the same inputs the same way (an ICU difference)
-- `queryTerms()` drops question framing (why, which, and their Japanese counterparts) from queries only. Search keeps a candidate only when it holds **more than half** of the
-  question's content terms, and reports how many weaker matches it left out, so a question with no answer returns nothing. With no hit it names the closest 3 active weaker ones that hold at least two terms, apart from hits. The splitter cuts many katakana words into two or three terms, and each counts; joining them by rule (whole runs, long pieces, short fragments) was tried three times and each time lost records or matched unrelated ones
+- `questionWords()` drops question framing (why, which, and their Japanese counterparts) from queries only, and `heldWords()` says which words a text holds. Search keeps a candidate only when it holds **more than half** of the
+  question's content words, and reports how many weaker matches it left out, so a question with no answer returns nothing. With no hit it names the closest 3 active weaker ones that hold at least two words, apart from hits
+- The splitter cuts many katakana words into fragments, and the index holds the fragments. `server/src/katakana-words.json` lists common ones, the spellings and close forms of one word on one line: a question and the text it is judged against count each once, whole, and
+  `ftsQuery()` asks the index for the fragments of each spelling, so **changing the list needs no migration**. A word not listed counts by its fragments. Do not guess words by rule instead: joining whole runs, long pieces, or short fragments was tried, and each lost records or matched unrelated ones.
+  Check a change to the list with pairs of words, apart and written together, and with the other spellings that shared a fragment before; the retrieval benchmark does not see it
 - Always quote query terms (`ftsQuery`); unquoted, `AND`, `NEAR`, `:`, and `-` become operators
 
 ## Verification

@@ -4,14 +4,17 @@
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import katakana from "../src/katakana-words.json" with { type: "json" };
 import {
   bytes,
   clean,
   ftsQuery,
   head,
+  heldWords,
   mask,
   privateKeyRanges,
   queryTerms,
+  questionWords,
   quoteSpan,
   reason,
   tail,
@@ -217,4 +220,76 @@ test("the error reason includes the reasons of inner errors (AggregateError erro
   loop.cause = loop;
   assert.equal(reason(loop), "a (a (a (a)))");
   assert.equal(reason("文字列"), "文字列");
+});
+
+test("a listed katakana word is one word of a question, alone or inside a run, and is asked for by its fragments", () => {
+  assert.deepEqual(questionWords("未登録 リポジトリ 知らせ"), ["未登録", "リポジトリ", "知"]);
+  assert.deepEqual(questionWords("データベースマイグレーション"), ["データベース", "マイグレーション"]);
+  assert.deepEqual(questionWords("リポジトリのリポジトリ"), ["リポジトリ"]);
+  assert.deepEqual(questionWords("リポジトリ connectReader の理由"), ["リポジトリ", "connectreader"]);
+  for (const t of terms("マイグレーション"))
+    assert.ok(ftsQuery("スレッドマイグレーション")?.includes(`"${t}"`), `the index is asked for ${t}`);
+  // A word that is not listed, and a question without katakana, count as the index's terms
+  for (const q of ["サブエージェント", "見直す条件 reconsider_when", "which CI provider do we use"])
+    assert.deepEqual(questionWords(q), queryTerms(q));
+});
+
+test("a text holds a listed katakana word only when it has the word, not its fragments apart", () => {
+  const holds = (text: string, word: string) => heldWords(text).has(word);
+  assert.ok(holds("アクセストークンはログに出さない。", "トークン"));
+  assert.ok(holds("ﾘﾎﾟｼﾞﾄﾘ", "リポジトリ"), "half-width kana is the same word");
+  assert.ok(!holds("エンドは固定で、ポイントは変わる。", "エンドポイント"));
+  assert.ok(holds("サブエージェントを起動する。", "エージェント"), "the terms stay beside the words");
+  for (const text of ["セッションの期限", "connectReader を使う", ""])
+    assert.deepEqual(heldWords(text), new Set(terms(text)));
+});
+
+test("the spellings and close forms of a listed katakana word are one word, on both sides", () => {
+  for (const [asked, held] of [
+    ["レイテンシー", "レイテンシの上限"],
+    ["リファクタリング", "リファクタは別の PR"],
+    ["コンストラクター", "コンストラクタで開く"],
+    ["エントリーポイント", "エントリポイントの名前"],
+    ["シリアライザ", "シリアライズの形式"],
+  ] as const)
+    for (const [q, text] of [
+      [asked, held],
+      [held, asked],
+    ] as const) {
+      const [word] = questionWords(q);
+      assert.ok(word && heldWords(text).has(word), `${q} meets ${text}`);
+      assert.ok(
+        terms(text).some((t) => ftsQuery(q)?.includes(`"${t}"`)),
+        `the index is asked for ${text}`,
+      );
+    }
+  assert.notDeepEqual(questionWords("シリアライズ"), questionWords("デシリアライズ"));
+});
+
+test("the katakana list holds each spelling once, as the splitter's input is folded, and long enough not to turn up by chance", () => {
+  const all = katakana.words.flat();
+  assert.equal(new Set(all).size, all.length);
+  for (const same of katakana.words)
+    for (const w of same) {
+      assert.match(w, /^[\p{Script=Katakana}ー]{3,}$/u);
+      assert.equal(w, w.normalize("NFKC"));
+      assert.deepEqual(questionWords(w), [same[0]], `${w} is found whole`);
+    }
+});
+
+test("finding katakana words takes time in proportion to the text", () => {
+  const at = (n: number) => {
+    const s = "プラグイン".repeat(n);
+    return Math.min(
+      ...[1, 2, 3, 4, 5].map(() => {
+        const t = performance.now();
+        heldWords(s);
+        return performance.now() - t;
+      }),
+    );
+  };
+  at(5_000);
+  // 10 times the text: about 10 times the time, or 100 when it grows with the square. A busy machine blurs it well under 40
+  const [small, large] = [at(5_000), at(50_000)];
+  assert.ok(large < small * 40, `${small.toFixed(1)} ms, then ${large.toFixed(1)} ms for 10 times the text`);
 });

@@ -17,7 +17,7 @@ const ROOT = path.join(import.meta.dirname, "..", "..");
 const PER_LAYER = {
   capture: 23,
   status: 9,
-  retrieval: 18,
+  retrieval: 19,
   injection: 36,
   review: 8,
   glean: 19,

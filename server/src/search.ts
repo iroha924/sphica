@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Search over records (units) and retained sources. Ranked word search (FTS5 bm25) finds candidates; a candidate counts as a hit only
-// when it holds more than half of the question's content terms (text.ts queryTerms). Weaker matches are counted, not shown, or a question
+// when it holds more than half of the question's content words (text.ts questionWords). Weaker matches are counted, not shown, or a question
 // with no answer would return whatever shares one word with it; with no hit at all, the few closest are named apart.
 
 import { type SqlBool, sql } from "kysely";
@@ -12,7 +12,7 @@ import { framed } from "./frame.ts";
 import type { LIFECYCLES, UNIT_KINDS } from "./knowledge.ts";
 import { repoPath } from "./record.ts";
 import { fitCount, keyShown, leftOut, preview, READ_BUDGET } from "./reply-budget.ts";
-import { ftsQuery, identTerm, queryTerms, terms } from "./text.ts";
+import { ftsQuery, heldWords, identTerm, questionWords } from "./text.ts";
 
 /** Candidates are read from the index in rank order, a page at a time, up to a cap; a search that hits the cap says it stopped. */
 const UNIT_PAGE = 200;
@@ -145,7 +145,7 @@ const PATH_REFUSED =
   "path must be relative to the repository root, such as src/x.ts: absolute paths, .., backslashes, and empty parts are refused";
 
 export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): Promise<Found> {
-  const wanted = queryTerms(q.question);
+  const wanted = questionWords(q.question);
   // Anchors are stored by these rules, so a path written another way would match nothing and look like no record
   const path = q.path === undefined ? undefined : repoPath(q.path);
   if (path === null)
@@ -577,23 +577,21 @@ async function judgeUnits(
     const alias = aliases.find(
       (a) => a.unit_id === r.id && Buffer.from(a.content_hash).equals(Buffer.from(r.content_hash)),
     );
-    const own = new Set(
-      terms(
-        [
-          r.text,
-          r.why,
-          r.scope_note,
-          r.revisit_when,
-          ...opts.flatMap((o) => [o.text, o.why, o.reconsider_when]),
-          ...anch.flatMap((a) => [a.path, a.symbol]),
-          ...commands.filter((c) => c.unit_id === r.id).map((c) => c.command),
-          ...fields.filter((f) => f.unit_id === r.id).flatMap((f) => [f.name, f.value]),
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      ),
+    const own = heldWords(
+      [
+        r.text,
+        r.why,
+        r.scope_note,
+        r.revisit_when,
+        ...opts.flatMap((o) => [o.text, o.why, o.reconsider_when]),
+        ...anch.flatMap((a) => [a.path, a.symbol]),
+        ...commands.filter((c) => c.unit_id === r.id).map((c) => c.command),
+        ...fields.filter((f) => f.unit_id === r.id).flatMap((f) => [f.name, f.value]),
+      ]
+        .filter(Boolean)
+        .join("\n"),
     );
-    const extra = new Set(alias ? terms((JSON.parse(alias.terms) as string[]).join(" ")) : []);
+    const extra = heldWords(alias ? (JSON.parse(alias.terms) as string[]).join(" ") : "");
     const matched = wanted.filter((w) => own.has(w) || extra.has(w));
     // Naming an anchored path or symbol exactly is a strong signal on its own, however many other words the query has.
     // Each is compared whole, folded as the query's terms are, so getUsers meets the term getuser and src alone stays weak
@@ -633,7 +631,7 @@ export type SourceHit = {
 };
 
 /**
- * Retained sources (conversation and pull request text) holding more than half of the question's content terms, best first.
+ * Retained sources (conversation and pull request text) holding more than half of the question's content words, best first.
  * `owner` narrows them to the owner's own messages outside the given sessions, before the caps, so other text never uses them up.
  */
 export async function searchSources(
@@ -643,7 +641,7 @@ export async function searchSources(
   limit: number,
   owner?: { notSessions: string[] },
 ): Promise<{ hits: SourceHit[]; weaker: number; terms: string[]; stopped: boolean; read: number }> {
-  const wanted = queryTerms(question);
+  const wanted = questionWords(question);
   const match = ftsQuery(question);
   if (!match) return { hits: [], weaker: 0, terms: wanted, stopped: false, read: 0 };
   // cross join: the index's matches drive, as in searchUnits
@@ -710,7 +708,7 @@ export async function searchSources(
       if (!r) continue;
       read++;
       bytes += Buffer.byteLength(r.text);
-      const own = new Set(terms(r.text));
+      const own = heldWords(r.text);
       const matched = wanted.filter((w) => own.has(w));
       if (!strong(matched.length, wanted.length)) {
         weaker++;

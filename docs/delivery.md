@@ -4,7 +4,7 @@ English | [日本語](ja/delivery.md)
 
 Without being asked, Sphica adds a few past records to what the agent sees, each marked as a past record rather than an instruction.
 
-The agent also searches with Sphica's `search` and opens full records with `read`. When no record holds most of the words searched for, `search` names up to 3 active records that hold at least two of them (a katakana word can count as two), marked as weaker matches. `status` tells it how much of the history has been traced, so an empty search is less likely to be mistaken for "never decided".
+The agent also searches with Sphica's `search` and opens full records with `read`. When no record holds most of the words searched for, `search` names up to 3 active records that hold at least two of them (an uncommon katakana word can count as two), marked as weaker matches. `status` tells it how much of the history has been traced, so an empty search is less likely to be mistaken for "never decided".
 
 ## When
 

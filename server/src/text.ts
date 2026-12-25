@@ -8,6 +8,7 @@
 // With the same splitting on both sides, dictionary differences never shift terms on one side only.
 
 import crypto from "node:crypto";
+import katakana from "./katakana-words.json" with { type: "json" };
 
 const segmenter = new Intl.Segmenter("ja", { granularity: "word" });
 
@@ -127,18 +128,57 @@ const QUESTION = new Set([
 // The list compared in the form terms() folds a question to ("does" becomes "doe")
 const FOLDED_QUESTION = new Set([...QUESTION].flatMap((w) => terms(w)));
 
-/** A question's content terms, each once, in order, without question framing; a name in it counts once, whole, so its parts never weigh in. */
+const MAX_WORDS = 24;
+
+/** A question's terms as the index holds them, each once, in order, without question framing; a name in it counts once, whole */
 export function queryTerms(question: string): string[] {
-  return [...new Set(terms(question, false).filter((w) => !FOLDED_QUESTION.has(w)))].slice(0, 24);
+  return [...new Set(terms(question, false).filter((w) => !FOLDED_QUESTION.has(w)))].slice(0, MAX_WORDS);
+}
+
+// english-exempt: the long vowel mark is no script's own
+const KATAKANA_RUN = /[\p{Script=Katakana}ー]+/gu;
+/** Each listed spelling, and the one that stands for it: a question and a record often spell a word differently */
+const SPELLED = new Map(katakana.words.flatMap((same) => same.map((w) => [w, same[0] ?? w] as const)));
+const SPELLINGS = new Map(katakana.words.map((same) => [same[0], same] as const));
+// The longest first, so a word that starts with another is found whole. The group keeps the found words when split() cuts a run at them
+const LISTED = new RegExp(`(${[...SPELLED.keys()].toSorted((a, b) => b.length - a.length).join("|")})`, "u");
+
+/** The words of a text: listed katakana words whole, wherever they stand in a run, and the terms of everything between them */
+const wordsOf = (text: string, parts: boolean): string[] =>
+  text
+    .normalize("NFKC")
+    .split(LISTED)
+    .flatMap((piece, i) => (i % 2 ? [SPELLED.get(piece) ?? piece] : terms(piece, parts)));
+
+/**
+ * A question's content words, each once, in order, without question framing. A name counts once, whole, so its parts never weigh in, and so does
+ * a listed katakana word: counted by its fragments, it would let a record holding that word alone seem to hold most of a short question.
+ */
+export function questionWords(question: string): string[] {
+  return [...new Set(wordsOf(question, false).filter((w) => !FOLDED_QUESTION.has(w)))].slice(0, MAX_WORDS);
+}
+
+/** What a text holds of the words questionWords gives: its terms, and each katakana run cut at the listed words as a question's is */
+export function heldWords(text: string): Set<string> {
+  const held = new Set(terms(text));
+  for (const [run] of text.normalize("NFKC").matchAll(KATAKANA_RUN))
+    if (LISTED.test(run)) for (const w of wordsOf(run, true)) held.add(w);
+  return held;
 }
 
 /**
- * An FTS5 query matching any of the question's terms. null when there are no terms (no search).
+ * An FTS5 query matching any of the question's words, by the terms the index holds: a listed katakana word is asked for by the fragments of each spelling.
+ * null when there are no terms (no search).
  * **Every term is wrapped in `"..."` with inner `"` doubled.** Unwrapped, `AND`, `NEAR`, `*`, `:`, and `-` would be read as FTS5
  * operators and the user's text would change the query syntax (`sql:live` would become a column filter).
  */
 export function ftsQuery(question: string): string | null {
-  const ws = queryTerms(question);
+  // The splitter can cut a run of several words otherwise than each word alone, and the index holds what it cut: ask for both.
+  // Only a listed word is split again: any other is a term already, and splitting its folded form could give new ones
+  const words = questionWords(question).flatMap(
+    (w) => SPELLINGS.get(w)?.flatMap((x) => terms(x, false)) ?? [w],
+  );
+  const ws = [...new Set([...queryTerms(question), ...words])];
   return ws.length ? ws.map((w) => `"${w.replaceAll('"', '""')}"`).join(" OR ") : null;
 }
 
