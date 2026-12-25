@@ -11,6 +11,7 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { DatabaseSync, type SQLInputValue, type StatementResultingChanges } from "node:sqlite";
 import { test } from "node:test";
+import { sql } from "kysely";
 import { inTransaction } from "../src/db.ts";
 import { checkText } from "../src/extract.ts";
 import { checkGlean, saveGlean } from "../src/glean.ts";
@@ -373,8 +374,10 @@ const CHAINS = 150;
 const CHAIN = 20;
 const PROPOSALS = 200;
 const BUDGET_MS = 200;
+/** Far under one row for every unit here (3,200), so a save that touches them all is caught */
+const BUDGET_ROWS = 200;
 
-test("judge budget: one check or save into a place with a long chain and many waiting proposals holds the write lock under 200 ms", async (t) => {
+test("judge budget: one check or save into a place with a long chain and many waiting proposals works under 200 ms and commits little", async (t) => {
   const db = tempDb();
   try {
     const p = project(db);
@@ -470,10 +473,15 @@ test("judge budget: one check or save into a place with a long chain and many wa
     assert.ok(check.held < BUDGET_MS, `the check held the write lock ${check.held.toFixed(1)} ms`);
     const runId = await runIn(db, p);
     const facts = prepareRecord(null, record);
-    // The commit waits for the disk, which other test files write to at the same time, so its part is told apart
+    // How long the commit waits for the disk depends on what else writes to it (up to seconds beside other test files), so the time is
+    // judged before the commit, and what is left to commit by the rows the save changed
+    const changes = async (on: typeof db.ingest) =>
+      (await sql<{ n: number }>`select total_changes() as n`.execute(on)).rows[0]?.n ?? 0;
+    let rows = 0;
     let worked = 0;
     const t0 = performance.now();
     const saved = await inTransaction(db.ingest, async (trx) => {
+      const before = await changes(trx);
       const out = await saveRecord(
         trx,
         target(p),
@@ -483,17 +491,19 @@ test("judge budget: one check or save into a place with a long chain and many wa
       );
       await finishRun(trx, runId);
       worked = performance.now() - t0;
+      rows = (await changes(trx)) - before;
       return out;
     });
     const held = performance.now() - t0;
-    const spent = `${held.toFixed(1)} ms (${worked.toFixed(1)} ms before the commit)`;
+    const spent = `${held.toFixed(1)} ms (${worked.toFixed(1)} ms before the commit of ${rows} rows)`;
     t.diagnostic(
       `judge budget: ${CHAINS * CHAIN + PROPOSALS} units, the lock held ${spent} (setup ${setup.toFixed(0)} ms)`,
     );
     assert.deepEqual(saved.active, [`${PREFIX}new-store`]);
     assert.deepEqual(saved.superseded, [`${PREFIX}c0-${CHAIN - 1}`]);
     assert.equal(life(db, "proposal-0"), "candidate");
-    assert.ok(held < BUDGET_MS, `the save held the write lock ${spent}`);
+    assert.ok(worked < BUDGET_MS, `the save held the write lock ${spent}`);
+    assert.ok(rows > 0 && rows < BUDGET_ROWS, `the save changed ${rows} rows`);
   } finally {
     await db.done();
   }
