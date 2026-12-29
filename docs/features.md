@@ -119,7 +119,7 @@ Ask what Sphica has been showing: `view: "delivery"` (with `days`, 1 to 90, 7 by
 2. You pick the ones to include.
 3. It shows a draft: for each record, what was decided, why, where it applies, when to revisit it, the options turned down and why, and whether you or an AI decided it. The words it came from are left out.
 
-You paste the draft yourself, after reading it: nothing is sent to GitHub. Paste it whole, with its fence and its first and last line. `/sphica:harvest` knows the section by those two lines and makes no record from it, so the same decisions do not come back as new ones. The pull request's text itself is kept and searchable, the section included. A record is refused when it holds what looks like a key or a password, or an invisible or control character that could hide one.
+You paste the draft yourself, after reading it: nothing is sent to GitHub. Paste it whole, with its fence and its first and last line. `/sphica:harvest` knows the section by those two lines and makes no record from it, so the same decisions do not come back as new ones. The pull request's text itself is kept and searchable, the section included. A record is refused when it holds what looks like a key or a password, or one of the invisible or control characters that could hide one. The check can miss a secret, so read the draft before you paste it.
 
 ### Rule text from records
 

@@ -35,6 +35,7 @@ English | [日本語](ja/limitations.md)
 - GitHub shows `Closes #12` or `@name` inside the draft's fence as plain text. Whether that also keeps GitHub from closing the issue or notifying the person has not been checked. The Skill names the issues a record says are closed, so check them once the pull request is open.
 - When the first or last line of the draft is removed, `/sphica:harvest` and `/sphica:glean` read the rest as ordinary text. When that line was lost because the text was over 128 KB or held a key Sphica masks, harvest makes no record from that text at all, and glean takes none of it as yours.
 - Sphica finds the first and last line only by ordinary line breaks (LF or CRLF), as in the draft it makes. In a text whose lines were changed to end in a lone CR or a Unicode line separator, or that holds a NUL character, a pasted draft can be read as ordinary text, saved again, and taken as yours.
+- `/sphica:pr-notes` finds a key or a password by its shape, and can miss one: a format it does not know, or a name with a joiner next to a space or a rare control character in it. Nothing is sent, so read the draft before you paste it. A few harmless texts are refused too, such as one with a non-joiner between two Latin letters or a flag emoji made of tag characters.
 - Trace and `/sphica:glean` can still cite a draft as evidence, since it stands in the conversation and in the pull request. Glean does not take the words between its first and last line as yours; trace does when you paste a draft into the conversation without its fence.
 
 ## Skills in Codex
