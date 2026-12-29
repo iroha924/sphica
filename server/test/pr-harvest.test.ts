@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bindOwner } from "../src/admin.ts";
 import { beginGlean, beginHarvest, checkText, saveText } from "../src/extract.ts";
-import type { Get } from "../src/github.ts";
+import { type Get, readPull } from "../src/github.ts";
 import { prNotes } from "../src/pr-notes.ts";
 import { SECTION_BEGIN, SECTION_END } from "../src/pr-section.ts";
 import { message, project, type TempDb, tempDb } from "./temp-db.ts";
@@ -271,7 +271,9 @@ test("harvest: a pull request carrying the draft of a saved record adds nothing 
     const draft = /^(`{3,})text\n[\s\S]*?^\1$/m.exec(made.text)?.[0] ?? "";
     const line = /text: (.*)/.exec(draft)?.[1] ?? "";
     assert.ok(line.length > 5, draft);
+    // The whole reply too, notes and all
     for (const [n, body] of [
+      [2, made.text],
       [0, `Work.\n\n${draft}\n`],
       [1, `Work.\n\n${draft.split("\n").slice(1, -1).join("\n")}\n`],
     ] as const) {
@@ -291,4 +293,26 @@ test("harvest: a pull request carrying the draft of a saved record adds nothing 
       }
       assert.equal(count(db), 1);
     }
+  }));
+
+// The notes beside the draft name the issues in it; pasted along, they must not read as closing them
+test("harvest: a reply of pr_notes pasted whole links the pull request to no issue it names", () =>
+  withPull(WORDS, "", async (db, p, id) => {
+    await saveText(db.ingest, id, p, null, {
+      units: [decision(sourceOf(db, "pr_body"), { text: "This fixes #12" })],
+    });
+    const made = await prNotes(db.reader, p, ["harvest:3/queue"]);
+    assert.ok("text" in made && made.text.includes("these issues: #12"), JSON.stringify(made));
+    assert.deepEqual((await readPull(pull(made.text), 3)).closes, []);
+  }));
+
+// Masking reads an empty value on to the next line, which would be the section's last
+test("pr_notes refuses a record whose text would take the end of the section with it when harvest masks it", () =>
+  withPull(WORDS, "", async (db, p, id) => {
+    const s = sourceOf(db, "pr_body");
+    await saveText(db.ingest, id, p, null, {
+      units: [decision(s, { text: "Run with an empty value like KEY=" })],
+    });
+    const made = await prNotes(db.reader, p, ["harvest:3/queue"]);
+    assert.match("error" in made ? made.error : "", /would hide where the section starts or ends/);
   }));

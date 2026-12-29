@@ -4,15 +4,15 @@
 // A draft of the records the owner chose, to paste into a pull request body: what was decided, why, what was turned down, and whose
 // decision it is. No quote, author, or link of a source is read, so none can leave the machine with it. The records sit in one fenced
 // block between the two lines harvest knows (pr-section.ts), so harvesting the pull request later does not save them again.
-import type { Selectable } from "kysely";
+import { type Selectable, sql } from "kysely";
 import { AUTHORITY, authorityOf } from "./authority.ts";
 import type { DB } from "./db-types.ts";
 import { oneMoment, type Reads } from "./db.ts";
 import { fenced, recordOf } from "./export.ts";
 import { inline, plain, width } from "./panel.ts";
-import { CLOSES, isMarker, SECTION_BEGIN, SECTION_END } from "./pr-section.ts";
+import { CLOSES, isMarker, SECTION_BEGIN, SECTION_END, sections } from "./pr-section.ts";
 import { fitCount, preview, READ_BUDGET } from "./reply-budget.ts";
-import { bytes, plural } from "./text.ts";
+import { bytes, mask, plural } from "./text.ts";
 
 /** columns: where a line is folded, as GitHub never folds a code block. An approximation: it counts what a terminal would show */
 export const NOTES_LIMITS = { records: 50, columns: 100, issues: 10 } as const;
@@ -30,11 +30,16 @@ function unfit(u: Unit | undefined): string | null {
 }
 
 /**
- * What a line may be folded between: a URL whole, white space, one wide character, or a run without either. Closing marks stay with what
- * they close, so no line starts with one.
+ * What a line may be folded between: a URL whole, white space, one character of a script written without spaces, or a run of anything
+ * else, which is a word. Closing marks stay with what they close, so no line starts with one.
  */
-const PIECES =
-  /https?:\/\/(?:[!-~]|[^\s\p{P}])+[\p{Pe}\p{Pf}\p{Po}\p{Lm}]*|\s+|[!-\u00ff]+[\p{Pe}\p{Pf}\p{Po}\p{Lm}]*|[^\s!-\u00ff][\p{M}\p{Pe}\p{Pf}\p{Po}\p{Lm}]*/gu;
+const URL = String.raw`https?:\/\/(?:[!-~]|[^\s\p{P}])+`;
+const SPACELESS = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}`;
+const CLOSING = String.raw`[\p{M}\p{Pe}\p{Pf}\p{Po}\p{Lm}]*`;
+const PIECES = new RegExp(
+  String.raw`${URL}${CLOSING}|\s+|[${SPACELESS}]${CLOSING}|(?:(?!${URL})[^\s${SPACELESS}])+${CLOSING}`,
+  "gu",
+);
 
 /** One line as lines within the columns; a piece too long for a line stands over it rather than being cut. */
 function fold(line: string, room: number): string[] {
@@ -71,6 +76,13 @@ function field(label: string, text: string): string[] {
   ];
 }
 
+/** Whether any of these columns holds a NUL. node:sqlite hands such a text over cut there, so what followed would be missing unsaid. */
+const cutByNul = (columns: string[]) =>
+  sql<boolean>`${sql.join(
+    columns.map((c) => sql`instr(cast(coalesce(${sql.ref(c)}, '') as blob), x'00') > 0`),
+    sql` or `,
+  )}`;
+
 /** The draft with what to do with it, or every reason there is none. Nothing partial is returned. */
 export async function prNotes(
   db: Reads,
@@ -101,7 +113,7 @@ async function draft(
     return { error: error(fitCount(problems, READ_BUDGET, error)) };
   }
   const ids = units.map((u) => u.id);
-  const [options, whose] = await Promise.all([
+  const [options, whose, cut] = await Promise.all([
     db
       .selectFrom("unit_option as o")
       .where("o.unit_id", "in", ids)
@@ -121,7 +133,29 @@ async function draft(
       .orderBy("o.position")
       .execute(),
     authorityOf(db, ids),
+    db
+      .selectFrom("unit as u")
+      .leftJoin("unit_option as o", "o.unit_id", "u.id")
+      .where("u.id", "in", ids)
+      .where(
+        cutByNul([
+          "u.text",
+          "u.why",
+          "u.scope_note",
+          "u.revisit_when",
+          "o.text",
+          "o.why",
+          "o.reconsider_when",
+        ]),
+      )
+      .select("u.id")
+      .orderBy("u.id")
+      .executeTakeFirst(),
   ]);
+  if (cut)
+    return {
+      error: `Nothing was drafted: u${cut.id} holds a NUL character, and what follows it cannot be read here. Leave it out.`,
+    };
 
   const body = [SECTION_BEGIN];
   for (const [i, u] of units.entries()) {
@@ -141,10 +175,15 @@ async function draft(
         ...(o.reconsider_when && o.stands ? field("     reconsider when:", o.reconsider_when) : []),
       ]),
     ];
-    // The section would end there for harvest, and the rest of it could be quoted
-    if (lines.some(isMarker))
+    // Harvest masks the body it keeps, and a mask can take in the next line: the section has to stand as one after that too
+    const kept = sections(mask([SECTION_BEGIN, ...lines, SECTION_END].join("\n")));
+    const said = [
+      ...[u.text, u.why, u.scope_note, u.revisit_when],
+      ...turned.flatMap((o) => [o.text, o.why, o.reconsider_when]),
+    ].flatMap((t) => plain(t ?? "").split("\n"));
+    if ([...said, ...lines].some(isMarker) || kept.unpaired || kept.spans.length !== 1)
       return {
-        error: `Nothing was drafted: u${u.id} has a line that reads as the start or end of a Sphica records section. Leave it out.`,
+        error: `Nothing was drafted: u${u.id} has text that would hide where the section starts or ends from harvest. Leave it out.`,
       };
     body.push(...lines);
   }
@@ -161,7 +200,8 @@ async function draft(
     "Paste it with its fence lines: GitHub shows names and issue numbers inside them as plain text. The first and last line inside keep harvest from saving these records again.",
     ...(closes.length
       ? [
-          `A record says that something closes ${closes.slice(0, NOTES_LIMITS.issues).join(", ")}${closes.length > NOTES_LIMITS.issues ? ` and ${closes.length - NOTES_LIMITS.issues} more` : ""}. Tell the user to check, once the pull request is open, that GitHub did not link it to an issue it does not close.`,
+          // No closing word before a number here: harvest reads this line too when the whole reply is pasted
+          `The draft has a closing word before these issues: ${closes.slice(0, NOTES_LIMITS.issues).join(", ")}${closes.length > NOTES_LIMITS.issues ? ` and ${closes.length - NOTES_LIMITS.issues} more` : ""}. Tell the user to check, once the pull request is open, that GitHub did not link it to an issue it does not close.`,
         ]
       : []),
   ].join("\n");

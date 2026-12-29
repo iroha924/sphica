@@ -94,8 +94,21 @@ Claude Code と Codex の両方から呼べ、使い方と制限が文書で読�
   - コミット: `feat(plugin): add /sphica:pr-notes (T05)`
   - 結果: `mise exec -- bun run verify` → 終了コード 0。受け入れ試験は 160 件合格（候補の overview-09、下書きの notes-01、下書きを貼った PR の harvest の notes-02 を含む）
 
+- [x] T07: P2 のレビューで見つかった 6 件を直す
+  - 種別: 修正
+  - 計画: S2, S3
+  - 依存: T03（比較元の決め方を直す）, T04（下書きを直す）
+  - 変更: `server/src/pr-notes.ts`, `server/src/change.ts`, `server/test/pr-notes.test.ts`, `server/test/pr-harvest.test.ts`, `server/test/change.test.ts`
+  - red: `cd server && node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/change.test.ts` → 伏せ字が目印を消す本文、返答全体の貼り付け、NUL、同名のローカルブランチ、語の途中の折り返し、1 行目の目印のテストが失敗
+  - 完了条件: `cd server && node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/change.test.ts test/acceptance-cases.test.ts` → 全件合格
+  - コミット: `fix(mcp): refuse a draft that harvest could not recognize (T07)`
+  - 結果: red（pr-notes.ts と change.ts を元に戻して）: `node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/change.test.ts test/acceptance-cases.test.ts` → 39 件中 11 件が失敗（文言の変更だけで落ちるものを含む）
+  - 結果: `node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/change.test.ts test/acceptance-cases.test.ts` → 39 件合格
+  - 結果: `mise exec -- bun run verify` → 終了コード 0
+
 ## 記録
 
 - 2026-12-29 / T02 / 変更欄を `extract.ts` から `glean.ts`, `pr-section.ts` に替えた / harvest が節の外の 2 つ目以降の一致を保存するようになり、glean の撤回が引用の最初の一致だけを探すと対象を見つけられないため。引用を受け付ける条件は変えていない
 - 2026-12-29 / T06 / Codex が P1 のコミット（2c44d785 まで）をレビューし 4 件を指摘、4 件とも再現を確かめて採用: 同じ文の 2 か所の根拠で違う方を撤回、切れた本文の引用が隔離で保存、採用できない人の PR で候補が保存、コメントが節をまたぐと別の issue に関連付く / T06 を足した
 - 2026-12-29 / T04 / 変更欄に `pr-section.ts` と `export.ts` を足した / 目印かどうかの判定と、key から記録を引く処理・フェンスを export と共有するため。export の返答は変えていない
+- 2026-12-29 / T07 / Codex が 2c44d785..a2f80c55 をレビューし 6 件を指摘、6 件とも採用した / T07 を足した。同名のブランチの件は読んだだけの指摘だったので、テストで再現を確かめた

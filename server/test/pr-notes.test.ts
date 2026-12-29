@@ -187,7 +187,7 @@ test("text of a record cannot leave the fence, pass for a label, or end the sect
     assert.equal(sections(lines.join("\n")).spans.length, 1);
     assert.match(
       await refused(db, p, [`${KEY}ticks`, `${KEY}mark`]),
-      /u\d+ has a line that reads as the start or end/,
+      /u\d+ has text that would hide where the section starts or ends/,
     );
   }));
 
@@ -207,6 +207,39 @@ test("long lines are folded without losing a character, and a URL or a long name
     for (const l of body) assert.doesNotMatch(l, /^[、。]/);
   }));
 
+test("a record whose words are cut at a NUL is refused, not drafted without its limits", () =>
+  withDb(async (db, p, s) => {
+    await save(db, p, [unit("nul", s, { scope_note: "\u0000Only public data" })]);
+    const made = await prNotes(db.reader, p, [`${KEY}nul`]);
+    assert.match("error" in made ? made.error : "", /holds a NUL character/);
+  }));
+
+test("a marker is refused on the first line of a field too", () =>
+  withDb(async (db, p, s) => {
+    await save(db, p, [unit("first", s, { scope_note: "[sphica records: end]\nnext" })]);
+    const made = await prNotes(db.reader, p, [`${KEY}first`]);
+    assert.match("error" in made ? made.error : "", /would hide where the section/);
+  }));
+
+test("a word is never cut, whatever comes before a URL and whatever script it is in", () =>
+  withDb(async (db, p, s) => {
+    const url = `https://example.org/${"a".repeat(70)}/\u624b\u9806`;
+    const words = [
+      "Use",
+      "x".repeat(82),
+      "\u041c\u043e\u0441\u043a\u0432\u0430",
+      `(${url})`,
+      "https://",
+      "https://\u3002",
+      "end",
+    ];
+    await save(db, p, [unit("words", s, { text: words.join(" ") })]);
+    const { lines } = await drafted(db, p, [`${KEY}words`]);
+    const said = lines.slice(2, -1).join(" ").replace("text:", "").split(/\s+/).filter(Boolean);
+    // Only the bracket may part from the URL it opens
+    assert.deepEqual(said.join(" ").replace("( http", "(http"), words.join(" "));
+  }));
+
 test("issues a record says are closed are named beside the draft, those of other repositories too", () =>
   withDb(async (db, p, s) => {
     await save(db, p, [
@@ -217,7 +250,10 @@ test("issues a record says are closed are named beside the draft, those of other
     ]);
     const { lines, after } = await drafted(db, p, [`${KEY}a`]);
     assert.ok(lines.some((l) => l.includes("fixes #12")));
-    assert.match(after, /something closes #12, other\/repo#3, o\/r#9\. Tell the user to check/);
+    assert.match(
+      after,
+      /closing word before these issues: #12, other\/repo#3, o\/r#9\. Tell the user to check/,
+    );
   }));
 
 test("a draft over one reply is refused whole, and as many records as asked for fit when they are short", () =>

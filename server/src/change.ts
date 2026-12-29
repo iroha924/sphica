@@ -8,11 +8,11 @@ import { type SqlBool, sql } from "kysely";
 import { AI_DECIDED, AUTHORITY, authorityOf } from "./authority.ts";
 import { oneMoment, type Reads } from "./db.ts";
 import { framed } from "./frame.ts";
-import { baseRef, commitChangedPaths, commitOf, mergeBase } from "./git.ts";
+import { commitChangedPaths, commitOf, mergeBase } from "./git.ts";
 import { keyShown, preview, READ_BUDGET } from "./reply-budget.ts";
 import { bytes, plural, sha256 } from "./text.ts";
 
-export const CHANGE_LIMITS = { text: 300, paths: 3, path: 200, key: 200, ref: 200 } as const;
+export const CHANGE_LIMITS = { text: 300, paths: 3, path: 200, key: 200 } as const;
 
 const KINDS = ["decision", "constraint", "dead_end"] as const;
 /** In the order they are shown; a cursor holds the position, so a new section goes last */
@@ -37,7 +37,7 @@ export function changeCursor(after: string): Cursor | null {
   return m?.[1] && Number.isSafeInteger(id) ? { target: m[1], section: Number(m[2]) - 1, id } : null;
 }
 
-export type Change = { base: string; ref: string; head: string; paths: string[] };
+export type Change = { base: string; head: string; paths: string[] };
 
 /** What the checked-out commit adds since it left the repository's main branch, or why that cannot be told */
 export function branchChange(root: string): Change | { error: string } {
@@ -51,19 +51,18 @@ export function branchChange(root: string): Change | { error: string } {
   const cannot = (why: string) => ({ error: `What this branch changed could not be read: ${why}` });
   const head = attempt(() => commitOf(root, "HEAD"));
   if (head === null) return cannot("no commit is checked out, or git could not run here.");
-  const ref = attempt(() => baseRef(root, "origin/HEAD"));
-  if (ref === null)
+  // By its whole name: a local branch or a tag can be called origin/HEAD too
+  const main = attempt(() => commitOf(root, "refs/remotes/origin/HEAD"));
+  if (main === null)
     return cannot(
       "origin/HEAD is not set here, so there is no main branch to compare with. `git remote set-head origin --auto` sets it.",
     );
-  const base = attempt(() => mergeBase(root, ref, head));
+  const base = attempt(() => mergeBase(root, main, head));
   if (base === null)
-    return cannot(
-      `it shares no commit with ${preview(ref, CHANGE_LIMITS.ref)} here (a shallow clone has only the last ones).`,
-    );
+    return cannot("it shares no commit with origin/HEAD here (a shallow clone has only the last ones).");
   const paths = attempt(() => commitChangedPaths(root, base, head));
   if (paths === null) return cannot("git could not list its files, or they are too many.");
-  return { base, ref, head, paths };
+  return { base, head, paths };
 }
 
 /** What a candidate is: in effect, supported, and with words behind it */
@@ -164,7 +163,7 @@ async function pageOf(
     : all;
   const loose = from ? null : await placeless(db, projectId);
   const lead = [
-    `Records behind the ${plural(change.paths.length, "file")} committed from ${change.base.slice(0, 12)}, where the branch left ${preview(change.ref, CHANGE_LIMITS.ref)} as last fetched, to ${change.head.slice(0, 12)}. Uncommitted changes are not counted.`,
+    `Records behind the ${plural(change.paths.length, "file")} committed from ${change.base.slice(0, 12)}, where the branch left origin/HEAD as last fetched, to ${change.head.slice(0, 12)}. Uncommitted changes are not counted.`,
     ...(loose ? [loose] : []),
   ].join("\n");
   if (!rest.length)

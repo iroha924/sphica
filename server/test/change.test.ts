@@ -98,18 +98,19 @@ test("a branch that cannot be compared says why instead of showing no records", 
       return "error" in c ? c.error : JSON.stringify(c);
     };
     git(repo, "remote", "set-head", "origin", "--delete");
+    // A local branch of that name is not the remote's
+    git(repo, "update-ref", "refs/heads/origin/HEAD", "HEAD");
     assert.match(why(repo), /could not be read: origin\/HEAD is not set here/);
     git(repo, "remote", "set-head", "origin", "main");
     git(repo, "switch", "-q", "--orphan", "alone");
     assert.match(why(repo), /could not be read: no commit is checked out/);
     put(repo, "z", "z\n");
     commit(repo, "alone");
-    assert.match(why(repo), /shares no commit with origin\/main/);
+    assert.match(why(repo), /shares no commit with origin\/HEAD/);
   }));
 
 const change = (paths: string[], head = "b".repeat(40)): Change => ({
   base: "a".repeat(40),
-  ref: "origin/main",
   head,
   paths,
 });
