@@ -11,6 +11,7 @@ import { replaceable } from "./judge.ts";
 import { EVIDENCE_ROLES, OPTION_OUTCOMES, STANCES, UNIT_KINDS, WORK_STATUSES } from "./knowledge.ts";
 import { locate, type OwnWords, ownWords, refused } from "./own-words.ts";
 import { inline } from "./panel.ts";
+import { type ByteRange, offLimits } from "./pr-section.ts";
 import { firstState, type Hint, type Reconciled, reconcile } from "./reconcile.ts";
 import { preview } from "./reply-budget.ts";
 import {
@@ -176,7 +177,8 @@ export type Checked = {
 };
 
 /** The byte span of a quote that holds words, or null: a quote of only white space cites nothing */
-const cited = (body: string, quote: string) => (quote.trim() ? locate(body, quote) : null);
+const cited = (body: string, quote: string, off?: readonly ByteRange[]) =>
+  quote.trim() ? locate(body, quote, off) : null;
 
 /**
  * Why a dead end's command anchor cannot be kept, or null. Delivery matches it word for word, so it needs a program and one more word;
@@ -327,6 +329,7 @@ export async function checkRecord(
             "author_login",
             "author_association",
             "text",
+            "truncated",
             "external_id",
             "session_id",
             "turn_id",
@@ -336,8 +339,14 @@ export async function checkRecord(
           .where("id", "in", [...refs])
           .execute()
       : []
-    ).map((s) => [s.id, s]),
+    ).map((s) => [
+      s.id,
+      // A pull request can carry a section pr_notes drafted: quoted by harvest, its records would come back as new ones
+      { ...s, off: target.origin === "harvest" ? offLimits(s.text, Boolean(s.truncated)) : [] },
+    ]),
   );
+  const copied = (ref: string, quote: string) =>
+    `the quote in ${ref} is only in a "Sphica records" section, which copies records already saved; quote words outside it, or leave this out: "${head(quote, 80)}"`;
   for (const r of refs) {
     if (!sources.has(r)) errors.push(`s${r}: not a source of this project`);
     else if (target.sources && !target.sources.includes(r))
@@ -384,8 +393,12 @@ export async function checkRecord(
           );
           return [];
         }
-        const span = cited(s.text, e.quote);
+        const span = cited(s.text, e.quote, s.off);
         if (!span) {
+          if (s.off.length && cited(s.text, e.quote)) {
+            errors.push(`${key}: ${copied(e.source, e.quote)}`);
+            return [];
+          }
           quarantine.push(`quote not found in ${e.source}: "${head(e.quote, 80)}"`);
           return [];
         }
@@ -418,7 +431,9 @@ export async function checkRecord(
           ? `${at} must quote the owner; ${q.source} is by ${s.author_login ?? s.author_kind}`
           : said.refused === "missing"
             ? `${at} not found in ${q.source}: "${head(q.quote, 80)}"`
-            : `${at} in ${q.source} is quoted or in a code block, so it is someone else's words; quote the owner's own`,
+            : said.refused === "copied"
+              ? `${at}: ${copied(q.source, q.quote)}`
+              : `${at} in ${q.source} is quoted or in a code block, so it is someone else's words; quote the owner's own`,
       );
       return null;
     };
@@ -470,6 +485,7 @@ export async function checkRecord(
           );
         else if (words.refused === "missing")
           quarantine.push(`adoption quote not found in ${a.source}: "${head(a.quote, 80)}"`);
+        else if (words.refused === "copied") errors.push(`${key}: adoption: ${copied(a.source, a.quote)}`);
         // Words in quotation marks are reported, whoever writes them: an owner pasting what someone wrote, or the AI repeating it
         else
           problems.push(

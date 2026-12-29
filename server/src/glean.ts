@@ -611,7 +611,12 @@ export async function checkGlean(
       const spans = [...new Map(live.map((l) => [`${l.span_start}:${l.span_end}`, l])).values()];
       if (op.quote !== undefined) {
         const got = await span(op.source, op.quote, what);
-        const hit = got && spans.find((l) => l.span_start === got.at[0] && l.span_end === got.at[1]);
+        const bytes = Buffer.from(got?.s.text ?? "", "utf8");
+        // The first place in the source, or the same words where harvest found them past a section it may not quote
+        const hit =
+          got &&
+          (spans.find((l) => l.span_start === got.at[0] && l.span_end === got.at[1]) ??
+            spans.find((l) => bytes.subarray(l.span_start, l.span_end).toString("utf8") === op.quote));
         if (hit) retracts = [hit.span_start, hit.span_end];
         else if (got) errors.push(`${what}: no live ${noun} of ${op.source} quotes that`);
       } else if (spans.length > 1)

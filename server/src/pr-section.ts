@@ -9,14 +9,14 @@ export const SECTION_BEGIN = "[sphica records: begin]";
 export const SECTION_END = "[sphica records: end]";
 
 /** A byte range, end excluded */
-export type Span = readonly [start: number, end: number];
+export type ByteRange = readonly [start: number, end: number];
 
 /**
  * The byte ranges of the sections, marker lines included, and whether a marker without its partner is left. A line is a marker when
  * nothing but white space stands beside it; no Markdown is read, since a copy from a terminal can lose the fence or gain an indent.
  */
-export function sections(body: string): { spans: Span[]; unpaired: boolean } {
-  const spans: Span[] = [];
+export function sections(body: string): { spans: ByteRange[]; unpaired: boolean } {
+  const spans: ByteRange[] = [];
   let unpaired = false;
   let open: number | null = null;
   let at = 0;
@@ -38,7 +38,7 @@ export function sections(body: string): { spans: Span[]; unpaired: boolean } {
  * The byte ranges harvest may not quote from. A text too long to keep whole lost its middle, and a marker with it: where the section
  * stood is then unknown, so nothing of that text can be quoted. In a whole text a lone marker is only a line someone wrote.
  */
-export function offLimits(body: string, truncated: boolean): Span[] {
+export function offLimits(body: string, truncated: boolean): ByteRange[] {
   const { spans, unpaired } = sections(body);
   return truncated && unpaired ? [[0, Buffer.byteLength(body, "utf8")]] : spans;
 }

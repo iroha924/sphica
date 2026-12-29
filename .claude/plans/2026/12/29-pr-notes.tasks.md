@@ -30,17 +30,20 @@ base: main
   - 完了条件: `cd server && node --test test/pr-section.test.ts test/github.test.ts` → 全件合格。節の外の issue だけを取得して結び付け、節の前後にまたがる語では結び付けない。`bun run release:plan -- --base v0.8.6` → `plugin` で 4 か所が 0.8.7
   - コミット: `feat(harvest): ignore issues named inside a Sphica records section (T01)`
   - 結果: `node --test test/pr-section.test.ts test/github.test.ts` → 22 件合格
-  - 結果: `node --test --test-name-pattern="copied records" test/github.test.ts`（github.ts を元に戻して）→ issue 15 が関連付けに入り失敗
+  - 結果: red（github.ts を元に戻して）: `node --test --test-name-pattern="copied records" test/github.test.ts` → issue 15 が関連付けに入り失敗
   - 結果: `bun run release:plan -- --base v0.8.6` → `plugin`、4 か所が 0.8.7
   - 結果: `bun run check` → 終了コード 0
 
-- [ ] T02: harvest の引用が目印の間に重なったら断る
+- [x] T02: harvest の引用が目印の間に重なったら断る
   - 種別: 追加
   - 計画: S1
   - 依存: T01（目印の範囲を返す関数が要る）
-  - 変更: `server/src/record.ts`, `server/src/own-words.ts`, `server/src/extract.ts`, `server/test/pr-harvest.test.ts`
+  - 変更: `server/src/record.ts`, `server/src/own-words.ts`, `server/src/glean.ts`, `server/src/pr-section.ts`, `server/test/pr-harvest.test.ts`
   - 完了条件: `cd server && node --test test/pr-harvest.test.ts test/extract.test.ts test/record.test.ts test/reconcile.test.ts test/own-words-sites.test.ts` → 全件合格。check と save の両方で断り、節の外の同じ文は通って外の位置を保存し、切れた本文でも断る。trace と glean の既存のテストは変えない
   - コミット: `feat(harvest): refuse quotes from a Sphica records section (T02)`
+  - 結果: `node --test test/pr-harvest.test.ts test/pr-section.test.ts test/extract.test.ts test/record.test.ts test/reconcile.test.ts test/own-words-sites.test.ts test/own-words.test.ts test/github.test.ts` → 190 件合格
+  - 結果: red（実装を元に戻して）: `node --test test/pr-harvest.test.ts` → 9 件中 7 件が失敗。glean.ts だけ戻すと撤回のテストが失敗
+  - 結果: `bun run check` → 終了コード 0
 
 ## P2: 候補と下書きを返す
 
@@ -75,3 +78,5 @@ Claude Code と Codex の両方から呼べ、使い方と制限が文書で読�
   - コミット: `feat(plugin): add /sphica:pr-notes (T05)`
 
 ## 記録
+
+- 2026-12-29 / T02 / 変更欄を `extract.ts` から `glean.ts`, `pr-section.ts` に替えた / harvest が節の外の 2 つ目以降の一致を保存するようになり、glean の撤回が引用の最初の一致だけを探すと対象を見つけられないため。引用を受け付ける条件は変えていない
