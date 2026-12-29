@@ -31,4 +31,4 @@
 ## Codex の Skill
 
 - Codex の `$sphica:trace`・`$sphica:harvest`・`$sphica:glean` は、Codex がセッションのディレクトリを伝えてくれるときだけ書き込めます。今の Codex は伝えてくれます。伝わらないときは、書き込まずに理由を表示します。
-- Claude Code の `/sphica:memory-check` が読み取りだけで済むのは、Skill がその回のあいだ書き込みのツール・Bash・サブエージェント・Sphica の記録のツールを外すからです（あなたが返信すると戻ります）。Codex には Skill がツールを外す仕組みが無いので、`$sphica:memory-check` は本文の指示で読み取りだけにとどめます。
+- Claude Code の `/sphica:memory-check` と `/sphica:why` が読み取りだけで済むのは、Skill がその回のあいだ書き込みのツール・Bash・サブエージェント・Sphica の記録のツールを外すからです（あなたが返信すると戻ります）。Codex には Skill がツールを外す仕組みが無いので、`$sphica:memory-check` と `$sphica:why` は本文の指示で読み取りだけにとどめます。

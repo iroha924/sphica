@@ -20,15 +20,25 @@ import { inline } from "./panel.ts";
 import { ROOT, versionAt } from "./plugin.ts";
 import { hostWorkspace, identify, projectId } from "./project.ts";
 import { readRefs } from "./read.ts";
+import { repoPath } from "./record.ts";
 import { READ_BUDGET, withinBudget } from "./reply-budget.ts";
 import { checkedText, checkFindings } from "./review-findings.ts";
 import { parseDiff, REVIEW_BATCH, reviewBatch, selectReply } from "./review.ts";
-import { asOfLines, closeText, hitsReply, searchSources, searchUnits, sourcesReply } from "./search.ts";
+import {
+  asOfLines,
+  closeText,
+  hitsReply,
+  PATH_REFUSED,
+  searchSources,
+  searchUnits,
+  sourcesReply,
+} from "./search.ts";
 import { requireRuntime } from "./sqlite.ts";
 import { status } from "./status.ts";
 import { stopOnOverflow } from "./stdio-limit.ts";
 import { head, reason, skill } from "./text.ts";
 import { timelineRefs } from "./timeline.ts";
+import { whyCursor, whyOverview } from "./why.ts";
 
 requireRuntime();
 const db = openReader();
@@ -356,7 +366,7 @@ const notChecked = (e: unknown) =>
 server.registerTool(
   "overview",
   {
-    title: "Live decisions, records that need a look, and what Sphica showed",
+    title: "Live decisions, how a file came to be, records that need a look, and what Sphica showed",
     description:
       "On request, not before every change. view live lists every active decision and constraint of the project, grouped by the directory it " +
       "applies to, a page at a time (pass after from the previous page). view look lists live records whose code file is gone or whose symbol " +
@@ -364,19 +374,23 @@ server.registerTool(
       ".claude/rules marked <!-- sphica: key --> whose record was replaced or withdrawn, a page at a time until one says Complete (pass the after it gives). " +
       "view delivery shows what Sphica's hooks showed the agent over the last days (default 7): logged rows by event, the records delivered most, " +
       "and example sessions; use it when the user asks what Sphica has been showing. " +
+      "view why shows how one file (path, and symbol for one part of it) came to be as it is: the decisions and constraints in effect there with " +
+      "what each replaced and the options turned down, dead ends, and what is no longer in effect, each with the words it came from where they are kept, a page at a time " +
+      "until one says Complete; use it when the user asks why a file is the way it is. " +
       "Read a record by its key before relying on it.",
     inputSchema: z
       .object({
         view: z
-          .enum(["live", "look", "delivery"])
+          .enum(["live", "look", "delivery", "why"])
           .describe(
-            "live: every active decision and constraint; look: records that need a look; delivery: what the hooks showed the agent",
+            "live: every active decision and constraint; look: records that need a look; delivery: what the hooks showed the agent; " +
+              "why: the decisions behind one file",
           ),
         after: z
           .union([z.number().int().min(0), z.string().min(1).max(8192)])
           .optional()
           .describe(
-            "With live: the id the previous page said to continue after. With look: the cursor the previous page gave, as it is",
+            "With live: the id the previous page said to continue after. With look and why: the cursor the previous page gave, as it is",
           ),
         days: z
           .number()
@@ -387,6 +401,20 @@ server.registerTool(
           .describe(
             `With delivery: how many days back to look, ending now (default ${DELIVERY_DAYS.default})`,
           ),
+        path: z
+          .string()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe("With why, and required there: the file, relative to the repository root"),
+        symbol: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe(
+            "With why: one function, class, or other name in the file, exactly as recorded. Records that name no symbol are shown too",
+          ),
         cwd: CWD,
       })
       .strict(),
@@ -396,6 +424,24 @@ server.registerTool(
     if (a.view !== "delivery" && a.days !== undefined) return text("days: only with view delivery", true);
     if (a.view === "delivery" && a.after !== undefined)
       return text("after: not with view delivery, which is one page", true);
+    if (a.view !== "why" && (a.path !== undefined || a.symbol !== undefined))
+      return text("path and symbol: only with view why", true);
+    if (a.view === "why") {
+      if (a.path === undefined) return text("path: required with view why", true);
+      const file = repoPath(a.path);
+      if (file === null) return text(PATH_REFUSED, true);
+      const after = a.after;
+      if (after !== undefined && (typeof after === "number" || !whyCursor(after)))
+        return text("after: not a cursor a why page gave; call why without after to start again", true);
+      try {
+        const p = await projectOf(a.cwd, ctx.mcpReq._meta);
+        if (typeof p === "string") return text(p);
+        const page = await whyOverview(db, p.id, p.root, { path: file, symbol: a.symbol }, after);
+        return "error" in page ? text(page.error, true) : text(page.text);
+      } catch (e) {
+        return text(`Sphica unavailable: ${head(reason(e), 300)}`, true);
+      }
+    }
     if (a.view === "live" && typeof a.after === "string")
       return text("after: with view live, pass the id the previous page gave", true);
     if (a.view === "look" && typeof a.after === "number")

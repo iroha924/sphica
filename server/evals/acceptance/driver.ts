@@ -45,6 +45,7 @@ import { searchSources, searchUnits, type UnitHit } from "../../src/search.ts";
 import { status } from "../../src/status.ts";
 import { timelineRefs } from "../../src/timeline.ts";
 import { logCall } from "../../src/trace.ts";
+import { whyOverview } from "../../src/why.ts";
 import { childLog, codexLog } from "../../test/codex-log-file.ts";
 import type { Step, World } from "./load.ts";
 
@@ -722,10 +723,23 @@ export async function createDriver(world: World): Promise<Driver> {
       }
       if (step.overview && typeof step.overview === "object") {
         const o = step.overview as {
-          view: "live" | "look" | "delivery";
+          view: "live" | "look" | "delivery" | "why";
+          path?: string;
+          symbol?: string;
           after?: number | string;
           days?: number;
         };
+        if (o.view === "why") {
+          const page = await whyOverview(
+            db(),
+            await projectId(),
+            repo,
+            { path: o.path ?? "", symbol: o.symbol },
+            typeof o.after === "string" ? o.after : undefined,
+          );
+          overview = "text" in page ? page.text : page.error;
+          return;
+        }
         overview =
           o.view === "live"
             ? await liveOverview(db(), await projectId(), typeof o.after === "number" ? o.after : null)

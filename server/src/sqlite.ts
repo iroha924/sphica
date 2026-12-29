@@ -159,7 +159,7 @@ export function connectReader(file: string = dbFile()): DatabaseSync {
       return C.SQLITE_OK;
     if (action === C.SQLITE_FUNCTION)
       return READER_FUNCTIONS.has((p2 ?? "").toLowerCase()) ? C.SQLITE_OK : C.SQLITE_DENY;
-    // FTS5 checks data_version each time it reads the index (a pragma with no value that changes nothing).
+    // FTS5 checks data_version each time it reads the index, and dataVersion in db.ts reads it (a pragma with no value that changes nothing).
     if (action === C.SQLITE_PRAGMA && p1 === "data_version" && p2 === null) return C.SQLITE_OK;
     return C.SQLITE_DENY;
   });

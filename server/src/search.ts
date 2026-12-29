@@ -145,7 +145,7 @@ const closest = (weak: Ranked[]): Ranked[] =>
     .sort((a, b) => shared(b) - shared(a) || a.rank - b.rank)
     .slice(0, CLOSE_SHOWN);
 
-const PATH_REFUSED =
+export const PATH_REFUSED =
   "path must be relative to the repository root, such as src/x.ts: absolute paths, .., backslashes, and empty parts are refused";
 
 export async function searchUnits(db: Reads, projectId: number, q: UnitQuery): Promise<Found> {

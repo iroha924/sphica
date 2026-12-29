@@ -1033,7 +1033,7 @@ test("both MCP servers list each tool's arguments and hints, and refuse an argum
   // name: required, all properties, readOnlyHint, destructiveHint
   const want: Record<string, [string[], string[], boolean, boolean]> = {
     export: [["path", "records"], ["cwd", "path", "records"], true, false],
-    overview: [["view"], ["after", "cwd", "days", "view"], true, false],
+    overview: [["view"], ["after", "cwd", "days", "path", "symbol", "view"], true, false],
     read: [["refs"], ["cwd", "refs", "timeline"], true, false],
     review_check: [
       ["diff", "findings", "selection"],

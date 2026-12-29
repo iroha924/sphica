@@ -146,6 +146,24 @@ function fenced(body: string[]): string {
   return `${fence}text\n${text}\n${fence}`;
 }
 
+/** The records these replace now, one step back: a replacement that ended or never took effect is not one. */
+export async function replacedNow(
+  db: Reads,
+  from: number[],
+): Promise<{ from_unit: number; started_at: string; unit: Unit }[]> {
+  const rows = await db
+    .selectFrom("unit_replacement as h")
+    .innerJoin("unit as u", "u.id", "h.to_unit")
+    .where("h.from_unit", "in", from)
+    .where("h.ended_at", "is", null)
+    .selectAll("u")
+    .select(["h.from_unit", "h.started_at"])
+    .orderBy("h.from_unit")
+    .orderBy("u.id")
+    .execute();
+  return rows.map(({ from_unit, started_at, ...unit }) => ({ from_unit, started_at, unit }));
+}
+
 /**
  * The records a decision replaces now, newest first, walked back through open replacement rows, each once: an intent that never took
  * effect, or a period that ended, is not a replacement. The walk stops at EXPORT_LIMITS.depth; a record there that still replaces
@@ -156,26 +174,16 @@ async function replaced(db: Reads, from: Unit): Promise<{ newer: string; unit: U
   const out: { newer: string; unit: Unit }[] = [];
   let frontier = [from];
   for (let depth = 0; frontier.length; depth++) {
-    const older = await db
-      .selectFrom("unit_replacement as h")
-      .innerJoin("unit as u", "u.id", "h.to_unit")
-      .where(
-        "h.from_unit",
-        "in",
-        frontier.map((u) => u.id),
-      )
-      .where("h.ended_at", "is", null)
-      .selectAll("u")
-      .select("h.from_unit")
-      .orderBy("h.from_unit")
-      .orderBy("u.id")
-      .execute();
-    if (!older.some((u) => !seen.has(u.id))) break;
+    const older = await replacedNow(
+      db,
+      frontier.map((u) => u.id),
+    );
+    if (!older.some((o) => !seen.has(o.unit.id))) break;
     if (depth === EXPORT_LIMITS.depth)
       return `its chain of replaced decisions is deeper than ${EXPORT_LIMITS.depth}`;
     const byId = new Map(frontier.map((u) => [u.id, u]));
     frontier = [];
-    for (const { from_unit, ...u } of older) {
+    for (const { from_unit, unit: u } of older) {
       if (seen.has(u.id)) continue;
       seen.add(u.id);
       out.push({ newer: byId.get(from_unit)?.key ?? "", unit: u });
