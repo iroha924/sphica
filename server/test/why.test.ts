@@ -539,6 +539,14 @@ test("only records another call would show are counted as being at other symbols
       decision("idea", s, "Yes.", { adoption: [], anchors: [on(FILE, "foo")] }),
     ]);
     assert.doesNotMatch(await why(db, p, { symbol: "bar" }), /at other symbols/);
+    // Nor is a candidate counted at a file it only cites
+    await save(db, p, [
+      decision("draft", s, "Yes.", {
+        adoption: [],
+        anchors: [on("src/c.ts", "foo", "evidence"), on("src/b.ts")],
+      }),
+    ]);
+    assert.doesNotMatch(await why(db, p, { path: "src/c.ts" }), /candidate/);
     await save(db, p, [decision("real", s, "Yes.", { anchors: [on(FILE, "foo")] })]);
     assert.match(await why(db, p, { symbol: "bar" }), /^1 record at other symbols/m);
   } finally {
@@ -553,9 +561,18 @@ test("two places that look alike once cut are still two, and each project sees i
     const other = project(db, "git:github.com/o/other", "o/other");
     const s = message(db, p, { id: "a", text: "Yes." });
     const long = "n".repeat(WHY_LIMITS.symbol + 10);
-    await save(db, p, [decision("x", s, "Yes.", { anchors: [on(FILE, `${long}A`), on(FILE, `${long}B`)] })]);
+    await save(db, p, [
+      decision("x", s, "Yes.", {
+        anchors: ["A", "B"].map((end) => ({ ...on(FILE, long + end), lines: [10, 20] })),
+      }),
+    ]);
     const where = /^Where in the file: (.*)$/m.exec(await why(db, p))?.[1] ?? "";
-    assert.equal(where.split("; ").length, 2, where);
+    const spots = where.split("; ");
+    assert.equal(spots.length, 2, where);
+    for (const spot of spots) {
+      assert.match(spot, /…, lines 10-20 when recorded$/);
+      assert.ok(Buffer.byteLength(spot) <= WHY_LIMITS.symbol, spot);
+    }
     const t = message(db, other, { id: "t", text: "Yes.", session: "s2" });
     await save(db, other, [decision("theirs", t, "Yes.")], "s2");
     assert.deepStrictEqual(shown(await why(db, p)), [id(db, "x")]);

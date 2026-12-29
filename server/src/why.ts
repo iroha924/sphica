@@ -318,10 +318,12 @@ async function blocks(
               ? `lines ${a.line_start}-${a.line_end ?? a.line_start} when recorded`
               : "";
             const role = section === DEAD_ENDS ? ` (${a.role})` : "";
+            const rest = `${a.symbol && lines ? `, ${lines}` : ""}${role}`;
+            // The name gives way to what follows it, so the whole place stays within its limit
             const shown = a.symbol
-              ? `${preview(a.symbol, WHY_LIMITS.symbol)}${lines && `, ${lines}`}`
+              ? preview(a.symbol, WHY_LIMITS.symbol - bytes(`…${rest}`))
               : lines || "no symbol named";
-            return [JSON.stringify([a.symbol, lines, role]), `${shown}${role}`] as const;
+            return [JSON.stringify([a.symbol, lines, role]), `${shown}${rest}`] as const;
           }),
       ).values(),
     ];
@@ -396,6 +398,8 @@ async function nothing(db: Reads, projectId: number, t: WhyTarget): Promise<stri
     placed(db, projectId, t)
       .where("u.kind", "in", [...kinds])
       .where("u.lifecycle", "=", "candidate")
+      // As in the sections: a file a decision only cites is not where it would apply
+      .where((eb) => eb.or([eb("u.kind", "=", "dead_end"), eb("a.role", "=", "applies_to")]))
       .select((eb) => eb.fn.count<number>("u.id").distinct().as("n"))
       .executeTakeFirst(),
     // Nothing is shown for the symbol, so whatever the file's sections hold without it is at another one

@@ -52,6 +52,15 @@ MCP から呼べて、`/sphica:why` で使える。
   - 完了条件: `cd server && node --test test/why.test.ts` → 全件合格
   - コミット: `feat(mcp): show the decisions behind a file with overview's view why (T02, T04)`
   - 結果: red は 15 件中 4 件が失敗。直した後は 15 件とも合格、`bun run verify` → 終了コード 0
+- [x] T05: T02・T04 のレビューで出た件数・長さ・計測の穴を直す
+  - 種別: 修正
+  - 計画: S2, S3
+  - 依存: T02（計測を直す対象）, T04（件数と長さを直す対象）
+  - 変更: `server/src/why.ts`, `server/test/why.test.ts`, `server/evals/scale/run.ts`
+  - red: `cd server && node --test test/why.test.ts` → 引用だけのファイルの候補の件数と、行範囲を含めた場所の長さの 2 件が落ちる
+  - 完了条件: `cd server && node --test test/why.test.ts` → 全件合格
+  - コミット: `fix(mcp): count and size what view why shows as its sections do (T05)`
+  - 結果: red は 15 件中 2 件が失敗、直した後は 15 件とも合格。`after` を無視するように壊した MCP では計測が `a record shown twice` で落ちた。`bun run verify` と省略なしの `node server/evals/scale/run.ts` → どちらも終了コード 0
 - [x] T03: Skill `why` を両ホストに足し、日英の文書を直す
   - 種別: 追加
   - 計画: S4
@@ -65,3 +74,4 @@ MCP から呼べて、`/sphica:why` で使える。
 - 2026-12-29 / T01 / Codex のレビュー（858dad50、gpt-6.3-astra、medium）で 5 件。すべて採用 / 4 件は表示の誤りで T04 で直した。撤回した引用の件は、コードは正しくテストだけが無かったので足した
 - 2026-12-29 / T02 / 変更欄に `server/src/search.ts` を足した（前: 無し） / path を断る文を search と共有するため export しただけ
 - 2026-12-29 / T03 / 変更欄に `docs/limitations.md` と日本語版を足した（前: 無し） / Codex では Skill がツールを外せない違いを memory-check と同じ行に書くため
+- 2026-12-29 / T02・T04 / Codex のレビュー（ff9629d8、gpt-6.3-astra、medium）で 3 件。すべて採用 / T05 で直した

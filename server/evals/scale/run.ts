@@ -712,6 +712,7 @@ async function whyView(): Promise<Row[]> {
     const problems = { first: new Set<string>(), next: new Set<string>() };
     for (let r = 0; r < RUNS; r++) {
       let after: string | undefined;
+      const seen = new Set<string>();
       for (const page of ["first", "next"] as const) {
         const client = new Client({ name: "scale", version: "0" });
         await client.connect(
@@ -734,6 +735,11 @@ async function whyView(): Promise<Row[]> {
           if (bytes(text) > READ_BUDGET) problems[page].add(`${bytes(text)} bytes`);
           if (!text.includes("## Decisions and constraints in effect\n### "))
             problems[page].add("no records");
+          // The next page must be another one, or its time is only the first page's again
+          for (const [, id = ""] of text.matchAll(/^### \S+ \((u\d+)\)/gm)) {
+            if (seen.has(id)) problems[page].add("a record shown twice");
+            seen.add(id);
+          }
           after = /and after "(w1\.[^"]+)"/.exec(text)?.[1];
           if (!after) problems[page].add("no cursor to go on with");
         } finally {
