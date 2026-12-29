@@ -144,8 +144,9 @@ export const MAX_MESSAGE = 128 * 1024;
 const KEEP = 8 * 1024;
 
 /**
- * Fits the size and masks keys. **Masking runs only on the kept part** — never run regexes over the whole of a huge input.
- * To avoid leaving half a key across the cut, it masks a window twice the kept length, then cuts.
+ * Fits the size and masks keys. **Masking runs only on the two ends** — never run regexes over the whole of a huge input.
+ * A key or token split where the reading stopped is not masked, and masking shrinks the text before it, so the KEEP masked bytes next
+ * to that place are never kept, however little that leaves.
  * Without cutting, the kept size equals the masked body (the table CHECK).
  */
 export function fit(body: string): {
@@ -159,16 +160,17 @@ export function fit(body: string): {
     const kept = mask(body);
     return { body: kept, truncated: false, redacted: kept !== body, originalBytes: all };
   }
-  const start = head(body, KEEP * 2);
-  const end = tail(body, KEEP * 2);
-  const a = head(mask(start), KEEP);
-  const z = tail(mask(end), KEEP);
+  const start = mask(head(body, MAX_MESSAGE / 2));
+  const end = mask(tail(body, MAX_MESSAGE / 2));
+  const room = (masked: string) => Math.max(0, Math.min(KEEP, bytes(masked) - KEEP));
+  const a = head(start, room(start));
+  const z = tail(end, room(end));
   const cut = all - bytes(a) - bytes(z);
   return {
     body: `${a}\n\n[${cut.toLocaleString("en-US")} bytes in the middle not saved]\n\n${z}`,
     truncated: true,
-    // Masking leaves the text before its first mask as it was, so a kept part equal to the unmasked cut was not changed by masking
-    redacted: a !== head(start, KEEP) || z !== tail(end, KEEP),
+    // Masking leaves the text before its first mask as it was, so a kept part the message itself starts or ends with was not changed
+    redacted: !body.startsWith(a) || !body.endsWith(z),
     originalBytes: all,
   };
 }

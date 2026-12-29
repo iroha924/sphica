@@ -9,7 +9,7 @@ base: main
 
 ## P1: The fix and its release text
 
-- [ ] T01: Drop the masked text next to the cut in `fit()`
+- [x] T01: Drop the masked text next to the cut in `fit()`
   - 種別: 修正
   - 計画: S1
   - 依存: なし
@@ -17,6 +17,7 @@ base: main
   - red: `node --test server/test/capture.test.ts` → the new tests find key lines and token pieces in the stored body
   - 完了条件: `node --test server/test/capture.test.ts` → passes
   - コミット: `fix(capture): keep no part of a secret that the cut of a long message splits`
+  - 結果: red: the new test failed at "six 4096-bit keys, start, offset 0" with the fifth key in the body. After the fix: 76 / 76 pass
 - [ ] T02: Say it in the PR body and release notes of #454
   - 種別: 変更
   - 計画: S2

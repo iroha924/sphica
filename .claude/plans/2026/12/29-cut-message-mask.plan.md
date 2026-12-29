@@ -28,7 +28,7 @@ approved_at: 2026-12-29
 
 ## 対象外
 
-- Shapes `mask()` does not know (PGP keys, a BEGIN with no END), and secrets longer than about 56 KiB
+- Shapes `mask()` does not know (PGP keys, a BEGIN with no END), secrets longer than about 56 KiB, and one longer than 8 KiB split where the reading stops when almost everything before it was masked
 - Rewriting what is already in the database: it has no copy of the original to mask again
 
 ## 前提
@@ -67,3 +67,5 @@ Mask the first and last `MAX_MESSAGE / 2` bytes. From each masked end keep at mo
 なし
 
 ## 変更履歴
+
+- 2026-12-29 / named the second length limit under 対象外 / found while implementing / no new Go: the approach is the same
