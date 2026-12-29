@@ -167,6 +167,9 @@ export function uuidFrom(...parts: string[]): string {
 
 export const bytes = (s: string): number => Buffer.byteLength(s, "utf8");
 
+/** Bytes a withdrawal keeps of the words that gave its reason */
+export const WITHDRAWN_REASON = 200;
+
 /** Fits the start into n bytes without cutting a character. */
 export function head(s: string, n: number): string {
   if (bytes(s) <= n) return s;

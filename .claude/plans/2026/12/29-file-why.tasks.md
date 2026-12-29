@@ -69,14 +69,15 @@ MCP から呼べて、`/sphica:why` で使える。
   - 完了条件: `bun run verify` → 終了コード 0
   - コミット: `feat(plugin): add /sphica:why (T03)`
   - 結果: `bun run verify` → 終了コード 0。`npm pack` を別の場所に展開して 64 ファイル、`skills/why` あり、展開した `dist/mcp.js`（0.8.6）で why の経緯が返った
-- [ ] T06: 全差分のレビューで出た誤った表示と言い切りを直す
+- [x] T06: 全差分のレビューで出た誤った表示と言い切りを直す
   - 種別: 修正
   - 計画: S2, S4
   - 依存: T05（同じ why.ts を直した後）
-  - 変更: `server/src/why.ts`, `server/test/why.test.ts`, `server/evals/acceptance/cases.json`, `docs/features.md`, `docs/ja/features.md`, `plugin/skills/why/SKILL.md`
+  - 変更: `server/src/why.ts`, `server/test/why.test.ts`, `server/evals/acceptance/cases.json`, `docs/features.md`, `docs/ja/features.md`, `plugin/skills/why/SKILL.md`, `server/src/mcp.ts`, `server/src/text.ts`, `server/src/glean.ts`, `server/evals/scale/run.ts`
   - red: `cd server && node --test test/why.test.ts` → 記録節の「直す」の各件のテストが落ちる
   - 完了条件: `bun run verify` → 終了コード 0
   - コミット: `fix(mcp): say only what the records of a file support in view why (T06)`
+  - 結果: red は 21 件中 12 件が失敗（うち 2 件は用意の誤りで、直してから本体を直した）。直した後は 21 件とも合格。5 通りに壊すとどれも 1 件落ちた。`bun run verify` → 終了コード 0
 
 ## 記録
 - 2026-12-29 / T01 / Codex のレビュー（858dad50、gpt-6.3-astra、medium）で 5 件。すべて採用 / 4 件は表示の誤りで T04 で直した。撤回した引用の件は、コードは正しくテストだけが無かったので足した
@@ -88,3 +89,7 @@ MCP から呼べて、`/sphica:why` で使える。
 - 2026-12-29 / 全体 / 直す（文書とテスト）: 別ファイルの古い決定は置き換えの下に出ること、引用だけの決定は出ないこと、英語の when they were kept の読み違い、Skill にコードを読む手順が無いこと、偽の終わりの行のテストが frame を外しても通ること / 文書と実装を合わせるため
 - 2026-12-29 / 全体 / 着手時に決める: 引用の中の二重引用符（read と export も同じ形）、冗長さの 6 件 / 前からある形か、挙動に影響しないため
 - 2026-12-29 / 全体 / 過去の判断の観点は差分の抜粋で流したので PARTIAL / 2 回目は full.diff をそのまま渡す
+- 2026-12-29 / T06 / past の節に、superseded / withdrawn の dead_end も出す（前: decision / constraint だけ） / 無いと「記録は無い」と誤って伝わるため。引数・データ・書き込みは変わらない
+- 2026-12-29 / T06 / 1 ページの途中で記録が変わったら revision を見比べて最大 3 回作り直し、それでも変わればエラー / 読み取りの接続はトランザクションを許しておらず、権限を広げないため
+- 2026-12-29 / T06 / 棄却: 引用の中の二重引用符を逃がす / read と export も同じ形で、why だけ直すと書き方が割れる。引用は 1 行に収まり frame の中にある
+- 2026-12-29 / T06 / 冗長さの 6 件: 場所の条件の二重化、dead_end の分岐、計測の checkout は直した。棄却: 2 回目の unit の読み取り（DISTINCT が行全体の比較になる）、受け入れ試験の symbol / after（ほかの view と同じ形）、mcp.ts のカーソルの先の検査（look と同じく、プロジェクトを引く前に断る）

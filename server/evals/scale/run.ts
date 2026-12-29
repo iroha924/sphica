@@ -691,10 +691,8 @@ const WHY_FILE = { path: "src/hot.ts", records: 500, retired: 5000 } as const;
 /** overview's view why of that file: its first page, and the page its cursor leads to, each from a fresh server */
 async function whyView(): Promise<Row[]> {
   const db = tempDb();
-  const repo = fs.mkdtempSync(path.join(base, "why-"));
+  const repo = checkout(["README.md"], "");
   try {
-    execFileSync("git", ["-C", repo, "init", "-q"]);
-    execFileSync("git", ["-C", repo, "remote", "add", "origin", "https://github.com/o/r.git"]);
     const p = project(db, KEY);
     manyAdopted(db, p, WHY_FILE.records + WHY_FILE.retired, (i) => ({
       key: `why/${i}`,

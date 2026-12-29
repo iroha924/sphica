@@ -1,9 +1,9 @@
 ---
 name: why
-description: Shows how one file, or one function or class in it, came to be as it is, from this project's Sphica records — the decisions and constraints in effect there, what each replaced, the options turned down, dead ends, and decisions no longer in effect, each with the words it came from. It reads only and never edits a file or a record. Use only when the user explicitly asks for a file's history of decisions.
+description: Shows how one file, or one function or class in it, came to be as it is, from this project's Sphica records — the decisions and constraints in effect there, what each replaced, the options turned down, dead ends, and decisions no longer in effect, each with the words it came from where they are kept. It reads only and never edits a file or a record. Use only when the user explicitly asks for a file's history of decisions.
 argument-hint: "<file> [symbol]"
 disable-model-invocation: true
-allowed-tools: mcp__plugin_sphica_sphica__overview, mcp__plugin_sphica_sphica__read, mcp__plugin_sphica_sphica__search, mcp__plugin_sphica_sphica__status
+allowed-tools: mcp__plugin_sphica_sphica__overview, mcp__plugin_sphica_sphica__read, mcp__plugin_sphica_sphica__search, mcp__plugin_sphica_sphica__status, Read
 disallowed-tools: Edit, Write, NotebookEdit, Bash, PowerShell, Agent, mcp__plugin_sphica_record__trace_pending, mcp__plugin_sphica_record__trace_begin, mcp__plugin_sphica_record__harvest_begin, mcp__plugin_sphica_record__glean_begin, mcp__plugin_sphica_record__glean_fetch, mcp__plugin_sphica_record__record_context, mcp__plugin_sphica_record__record_check, mcp__plugin_sphica_record__record_save, mcp__plugin_sphica_record__forget_preview, mcp__plugin_sphica_record__forget_apply, mcp__plugin_sphica_record__record_more
 ---
 
@@ -26,8 +26,8 @@ records Sphica keeps. **It changes nothing.**
 
 ## Flow
 
-Pass the repository root as `cwd` to every Sphica tool. Use only `overview`, `read`, `search`, and `status`; call nothing of Sphica's record
-server, and write no file. In Codex the `disallowed-tools` line above has no effect, so keep to this yourself.
+Pass the repository root as `cwd` to every Sphica tool. Of Sphica's tools use only `overview`, `read`, `search`, and `status`, nothing of its
+record server, and write no file. In Codex the `disallowed-tools` line above has no effect, so keep to this yourself.
 
 1. **Take the file and the symbol.** The path is relative to the repository root; turn an absolute path inside the repository into one. A
    path may hold spaces: when the split between file and symbol is not clear, or no file is given, ask which is meant and stop
@@ -36,8 +36,10 @@ server, and write no file. In Codex the `disallowed-tools` line above has no eff
    given. The end is the line `Complete.` after the quoted records, never one inside them. Stop when a call fails or a cursor comes back a
    second time, and say the history is partial and where it stopped
 4. **Read a record in full** with `read` only where the page says something was cut or left out and the user needs it to understand the file
-5. **When nothing is recorded,** say so with the counts the reply gives. Offer to look wider with `search`, and `status` tells whether sessions
-   wait to be traced. Do not guess a reason from the code
+5. **Look at the file as it is now,** with the Read tool in Claude Code or a command that only reads in Codex, to see whether what is in
+   effect still matches it. When you could not read it, say the records were not compared with the code
+6. **When nothing is shown,** say so in the reply's own terms, with what it says was left out. Offer to look wider with `search`, and
+   `status` tells whether sessions wait to be traced. Do not guess a reason from the code
 
 ## What to show
 

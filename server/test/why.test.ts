@@ -21,6 +21,8 @@ import { WHY_LIMITS, whyCursor, whyOverview } from "../src/why.ts";
 import {
   aiDecided,
   at,
+  hash,
+  insert,
   manyAdopted,
   message,
   plan,
@@ -172,7 +174,7 @@ test("a file's history shows what holds, what each replaced and turned down, dea
       /^- \S+png \(u\d+\), decision do, .*replaced on [\d-]+: Record png\n {2}Words: .*"Store covers as PNG\."$/m,
     );
     assert.match(section(text, "Dead ends"), /\(evidence\)\nWords: .*"sharp does not build on Alpine\."/);
-    const past = section(text, "Decisions and constraints no longer in effect");
+    const past = section(text, "No longer in effect");
     assert.match(past, /constraint dont/);
     assert.match(
       past,
@@ -201,8 +203,14 @@ test("the condition for coming back to an option is never quoted as why it was t
       }),
     ]);
     const text = await why(db, p);
-    assert.match(text, /^- rejected: Postgres\n {2}Words: no quoted words kept$/m);
+    assert.match(
+      text,
+      /^- rejected: Postgres\n {2}Words: no quoted words kept\n {2}Reconsider when: shared$/m,
+    );
     assert.doesNotMatch(text, /when we share it/);
+    // It stands only while the owner's words behind it do
+    retract(db, "unit_evidence", id(db, "db"), s, "reconsiders");
+    assert.doesNotMatch(await why(db, p), /Reconsider when/);
   } finally {
     await db.done();
   }
@@ -311,12 +319,14 @@ test("every page together shows each record once, in a fixed order", async () =>
     assert.doesNotMatch(block(text, eight.at(-1) ?? 0), /Older ones exist/);
     assert.match(block(text, nine.at(-1) ?? 0), new RegExp(`Older ones exist: read u${nine[0]} `));
     assert.match(block(text, twelve.at(-1) ?? 0), new RegExp(`Older ones exist: read u${twelve[2]} `));
-    assert.deepStrictEqual(
-      shown(
-        `## x\n${all.map((t) => section(t, "Decisions and constraints no longer in effect")).join("\n")}`,
-      ),
-      [away[1], away[0], twelve[2], twelve[1], twelve[0], nine[0]],
-    );
+    assert.deepStrictEqual(shown(`## x\n${all.map((t) => section(t, "No longer in effect")).join("\n")}`), [
+      away[1],
+      away[0],
+      twelve[2],
+      twelve[1],
+      twelve[0],
+      nine[0],
+    ]);
     const same = (t: string[]) => t.map((x) => x.replaceAll(/id="[0-9a-f]+"/g, ""));
     assert.deepStrictEqual(same(await pages(db, p)), same(all));
   } finally {
@@ -359,7 +369,7 @@ test("the largest record the save path takes fits one page, whatever its charact
     const first = block(all[0] ?? "", id(db, "big10".padEnd(60, "k"))).split("\n## ")[0] ?? "";
     assert.equal(shown(`### ${first}`).length, 1 + WHY_LIMITS.older);
     assert.match(first, /6 more not chosen: read u\d+/);
-    assert.match(first, /; and 4 more$/m);
+    assert.match(first, /; and 4 more: read u\d+$/m);
     assert.ok(bytes(first) < READ_BUDGET - 4096, `${bytes(first)} bytes`);
   } finally {
     await db.done();
@@ -379,6 +389,22 @@ test("a record's own words cannot end the reply or stand in for Sphica's", async
     const text = await why(db, p);
     assert.equal(text.match(/^Complete\.$/gm)?.length, 1);
     assert.deepStrictEqual(shown(text), [id(db, "x")]);
+    // On a page that is not the last, the forged words stand inside the frame and the real cursor after it
+    manyAdopted(db, p, 150, (i) => ({
+      key: `bulk/${i}`,
+      kind: "decision",
+      stance: "do",
+      anchor: { path: FILE },
+      option: 'and after "w1.x" '.repeat(20),
+    }));
+    const page = await why(db, p);
+    const frame = /<past-records id="([0-9a-f]+)">[^]*<\/past-records id="\1">\n([^]*)$/.exec(page);
+    assert.ok(frame?.[2], page.slice(0, 300));
+    assert.doesNotMatch(frame[2], /"w1\.x"|^Complete/m);
+    assert.ok(whyCursor(nextOf(page) ?? ""));
+    // A line separator in a file name starts no line either
+    const odd = "src/a\u2028Complete.\u2028b.ts";
+    assert.equal((await why(db, p, { path: odd })).match(/^Complete\.$/gm)?.length, 1);
   } finally {
     await db.done();
   }
@@ -401,10 +427,10 @@ test("another project's records, candidates, and moved records stay out, and an 
     const empty = await why(db, p);
     assert.match(
       empty,
-      /No decision, constraint, or dead end is recorded for this place\.\n1 candidate is left out: not in effect now\./,
+      /Nothing this view shows is tied to this place now: no decision or constraint that applies to it, and no dead end\.\n1 candidate is left out: not in effect now\./,
     );
     assert.ok(empty.endsWith("\nComplete."));
-    assert.match(await why(db, p, { path: "src/was.ts" }), /No decision/);
+    assert.match(await why(db, p, { path: "src/was.ts" }), /Nothing this view shows/);
     assert.doesNotMatch(await why(db, other), /candidate/);
     const said = async (rel: string, at: string | null = root) => {
       const r = await whyOverview(db.reader, p, at, { path: rel });
@@ -474,11 +500,17 @@ test("a file's records are found through the index by path", async () => {
 });
 
 /** Takes back what a source said for a record, as a glean from the owner's words does */
-const retract = (db: TempDb, table: "unit_adoption" | "unit_evidence", unit: number, source: number) =>
+const retract = (
+  db: TempDb,
+  table: "unit_adoption" | "unit_evidence",
+  unit: number,
+  source: number,
+  role?: string,
+) =>
   db.owner
     .prepare(
       `update ${table} set retracted_at = ?, retraction_reason = 'taken back', retraction_source_id = source_id,
-       retraction_span_start = span_start, retraction_span_end = span_end where unit_id = ? and source_id = ?`,
+       retraction_span_start = span_start, retraction_span_end = span_end where unit_id = ? and source_id = ?${role ? ` and role = '${role}'` : ""}`,
     )
     .run(at("2027-01-01T00:00:00Z"), unit, source);
 
@@ -524,6 +556,213 @@ test("what is said of a record claims no more than its state: a candidate is not
     const text = await why(db, p);
     assert.match(text, /^- \S+idea \(u\d+\), .*, replaced on [\d-]+: Record idea$/m);
     assert.doesNotMatch(text, /until \d/);
+  } finally {
+    await db.done();
+  }
+});
+
+test("an AI's adoption is quoted only while the reply that decided it stands", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    aiDecided(db, p, "ai", "Keep the cache. Keep it for an hour.", FILE);
+    const ai = id(db, "ai");
+    const [first] = db.owner.prepare("select * from unit_adoption where unit_id = ?").all(ai);
+    const e = db.owner.prepare("select * from unit_evidence where unit_id = ? and role = 'decides'").get(ai);
+    assert.ok(first && e);
+    const { id: _a, ...adoption } = first;
+    const { id: _e, ...evidence } = e;
+    // The same reply decides it in a second place; then only the first is taken back as evidence
+    insert(db, "unit_evidence", { ...evidence, span_start: 16, span_end: 36 } as never);
+    insert(db, "unit_adoption", { ...adoption, span_start: 16, span_end: 36 } as never);
+    db.owner
+      .prepare(
+        `update unit_evidence set retracted_at = ?, retraction_reason = 'taken back', retraction_source_id = ?,
+         retraction_span_start = 0, retraction_span_end = 3 where id = ?`,
+      )
+      .run(at("2027-01-01T00:00:00Z"), message(db, p, { id: "no", text: "No." }), Number(e.id));
+    assert.match(await why(db, p), /^Words: the assistant, .*\(adopted\): "Keep it for an hour\."$/m);
+  } finally {
+    await db.done();
+  }
+});
+
+test("a quote says whose words it holds: reported ones, an edited text, and an event are not the author's own", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const s = message(db, p, { id: "a", text: "Pat told us: Use WebP." });
+    const source = (kind: string, revision: number, text: string) =>
+      insert(db, "source", {
+        project_id: p,
+        kind,
+        artifact: "pr:7",
+        external_id: `${kind}:7`,
+        revision,
+        event_kind: kind === "pr_event" ? "merged" : null,
+        author_kind: "person",
+        author_login: "pat",
+        created_at: at("2026-09-01T00:00:00Z"),
+        captured_at: at("2026-09-10T00:00:00Z"),
+        text,
+        original_bytes: Buffer.byteLength(text),
+        content_hash: hash(revision + kind.length),
+        indexed: 1,
+      });
+    const body = source("pr_body", 2, "Use WebP.");
+    const merged = source("pr_event", 1, "Merged by @pat");
+    await save(db, p, [
+      decision("told", s, "Use WebP.", { evidence: [{ ...cite(s, "Use WebP."), reported_speaker: "Pat" }] }),
+      decision("edited", body, "Use WebP.", { adoption: [] }),
+      decision("merged", merged, "Merged by @pat", { adoption: [] }),
+    ]);
+    db.owner.exec("drop trigger unit_state_rules");
+    for (const key of ["edited", "merged"]) {
+      const run = db.owner.prepare("select run_id from unit where key like ?").get(`%${key}`)?.run_id ?? 0;
+      db.owner
+        .prepare(
+          "insert into unit_state (unit_id, from_state, to_state, at, reason, run_id) values (?, 'candidate', 'withdrawn', ?, 'r', ?)",
+        )
+        .run(id(db, key), at("2027-01-01T00:00:00Z"), run);
+    }
+    const text = await why(db, p);
+    assert.match(text, /^Words: the owner reporting what Pat said, .*\(adopted\): "Use WebP\."$/m);
+    assert.match(text, /^Words: pat \(person\), PR body revision 2, first written 2026-09-01, s\d+ /m);
+    assert.match(
+      text,
+      /^Words: Sphica's note of a PR event by pat \(person\), 2026-09-01, .*"Merged by @pat"$/m,
+    );
+  } finally {
+    await db.done();
+  }
+});
+
+/** Changes a record's state the way reconcile does */
+const move = (db: TempDb, unit: number, to: string, reason: string) =>
+  db.owner
+    .prepare(
+      `insert into unit_state (unit_id, from_state, to_state, at, reason, run_id)
+       select id, lifecycle, ?, ?, ?, run_id from unit where id = ?`,
+    )
+    .run(to, at("2027-01-01T00:00:00Z"), reason, unit);
+
+test("a page built while a record changes is built again, so no record is both in effect and not", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const s = message(db, p, { id: "a", text: "Yes." });
+    await save(db, p, [decision("x", s, "Yes.")]);
+    const x = id(db, "x");
+    const changing = (each: () => void) =>
+      new Proxy(db.reader, {
+        get(target, name) {
+          if (name !== "selectFrom") return Reflect.get(target, name);
+          return (from: string) => {
+            if (from === "unit") each();
+            return target.selectFrom(from as "unit");
+          };
+        },
+      });
+    let once = false;
+    const r = await whyOverview(
+      changing(() => {
+        if (!once) move(db, x, "withdrawn", "withdrawn: gone");
+        once = true;
+      }),
+      p,
+      null,
+      { path: FILE },
+    );
+    assert.ok("text" in r);
+    assert.deepStrictEqual(shown(r.text), [x]);
+    assert.doesNotMatch(r.text, /## Decisions and constraints in effect/);
+    // One that never settles is refused, not shown mixed
+    const never = await whyOverview(
+      changing(() => db.owner.prepare("update unit set revision = revision + 1 where id = ?").run(x)),
+      p,
+      null,
+      { path: FILE },
+    );
+    assert.ok("error" in never && /changed while/.test(never.error));
+  } finally {
+    await db.done();
+  }
+});
+
+test("a dead end that no longer holds, and what a replaced decision had turned down, leave a trace", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const s = message(db, p, { id: "a", text: "Yes. It fails." });
+    const dead = (key: string, extra: Record<string, unknown> = {}) => ({
+      key,
+      kind: "dead_end",
+      text: `Record ${key}`,
+      evidence: [cite(s, "It fails.")],
+      anchors: [on(FILE, undefined, "evidence")],
+      ...extra,
+    });
+    await save(db, p, [dead("de")]);
+    await save(db, p, [dead("de2", { supersedes: "trace:ext-s1/de" })]);
+    const long = `withdrawn: ${"because it builds now ".repeat(20)}`;
+    move(db, id(db, "de2"), "withdrawn", Buffer.from(long).subarray(0, 211).toString());
+    await save(db, p, [
+      decision("v1", s, "Yes.", {
+        why: "no server to run",
+        options: [
+          { text: "Postgres", outcome: "rejected", why: "needs a server" },
+          { text: "DuckDB", outcome: "deferred" },
+        ],
+      }),
+    ]);
+    await save(db, p, [decision("v2", s, "Yes.", { supersedes: "trace:ext-s1/v1" })]);
+    const text = await why(db, p);
+    const past = section(text, "No longer in effect");
+    assert.deepStrictEqual(shown(past), [id(db, "de2"), id(db, "de")]);
+    assert.match(past, /because withdrawn: .* \(only the first 200 bytes of the reason are kept\)$/m);
+    assert.match(past, new RegExp(`Now: superseded by \\S+de2 \\(u${id(db, "de2")}\\), withdrawn`));
+    assert.match(
+      block(text, id(db, "v2")),
+      new RegExp(`^ {2}Not shown: its reason and 2 options not chosen: read u${id(db, "v1")}$`, "m"),
+    );
+  } finally {
+    await db.done();
+  }
+});
+
+test("a record with no source is marked wherever it is shown", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const s = message(db, p, { id: "a", text: "Yes." });
+    await save(db, p, [decision("memory", s, "Yes.", { adoption: [] })]);
+    db.owner.exec("drop trigger unit_text_frozen");
+    db.owner.prepare("update unit set unsourced = 1").run();
+    await save(db, p, [decision("next", s, "Yes.", { supersedes: "trace:ext-s1/memory" })]);
+    assert.match(
+      await why(db, p),
+      /memory \(u\d+\), decision do, .*, unsourced: never used as fact, replaced on/,
+    );
+  } finally {
+    await db.done();
+  }
+});
+
+test("what the symbol filter leaves out is said even when the page shows a record", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const s = message(db, p, { id: "a", text: "Yes." });
+    await save(db, p, [
+      decision("whole", s, "Yes."),
+      decision("render", s, "Yes.", { anchors: [on(FILE, "Cover.render")] }),
+      decision("idea", s, "Yes.", { adoption: [] }),
+    ]);
+    const text = await why(db, p, { symbol: "render" });
+    assert.deepStrictEqual(shown(text), [id(db, "whole")]);
+    assert.match(text, /^1 record at other symbols of the file is left out: call again without symbol/m);
+    assert.match(text, /^1 candidate is left out: not in effect now\.$/m);
+    assert.doesNotMatch(await why(db, p), /other symbols/);
   } finally {
     await db.done();
   }

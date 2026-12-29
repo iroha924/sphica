@@ -375,7 +375,7 @@ server.registerTool(
       "view delivery shows what Sphica's hooks showed the agent over the last days (default 7): logged rows by event, the records delivered most, " +
       "and example sessions; use it when the user asks what Sphica has been showing. " +
       "view why shows how one file (path, and symbol for one part of it) came to be as it is: the decisions and constraints in effect there with " +
-      "what each replaced and the options turned down, dead ends, and decisions no longer in effect, each with the words it came from, a page at a time " +
+      "what each replaced and the options turned down, dead ends, and what is no longer in effect, each with the words it came from where they are kept, a page at a time " +
       "until one says Complete; use it when the user asks why a file is the way it is. " +
       "Read a record by its key before relying on it.",
     inputSchema: z

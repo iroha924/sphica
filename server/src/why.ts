@@ -5,7 +5,7 @@
 // down, the dead ends, and the decisions that no longer hold, each with the words it came from. It reads the database and whether the path
 // exists, and says so where no words are kept.
 import type { Selectable } from "kysely";
-import { sql } from "kysely";
+import { type SqlBool, sql } from "kysely";
 import { pathKind } from "./anchors.ts";
 import { AI_DECIDED, AUTHORITY, type Authority, authorityOf } from "./authority.ts";
 import type { DB } from "./db-types.ts";
@@ -15,7 +15,7 @@ import { framed } from "./frame.ts";
 import { inline } from "./panel.ts";
 import { speaker } from "./read.ts";
 import { keyShown, preview, READ_BUDGET } from "./reply-budget.ts";
-import { bytes, plural, sha256 } from "./text.ts";
+import { bytes, plural, sha256, WITHDRAWN_REASON } from "./text.ts";
 
 /** Bytes of each part and how many of each a record shows. Together they keep the largest record well inside one reply */
 export const WHY_LIMITS = {
@@ -46,9 +46,9 @@ const SECTIONS = [
   { kinds: ["decision", "constraint"], lifecycles: ["active"], title: "Decisions and constraints in effect" },
   { kinds: ["dead_end"], lifecycles: ["active"], title: "Dead ends" },
   {
-    kinds: ["decision", "constraint"],
+    kinds: ["decision", "constraint", "dead_end"],
     lifecycles: ["superseded", "withdrawn"],
-    title: "Decisions and constraints no longer in effect",
+    title: "No longer in effect",
   },
 ] as const;
 const [CURRENT, DEAD_ENDS, PAST] = [0, 1, 2];
@@ -84,13 +84,16 @@ const placed = (db: Reads, projectId: number, t: WhyTarget) => {
     : at.where((eb) => eb.or([eb("a.symbol", "=", symbol), eb("a.symbol", "is", null)]));
 };
 
+/** A dead end is shown at every file it names, a decision only where it applies, not at a file it cites */
+const applies = sql<SqlBool>`(u.kind = 'dead_end' or a.role = 'applies_to')`;
+
 /** The records of one section. The role and the symbol are asked of the same anchor: one record can hold several */
 const inSection = (db: Reads, projectId: number, t: WhyTarget, section: number) => {
   const s = SECTIONS[section as 0 | 1 | 2];
-  const at = placed(db, projectId, t)
+  return placed(db, projectId, t)
     .where("u.kind", "in", [...s.kinds])
-    .where("u.lifecycle", "in", [...s.lifecycles]);
-  return section === DEAD_ENDS ? at : at.where("a.role", "=", "applies_to");
+    .where("u.lifecycle", "in", [...s.lifecycles])
+    .where(applies);
 };
 
 /** Of these past records, the ones a decision in effect here already shows among what it replaced */
@@ -125,6 +128,8 @@ async function shownAbove(db: Reads, projectId: number, t: WhyTarget, past: numb
   return new Set(past.filter((id) => successors.get(id)?.some((s) => here.has(s))));
 }
 
+/** A record as a page read it, to tell whether it changed meanwhile */
+type Read = Pick<Unit, "id" | "revision">;
 type Older = { unit: Unit; since: string };
 
 /** What each record replaced, nearest first, and the id of the next one past the limit */
@@ -154,58 +159,64 @@ async function olderOf(
 
 const day = (at: string) => at.slice(0, 10);
 const NO_WORDS = "no quoted words kept";
+/** A withdrawal keeps the first bytes of its reason (WITHDRAWN_REASON), cut without a mark: one that long may have gone on */
+const keptShort = (reason: string) =>
+  reason.startsWith(WITHDRAWN) && bytes(reason) > WITHDRAWN.length + WITHDRAWN_REASON - 4
+    ? ` (only the first ${WITHDRAWN_REASON} bytes of the reason are kept)`
+    : "";
+const WITHDRAWN = "withdrawn: ";
 /** What a quote was cited for, the words that say why an option was turned down first */
 const ROLE_ORDER: Record<string, number> = { rejects: 0, explains: 1 };
 
 /** Every record of a batch as text, with the parts it is made of read together */
 async function blocks(
   db: Reads,
+  projectId: number,
   t: WhyTarget,
   units: Unit[],
   section: number,
-): Promise<{ text: string; ai: boolean }[]> {
+): Promise<{ text: string; ai: boolean; read: Read[] }[]> {
   const ids = units.map((u) => u.id);
   const older =
     section === CURRENT ? await olderOf(db, ids) : new Map<number, { shown: Older[]; next: number | null }>();
   const olderIds = [...older.values()].flatMap((o) => o.shown.map((x) => x.unit.id));
   const every = [...new Set([...ids, ...olderIds])];
   const [options, evidence, adoption, whose, places, conflicts, successors, states] = await Promise.all([
-    section === DEAD_ENDS
-      ? []
-      : db
-          .selectFrom("unit_option")
-          .select(["id", "unit_id", "text", "outcome", "why"])
-          .where("unit_id", "in", ids)
-          .where("outcome", "in", ["rejected", "deferred"])
-          .orderBy("unit_id")
-          .orderBy("position")
-          .execute(),
+    db
+      .selectFrom("unit_option")
+      .select(["id", "unit_id", "text", "outcome", "why", "reconsider_when"])
+      .where("unit_id", "in", every)
+      .where("outcome", "in", ["rejected", "deferred"])
+      .orderBy("unit_id")
+      .orderBy("position")
+      .execute(),
     db
       .selectFrom("unit_evidence")
       .select(["id", "unit_id", "option_id", "role"])
       .where("unit_id", "in", every)
       .where("retracted_at", "is", null)
-      // The owner's condition for coming back to an option is not why it was turned down
-      .where("role", "<>", "reconsiders")
       .orderBy("added_at")
       .orderBy("id")
       .execute(),
     db
-      .selectFrom("unit_adoption")
+      .selectFrom("unit_adoption as a")
       .select(["id", "unit_id", "route"])
       .where("unit_id", "in", every)
       .where("retracted_at", "is", null)
+      // An AI's adoption counts only while the same words stand as what decided it (unit_support in db/schema.sql)
+      .where(
+        sql<SqlBool>`(a.route <> 'agent' or exists (select 1 from unit_evidence e where e.unit_id = a.unit_id and e.option_id is null
+          and e.role = 'decides' and e.source_id = a.source_id and e.span_start = a.span_start and e.span_end = a.span_end
+          and e.retracted_at is null))`,
+      )
       .orderBy("added_at")
       .orderBy("id")
       .execute(),
     authorityOf(db, every),
-    db
-      .selectFrom("unit_anchor")
-      .select(["unit_id", "symbol", "role", "line_start", "line_end"])
-      .where("unit_id", "in", ids)
-      .where("path", "=", t.path)
-      .where("retired_at", "is", null)
-      .orderBy("id")
+    inSection(db, projectId, t, section)
+      .where("u.id", "in", ids)
+      .select(["a.unit_id", "a.symbol", "a.role", "a.line_start", "a.line_end"])
+      .orderBy("a.id")
       .execute(),
     db
       .selectFrom("unit_link as l")
@@ -243,18 +254,31 @@ async function blocks(
   const own = (id: number) => evidence.find((e) => e.unit_id === id && e.option_id === null);
   const against = (id: number) =>
     evidence
-      .filter((e) => e.option_id === id)
+      // The owner's condition for coming back to an option is not why it was turned down
+      .filter((e) => e.option_id === id && e.role !== "reconsiders")
       .toSorted((a, b) => (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2))[0];
+  const turnedDown = (id: number) => options.filter((o) => o.unit_id === id);
   const cited = {
     adoption: new Set(every.flatMap((id) => adopted(id, whose.get(id))?.id ?? [])),
     evidence: new Set([
       ...every.flatMap((id) => own(id)?.id ?? []),
-      ...options.flatMap((o) => against(o.id)?.id ?? []),
+      ...ids.flatMap((id) =>
+        turnedDown(id)
+          .slice(0, WHY_LIMITS.options)
+          .flatMap((o) => against(o.id)?.id ?? []),
+      ),
     ]),
   };
   // Only the quoted bytes are read: a source can be long, and a batch cites many
   const words = sql<string>`cast(substr(cast(s.text as blob), e.span_start + 1, e.span_end - e.span_start) as text)`;
-  const who = ["s.author_kind", "s.author_login", "s.author_association", "s.created_at"] as const;
+  const who = [
+    "s.author_kind",
+    "s.author_login",
+    "s.author_association",
+    "s.created_at",
+    "s.kind",
+    "s.revision",
+  ] as const;
   const [said, agreed] = await Promise.all([
     cited.evidence.size
       ? db
@@ -268,46 +292,66 @@ async function blocks(
       ? db
           .selectFrom("unit_adoption as e")
           .innerJoin("source as s", "s.id", "e.source_id")
-          .select(["e.id", "e.source_id", ...who, words.as("words")])
+          .select([
+            "e.id",
+            "e.source_id",
+            ...who,
+            words.as("words"),
+            // The same words may be kept as someone else's, which the adoption itself does not say
+            sql<
+              string | null
+            >`(select r.reported_speaker from unit_evidence r where r.unit_id = e.unit_id and r.option_id is null
+              and r.source_id = e.source_id and r.span_start = e.span_start and r.span_end = e.span_end
+              and r.retracted_at is null and r.reported_speaker is not null limit 1)`.as("reported_speaker"),
+          ])
           .where("e.id", "in", [...cited.adoption])
           .execute()
       : [],
   ]);
   const evidenceById = new Map(said.map((e) => [e.id, e]));
   const adoptionById = new Map(agreed.map((a) => [a.id, a]));
-  const quoted = (q: { source_id: number; created_at: string; words: string }, by: string, as: string) =>
-    `${by}, ${day(q.created_at)}, s${q.source_id} (${as}): "${preview(q.words, WHY_LIMITS.quote)}"`;
+  type Said = Pick<
+    Selectable<DB["source"]>,
+    "author_kind" | "author_login" | "author_association" | "created_at" | "kind" | "revision"
+  > & { source_id: number; words: string; reported_speaker: string | null };
+  const quoted = (q: Said, as: string) => {
+    const by = preview(speaker(q), WHY_LIMITS.who);
+    const from = [
+      // The text of an event is Sphica's, written from what GitHub reports
+      q.kind === "pr_event" ? `Sphica's note of a PR event by ${by}` : by,
+      ...(q.reported_speaker ? [`reporting what ${preview(q.reported_speaker, WHY_LIMITS.who)} said`] : []),
+    ].join(" ");
+    const place =
+      q.kind === "session_message" || q.kind === "pr_event"
+        ? ""
+        : `, ${q.kind.replaceAll("_", " ").replace(/^pr\b/, "PR")}`;
+    // An edited text keeps the date of its first version, and when it was edited is not always known
+    const when =
+      q.revision > 1
+        ? `${place ? "" : ","} revision ${q.revision}, first written ${day(q.created_at)}`
+        : `, ${day(q.created_at)}`;
+    return `${from}${place}${when}, s${q.source_id} (${as}): "${preview(q.words, WHY_LIMITS.quote)}"`;
+  };
   const fromEvidence = (id: number | undefined) => {
     const e = id === undefined ? undefined : evidenceById.get(id);
-    if (!e) return NO_WORDS;
-    const by = preview(speaker(e), WHY_LIMITS.who);
-    const reported = e.reported_speaker
-      ? ` reporting what ${preview(e.reported_speaker, WHY_LIMITS.who)} said`
-      : "";
-    return quoted(e, `${by}${reported}`, e.role);
+    return e ? quoted(e, e.role) : NO_WORDS;
   };
-  /** The words that adopted a record, or, when none stand, the words it was drawn from */
+  /** The words that adopted a record, or, when none stand, the words it was drawn from. A dead end is never adopted */
   const wordsOf = (id: number) => {
     const a = adoptionById.get(adopted(id, whose.get(id))?.id ?? -1);
-    return a
-      ? quoted(a, preview(speaker(a), WHY_LIMITS.who), "adopted")
-      : fromEvidence(evidence.find((e) => e.unit_id === id && e.option_id === null)?.id);
+    return a ? quoted(a, "adopted") : fromEvidence(own(id)?.id);
   };
   const named = (key: string, id: number) => `${keyShown(key, id, WHY_LIMITS.key)} (u${id})`;
   const kindOf = (u: Unit) =>
     [
       `${u.kind}${u.stance ? ` ${u.stance}` : ""}`,
       ...(u.kind === "dead_end" ? [] : [AUTHORITY[whose.get(u.id) ?? "none"]]),
+      ...(u.unsourced ? ["unsourced: never used as fact"] : []),
     ].join(", ");
   const more = (n: number, what: string, id: number) => (n > 0 ? [`- ${n} more ${what}: read u${id}`] : []);
 
   return units.map((u) => {
-    const at = places.filter(
-      (a) =>
-        a.unit_id === u.id &&
-        (section === DEAD_ENDS || a.role === "applies_to") &&
-        (t.symbol === undefined || a.symbol === null || a.symbol === t.symbol),
-    );
+    const at = places.filter((a) => a.unit_id === u.id);
     // Told apart by their whole names, before a name is cut to be shown
     const spots = [
       ...new Map(
@@ -317,7 +361,7 @@ async function blocks(
             const lines = a.line_start
               ? `lines ${a.line_start}-${a.line_end ?? a.line_start} when recorded`
               : "";
-            const role = section === DEAD_ENDS ? ` (${a.role})` : "";
+            const role = u.kind === "dead_end" ? ` (${a.role})` : "";
             const rest = `${a.symbol && lines ? `, ${lines}` : ""}${role}`;
             // The name gives way to what follows it, so the whole place stays within its limit
             const shown = a.symbol
@@ -330,11 +374,11 @@ async function blocks(
     const out = [
       `### ${named(u.key, u.id)}: ${kindOf(u)}, saved ${day(u.created_at)}`,
       `Text: ${preview(u.text, WHY_LIMITS.text)}`,
-      `Where in the file: ${spots.slice(0, WHY_LIMITS.places).join("; ")}${spots.length > WHY_LIMITS.places ? `; and ${spots.length - WHY_LIMITS.places} more` : ""}`,
+      `Where in the file: ${spots.slice(0, WHY_LIMITS.places).join("; ")}${spots.length > WHY_LIMITS.places ? `; and ${spots.length - WHY_LIMITS.places} more: read u${u.id}` : ""}`,
       ...(u.why ? [`Why: ${preview(u.why, WHY_LIMITS.why)}`] : []),
       ...(u.scope_note ? [`Scope: ${preview(u.scope_note, WHY_LIMITS.note)}`] : []),
       ...(u.revisit_when ? [`Revisit when: ${preview(u.revisit_when, WHY_LIMITS.note)}`] : []),
-      `Words: ${u.kind === "dead_end" ? fromEvidence(own(u.id)?.id) : wordsOf(u.id)}`,
+      `Words: ${wordsOf(u.id)}`,
     ];
     if (section === PAST) {
       const by = successors.find((s) => s.to_unit === u.id);
@@ -342,27 +386,38 @@ async function blocks(
       out.push(
         by
           ? `Now: superseded by ${named(by.key, by.id)}, ${by.lifecycle}, since ${day(by.started_at)}`
-          : `Now: ${u.lifecycle}${last ? ` since ${day(last.at)}, because ${preview(last.reason, WHY_LIMITS.note)}` : ""}`,
+          : `Now: ${u.lifecycle}${last ? ` since ${day(last.at)}, because ${preview(last.reason, WHY_LIMITS.note)}${keptShort(last.reason)}` : ""}`,
       );
     }
-    const turned = options.filter((o) => o.unit_id === u.id);
+    const turned = turnedDown(u.id);
     if (turned.length) {
       out.push("Not chosen:");
       for (const o of turned.slice(0, WHY_LIMITS.options))
         out.push(
           `- ${o.outcome}: ${preview(o.text, WHY_LIMITS.optionText)}${o.why ? `. Because: ${preview(o.why, WHY_LIMITS.optionWhy)}` : ""}`,
           `  Words: ${fromEvidence(against(o.id)?.id)}`,
+          // As in read and export, the condition stands only while the owner's words behind it do
+          ...(o.reconsider_when && evidence.some((e) => e.option_id === o.id && e.role === "reconsiders")
+            ? [`  Reconsider when: ${preview(o.reconsider_when, WHY_LIMITS.note)}`]
+            : []),
         );
       out.push(...more(turned.length - WHY_LIMITS.options, "not chosen", u.id));
     }
     const chain = older.get(u.id);
     if (chain?.shown.length) {
       out.push("Replaced, nearest first:");
-      for (const { unit, since } of chain.shown)
+      for (const { unit, since } of chain.shown) {
+        const n = turnedDown(unit.id).length;
+        const omitted = [
+          ...(unit.why ? ["its reason"] : []),
+          ...(n ? [`${plural(n, "option")} not chosen`] : []),
+        ];
         out.push(
           `- ${named(unit.key, unit.id)}, ${kindOf(unit)}, replaced on ${day(since)}: ${preview(unit.text, WHY_LIMITS.olderText)}`,
           `  Words: ${wordsOf(unit.id)}`,
+          ...(omitted.length ? [`  Not shown: ${omitted.join(" and ")}: read u${unit.id}`] : []),
         );
+      }
       if (chain.next !== null) out.push(`- Older ones exist: read u${chain.next} with timeline: true`);
     }
     const clashes = conflicts.filter((l) => l.from_unit === u.id || l.to_unit === u.id);
@@ -378,6 +433,7 @@ async function blocks(
       );
     return {
       text: out.join("\n"),
+      read: chain?.shown.map((o) => o.unit) ?? [],
       ai: [u.id, ...(chain?.shown.map((o) => o.unit.id) ?? [])].some((id) => whose.get(id) === "agent"),
     };
   });
@@ -391,20 +447,19 @@ const FILE_NOTE = {
   unknown: "Whether the file is in the working tree could not be checked.",
 } as const;
 
-/** Why a first page is empty, within what this view covers */
-async function nothing(db: Reads, projectId: number, t: WhyTarget): Promise<string[]> {
+/** What the first page leaves out, which its records alone would not tell */
+async function leftOut(db: Reads, projectId: number, t: WhyTarget): Promise<string[]> {
   const kinds = ["decision", "constraint", "dead_end"] as const;
   const [candidates, ...elsewhere] = await Promise.all([
     placed(db, projectId, t)
       .where("u.kind", "in", [...kinds])
       .where("u.lifecycle", "=", "candidate")
-      // As in the sections: a file a decision only cites is not where it would apply
-      .where((eb) => eb.or([eb("u.kind", "=", "dead_end"), eb("a.role", "=", "applies_to")]))
+      .where(applies)
       .select((eb) => eb.fn.count<number>("u.id").distinct().as("n"))
       .executeTakeFirst(),
-    // Nothing is shown for the symbol, so whatever the file's sections hold without it is at another one
     ...(t.symbol === undefined ? [] : [CURRENT, DEAD_ENDS, PAST]).map((section) =>
       inSection(db, projectId, { path: t.path }, section)
+        .where("u.id", "not in", inSection(db, projectId, t, section).select("u.id"))
         .select((eb) => eb.fn.count<number>("u.id").distinct().as("n"))
         .executeTakeFirst(),
     ),
@@ -412,20 +467,23 @@ async function nothing(db: Reads, projectId: number, t: WhyTarget): Promise<stri
   const waiting = Number(candidates?.n ?? 0);
   const other = elsewhere.reduce((n, r) => n + Number(r?.n ?? 0), 0);
   return [
-    "No decision, constraint, or dead end is recorded for this place.",
     ...(waiting
       ? [`${plural(waiting, "candidate")} ${waiting === 1 ? "is" : "are"} left out: not in effect now.`]
       : []),
     ...(other
-      ? [`${plural(other, "record")} at other symbols of the file: call again without symbol to see them.`]
+      ? [
+          `${plural(other, "record")} at other symbols of the file ${other === 1 ? "is" : "are"} left out: call again without symbol to see ${other === 1 ? "it" : "them"}.`,
+        ]
       : []),
-    "status says whether sessions still wait to be traced.",
   ];
 }
 
+/** Times a page is built again when records change under it, before it gives up */
+const TRIES = 3;
+
 /**
- * A page of the history of one file, or of one symbol in it. Records are newest first within a section and never cut across pages, so a
- * page always moves on by at least one. Sphica's own words, with how to go on, stay outside the frame.
+ * A page of the history of one file, or of one symbol in it, from one moment. The page is read in separate statements, so one built while
+ * its records changed is built again: it could show a record both in effect and not.
  */
 export async function whyOverview(
   db: Reads,
@@ -434,26 +492,55 @@ export async function whyOverview(
   t: WhyTarget,
   after?: string,
 ): Promise<{ text: string } | { error: string }> {
+  for (let i = 0; i < TRIES; i++) {
+    const page = await pageOf(db, projectId, root, t, after);
+    if ("error" in page) return page;
+    const revision = new Map<number, number>();
+    if (page.read.length)
+      for (const u of await db
+        .selectFrom("unit")
+        .select(["id", "revision"])
+        .where("id", "in", [...new Set(page.read.map((u) => u.id))])
+        .execute())
+        revision.set(u.id, u.revision);
+    if (page.read.every((u) => revision.get(u.id) === u.revision)) return { text: page.text };
+  }
+  return { error: "Records changed while the history was read. Call why again with the same arguments." };
+}
+
+/**
+ * One reading of a page, with the records it looked at. Records are newest first within a section and never cut across pages, so a
+ * page always moves on by at least one. Sphica's own words, with how to go on, stay outside the frame.
+ */
+async function pageOf(
+  db: Reads,
+  projectId: number,
+  root: string | null,
+  t: WhyTarget,
+  after?: string,
+): Promise<{ text: string; read: Read[] } | { error: string }> {
   const target = targetId(projectId, t);
   const from = after === undefined ? null : whyCursor(after);
   if (after !== undefined && from?.target !== target)
     return { error: "after: not a cursor of this file and symbol; call why without after to start again" };
 
-  const place = `${JSON.stringify(t.path)}${t.symbol === undefined ? "" : `, symbol ${JSON.stringify(inline(t.symbol))}`}`;
+  const place = `${JSON.stringify(inline(t.path))}${t.symbol === undefined ? "" : `, symbol ${JSON.stringify(inline(t.symbol))}`}`;
   const kind = FILE_NOTE[pathKind(root, t.path)];
-  const lead = `History of ${place}.${kind ? ` ${kind}` : ""}`;
+  const notes = from ? [] : await leftOut(db, projectId, t);
+  const lead = [`History of ${place}.${kind ? ` ${kind}` : ""}`, ...notes].join("\n");
   const reply = (body: string[], ai: boolean, next: string | null) =>
     [
       lead,
       framed(body.join("\n")),
       ...(ai ? [AI_DECIDED] : []),
-      "Text ending in … is cut, and only records tied to this path now are listed. Read a record by its u<id> for all of it; search with related words and path finds implementations, findings, and questions.",
+      "Text ending in … is cut, and only records that apply to this path now, with what they replaced, are listed. Read a record by its u<id> for all of it; search with related words and path finds decisions that only cite the file, implementations, findings, and questions.",
       next === null
         ? "Complete."
         : `More follow: call overview again with view "why", the same path and symbol, and after ${JSON.stringify(next)}. Records changed between pages can be missed or repeated.`,
     ].join("\n");
 
   const body: string[] = [];
+  const read: Read[] = [];
   let ai = false;
   let last: { section: number; id: number } | null = null;
   const cursor = (at: { section: number; id: number }) => `w1.${target}.${at.section + 1}.${at.id}`;
@@ -461,9 +548,12 @@ export async function whyOverview(
     let before = from?.section === section ? from.id : null;
     let titled = false;
     for (;;) {
-      let query = inSection(db, projectId, t, section).select("u.id").distinct();
+      let query = inSection(db, projectId, t, section).select(["u.id", "u.revision"]).distinct();
       if (before !== null) query = query.where("u.id", "<", before);
-      const found = (await query.orderBy("u.id", "desc").limit(BATCH).execute()).map((r) => r.id);
+      const rows = await query.orderBy("u.id", "desc").limit(BATCH).execute();
+      // As they were when chosen: one that changes before its text is read must show in the comparison
+      read.push(...rows);
+      const found = rows.map((r) => r.id);
       const end = found.at(-1);
       if (end === undefined) break;
       before = end;
@@ -476,14 +566,15 @@ export async function whyOverview(
         .where("id", "in", ids)
         .orderBy("id", "desc")
         .execute();
-      const shown = await blocks(db, t, units, section);
+      const shown = await blocks(db, projectId, t, units, section);
       for (const [i, block] of shown.entries()) {
         const id = units[i]?.id ?? 0;
         const add = [...(titled ? [] : [`## ${SECTIONS[section]?.title}`]), block.text, ""];
         // Measured with the cursor, the longer of the two endings
         const size = bytes(reply([...body, ...add], ai || block.ai, cursor({ section, id })));
-        if (last !== null && size > READ_BUDGET) return { text: reply(body, ai, cursor(last)) };
+        if (last !== null && size > READ_BUDGET) return { text: reply(body, ai, cursor(last)), read };
         body.push(...add);
+        read.push(...block.read);
         titled = true;
         ai ||= block.ai;
         last = { section, id };
@@ -492,9 +583,18 @@ export async function whyOverview(
   }
   if (last === null)
     return {
-      text: [lead, ...(from ? ["Nothing follows."] : await nothing(db, projectId, t)), "Complete."].join(
-        "\n",
-      ),
+      text: [
+        `History of ${place}.${kind ? ` ${kind}` : ""}`,
+        ...(from
+          ? ["Nothing follows."]
+          : [
+              "Nothing this view shows is tied to this place now: no decision or constraint that applies to it, and no dead end.",
+              ...notes,
+              "search with related words and path finds decisions that only cite the file and records from before it moved; status says whether sessions still wait to be traced.",
+            ]),
+        "Complete.",
+      ].join("\n"),
+      read,
     };
-  return { text: reply(body, ai, null) };
+  return { text: reply(body, ai, null), read };
 }

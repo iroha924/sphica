@@ -5283,7 +5283,7 @@
       "then": [
         {
           "overview_contains": [
-            "## Decisions and constraints no longer in effect\n### trace:s-ja-storage/storage (u",
+            "## No longer in effect\n### trace:s-ja-storage/storage (u",
             "Now: superseded by trace:s-ja-postgres/postgres (u",
             "- rejected: Postgres. Because: 各ユーザーにサーバーの運用が要る\n  Words: the owner, ",
             "(rejects): \"各ユーザーに DB サーバーを立てさせたくない\"",
@@ -5313,7 +5313,7 @@
         {
           "overview_contains": [
             "The file is not in the working tree now.",
-            "No decision, constraint, or dead end is recorded for this place.",
+            "Nothing this view shows is tied to this place now: no decision or constraint that applies to it, and no dead end.",
             "\nComplete."
           ],
           "overview_lacks": ["trace:s-ja-storage/storage"]

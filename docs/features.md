@@ -77,9 +77,9 @@ Ask the agent how a decision came to be. `read` with `timeline: true` shows, old
 
 - the decisions and constraints in effect there, with what each replaced and the options turned down
 - the dead ends
-- the decisions no longer in effect, with what replaced them
+- the decisions and dead ends no longer in effect, with what replaced them
 
-Each comes with the words it came from, when they were kept, and who said them. It covers records tied to that file by its present path, so one tied only to another file, or to the path before a rename, does not appear. It reads only. You can also just ask why a file is the way it is: the agent gets the same history from `overview` with `view: "why"`.
+Where the original words are kept, each comes with them and with who said them. It starts from the decisions that apply to that file and the dead ends tied to it, by its present path; what a decision replaced is shown under it even when the older one was about another file. A decision that only cites the file, or one tied to the path before a rename, does not appear: `search` finds those. It reads only. You can also just ask why a file is the way it is: the agent gets the same history from `overview` with `view: "why"`.
 
 ### What held at a past time
 
