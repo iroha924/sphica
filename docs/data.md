@@ -4,7 +4,7 @@ English | [日本語](ja/data.md)
 
 ## Where
 
-The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, `~/.sphica/spool`, until they are written to it. Each machine has its own database; nothing is shared between machines. `~/.sphica` also holds the backups `/sphica:init` makes before a migration (the newest 3), and `hook-log`, which says when each of Sphica's hooks ran, how long it took, and which step it was on. The log holds no words, paths, or session ids, and `/sphica:doctor` reads it to show hooks that were cut off or slow. It is one file a day, of about 5 MB at most, deleted after about 8 days while the hooks run. `told` holds an empty file, named by a hash, for each unregistered repository you were told about.
+The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, `~/.sphica/spool`, until they are written to it. Each machine has its own database; nothing is shared between machines. `~/.sphica` also holds the backups `/sphica:init` makes before a migration (the newest 3), and `hook-log`, which says when each of Sphica's hooks ran, how long it took, and which step it was on. The log holds no words, paths, or session ids, and `/sphica:doctor` reads it to show hooks that were cut off or slow. It is one file a day, of about 5 MB at most, deleted after about 8 days while the hooks run. `told` holds an empty file, named by a hash, for each unregistered repository you were told about. `capture.json` holds how the last write from the queue to the database went: when it ran, its error if it failed, how many recordings of unregistered repositories still wait if it did not, and when waiting recordings were last dropped and how many.
 
 Outside `~/.sphica`, Sphica keeps empty marker files in the system's temporary directory, named by a hash, and passes the session's id on in the environment file Claude Code gives it. `/sphica:review` can also leave the diff, its prompts, and its results in ignored files in your repository or in the temporary directory.
 
@@ -20,7 +20,7 @@ Not kept as messages or changed files (what Sphica showed in them, and their cal
 
 - Headless Claude Code and Agent SDK runs (`claude -p`), runs another agent started from its shell, and subagents
 - Replies in the middle of a turn
-- The middle of a message over 128 KB: only its first and last 8 KB are kept
+- The middle of a message over 128 KB: only its first and last 8 KB are kept, or less of an end that is mostly secrets
 - Files created and deleted within one turn without the edit tools
 - Background-task notifications and messages from other agents, when Sphica recognizes their format
 - System reminders the agent app puts in front of your prompt. When Sphica cannot tell where they end (for example, when your text behind one contains `</system-reminder>`), the whole prompt is not recorded (`/sphica:init --history` keeps what follows the closing tag instead)
@@ -56,6 +56,7 @@ A recording the database refuses goes to `~/.sphica/spool/rejected` with no time
 In your prompts, pull request text, and the file lines `/sphica:glean` cites, only secrets with a recognizable shape are masked:
 
 - keys with known prefixes
+- PEM private key blocks (`-----BEGIN … PRIVATE KEY-----` to its `END` line), but not PGP ones
 - `KEY=…` and `"password": …` assignments
 - credentials in URLs
 - authorization headers

@@ -135,6 +135,47 @@ test("a cut message is marked redacted only when a mask is in the text it keeps"
   );
 });
 
+test("a cut message keeps no part of a key or token that the cut splits", () => {
+  const filler = (n: number) => "log line of filler text\n".repeat(Math.ceil(n / 24)).slice(0, n);
+  // Digits stand for the secret, which no other text here has
+  const pem = (n: number) =>
+    `-----BEGIN PRIVATE KEY-----\n${"0123456789012345678901234567890123456789012345678901234567890123\n".repeat(n / 64)}-----END PRIVATE KEY-----\n`;
+  const jwt = `eyJ${"0".repeat(40)}.${"1".repeat(600)}.${"2".repeat(200)}\n`;
+  const rest = filler(MAX_MESSAGE);
+  for (const [name, secrets] of [
+    ["six 4096-bit keys", pem(3200).repeat(6)],
+    ["one 16384-bit key", pem(12_416)],
+    ["one key longer than 16 KiB", pem(20_480)],
+    ["forty tokens", jwt.repeat(40)],
+    ["five 16384-bit keys", pem(12_416).repeat(5)],
+    ["an end that is all keys", pem(3200).repeat(40)],
+  ] as const)
+    for (let off = 0; off < 4000; off += 200)
+      for (const [side, text] of [
+        ["start", `${filler(off)}\n${secrets}${rest}`],
+        ["end", `${rest}\n${secrets}${filler(off)}`],
+      ] as const) {
+        const got = fit(text);
+        // The note in the middle counts the bytes left out
+        const kept = got.body.replace(/\[[\d,]+ bytes in the middle not saved\]/, "");
+        assert.doesNotMatch(kept, /\d/, `${name}, ${side}, offset ${off}`);
+        assert.equal(got.truncated, true);
+      }
+  // The words before the first secret and after the last one stay, however much masking shrinks the rest
+  const asked = "Please fix this deploy.\n";
+  for (const [name, secrets] of [
+    ["six keys", pem(3200).repeat(6)],
+    ["forty keys", pem(3200).repeat(40)],
+    ["one long value", `TLS_KEY=${"3".repeat(MAX_MESSAGE)}\n`],
+  ] as const) {
+    assert.ok(fit(`${asked}${secrets}${rest}`).body.startsWith(asked), `${name} after the words`);
+    assert.ok(fit(`${rest}\n${secrets}${asked}`).body.endsWith(asked), `${name} before the words`);
+  }
+  const masked = fit(`${asked}${pem(3200).repeat(6)}${rest}`);
+  assert.ok(masked.body.startsWith(`${asked}[redacted: private key]`));
+  assert.equal(masked.redacted, true);
+});
+
 // [input, fragment that must not remain]. Add each shape that reviews showed slipping through.
 const LEAKS: [string, string][] = [
   ["OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz0123", "sk-proj-abc"],

@@ -73,7 +73,7 @@ And **neither layer stops a reviewer from reading someone else's `AGENTS.md` as 
 /sphica:review              # commits beyond upstream + uncommitted changes
 /sphica:review 42           # PR #42
 /sphica:review main...feat  # ref range
-/sphica:review 42 full      # raise the aspects to 5 (default 3)
+/sphica:review 42 full      # also start the cleanup aspect
 ```
 
 **The only arguments are the range and a trailing `full`.** Split on whitespace, and **only when the last word exactly equals `full`**
@@ -236,7 +236,7 @@ the review is shallow too, and since the output comes back in the same shape, no
 **Do not silently spend the user's quota.** Check whether the other model's CLI resolves, and if it does
 and the session is interactive, ask once before starting.
 
-> Review the same aspects with the other model too? If you choose it, up to 6 more lanes run over at most 2 rounds (10 lanes for `full`).
+> Review the same aspects with the other model too? If you choose it, up to 8 more lanes run over at most 2 rounds (10 lanes for `full`).
 
 **If you cannot ask, do not.** Non-interactive calls (automation, CI) run on your own host only,
 so they never stall with nobody to ask. **Keep the answer only for this review**: do not
