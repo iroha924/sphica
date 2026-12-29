@@ -207,17 +207,28 @@ test("long lines are folded without losing a character, and a URL or a long name
     for (const l of body) assert.doesNotMatch(l, /^[、。]/);
   }));
 
-test("a URL with a middle dot or a dash of its own stays whole, and ends where a sentence does", () =>
+test("a URL with a middle dot or a dash of its own stays whole, and ends where a sentence or a quotation does", () =>
   withDb(async (db, p, s) => {
-    const url =
-      "https://example.org/wiki/\u30c7\u30fc\u30bf\u30fb\u30b9\u30c8\u30ec\u30fc\u30b8\u2013\u6982\u8981";
-    await save(db, p, [unit("dot", s, { text: `${"w".repeat(56)} ${url}\u3002${"\u6b21".repeat(60)}` })]);
-    const { lines } = await drafted(db, p, [`${KEY}dot`]);
-    assert.ok(
-      lines.some((l) => l.includes(url)),
-      lines.join("\n"),
+    const page = "example.org/wiki/\u30c7\u30fc\u30bf\u30fb\u30b9\u30c8\u30ec\u30fc\u30b8\u2013\u6982\u8981";
+    const lead = "w".repeat(56);
+    const texts = [
+      ...["https://", "HTTPS://"].flatMap((x) =>
+        ["\u3002", "\u2019"].map((end) => [`${x}${page}`, `${lead} ${x}${page}${end}${"\u6b21".repeat(60)}`]),
+      ),
+    ];
+    await save(
+      db,
+      p,
+      texts.map(([, text], i) => unit(`url${i}`, s, { text })),
     );
-    for (const l of lines) assert.ok(width(l) <= NOTES_LIMITS.columns, l);
+    for (const [i, [url = ""]] of texts.entries()) {
+      const { lines } = await drafted(db, p, [`${KEY}url${i}`]);
+      assert.ok(
+        lines.some((l) => l.includes(url)),
+        lines.join("\n"),
+      );
+      for (const l of lines) assert.ok(width(l) <= NOTES_LIMITS.columns, l);
+    }
   }));
 
 test("a record whose words are cut at a NUL is refused, not drafted without its limits", () =>
@@ -266,22 +277,32 @@ test("a secret is refused wherever the draft would fold its line", () =>
     }
   }));
 
-test("a secret is refused though a character the draft drops or turns into a line break hides it", () =>
+test("a record with a character that could hide a secret is refused, and everyday text is not", () =>
   withDb(async (db, p, s) => {
     const token = `ghp_${"a1B2".repeat(9)}`;
-    const texts = [
-      `use\u200b${token}`,
-      ...["\r", "\u2028"].map((c) => `DB_PASSWORD="correct horse${c}battery staple"`),
+    const split = (c: string) => `use${c}${token.slice(0, 12)}${c}${token.slice(12)}`;
+    const hidden = [
+      ...["\u200b", "\u200d", "\ufe0f", "\u2060", "\r", "\u2028", "\u0085", "\u0007"].map(split),
+      `use\u001b[32m${token}\u001b[0m`,
+      'DB_PASSWORD="correct horse\rbattery staple"',
+    ];
+    const everyday = [
+      "\u8a18\u9332\u306f\u3001\u6301\u3061\u4e3b\u304c\u6c7a\u3081\u308b\u3002\n\tindented",
+      "one\r\ntwo",
+      "\u26a0\ufe0fUse 1\ufe0f\u20e3 \u{1f469}\u200d\u{1f4bb} \u2705",
+      "\u0646\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
     ];
     await save(
       db,
       p,
-      texts.map((text, i) => unit(`h${i}`, s, { text })),
+      [...hidden, ...everyday].map((x, i) => unit(`h${i}`, s, i % 2 ? { text: x } : { scope_note: x })),
     );
-    for (const [i, text] of texts.entries()) {
-      const made = await prNotes(db.reader, p, [`${KEY}h${i}`]);
-      assert.match("error" in made ? made.error : "", /looks like a secret/, JSON.stringify(text));
+    for (const [i, x] of hidden.entries()) {
+      const why = await refused(db, p, [`${KEY}h${i}`]);
+      assert.match(why, /holds an invisible or control character/, JSON.stringify(x));
+      assert.ok(!why.includes("ghp_"));
     }
+    for (const i of everyday.keys()) await drafted(db, p, [`${KEY}h${hidden.length + i}`]);
   }));
 
 test("an unresolved conflict of a chosen record is told beside the draft", () =>

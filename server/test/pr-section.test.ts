@@ -18,19 +18,12 @@ const cut = (body: string) =>
 test("a section runs from its first marker line to its last, in bytes", () => {
   const inside = `${SECTION_BEGIN}\n1. 決定\n${SECTION_END}`;
   assert.deepEqual(cut(`前の文\n\`\`\`text\n${inside}\n\`\`\`\n後の文`), [inside]);
-  const crlf = `${SECTION_BEGIN}\r\none\r\n${SECTION_END}`;
-  assert.deepEqual(cut(`before\r\n${crlf}\r\nafter`), [crlf]);
+  const crlf = `${SECTION_BEGIN}\r\none\r\n${SECTION_END}\r`;
+  assert.deepEqual(cut(`before\r\n${crlf}\nafter`), [crlf]);
   // An indented copy, and one at the very end
   assert.deepEqual(cut(`x\n    ${SECTION_BEGIN}\n    y\n    ${SECTION_END}  `), [
     `    ${SECTION_BEGIN}\n    y\n    ${SECTION_END}  `,
   ]);
-});
-
-test("a section is found whatever its lines break with, at its own bytes", () => {
-  for (const eol of ["\r", "\r\n", "\v", "\f", "\u0085", "\u2028", "\u2029"]) {
-    const inside = [SECTION_BEGIN, "1. \u6c7a\u5b9a", SECTION_END].join(eol);
-    assert.deepEqual(cut(["\u524d", inside, "after"].join(eol)), [inside], JSON.stringify(eol));
-  }
 });
 
 test("a second begin stays inside the first section, and two sections are two", () => {

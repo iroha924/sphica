@@ -68,13 +68,6 @@ export async function oneMoment<T>(db: Reads, read: () => Promise<T>): Promise<T
 }
 
 /** A read-only connection, used by the read MCP server, the delivery hooks, and the projects in `doctor`. */
-/** Whether any of these columns holds a NUL: node:sqlite hands such a text over cut there, so what followed is missing unsaid. */
-export const cutByNul = (columns: string[]) =>
-  sql<boolean>`(${sql.join(
-    columns.map((c) => sql`instr(cast(coalesce(${sql.ref(c)}, '') as blob), x'00') > 0`),
-    sql` or `,
-  )})`;
-
 export function openReader(file: string = dbFile()): ReadonlyKysely<DB> {
   return kyselyOn(() => connectReader(file)) as unknown as ReadonlyKysely<DB>;
 }

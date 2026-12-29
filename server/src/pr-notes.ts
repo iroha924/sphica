@@ -4,11 +4,11 @@
 // A draft of the records the owner chose, to paste into a pull request body: what was decided, why, what was turned down, and whose
 // decision it is. No quote, author, or link of a source is read, so none can leave the machine with it. The records sit in one fenced
 // block between the two lines harvest knows (pr-section.ts), so harvesting the pull request later does not save them again.
-import type { Selectable } from "kysely";
+import { type Selectable, sql } from "kysely";
 import { AUTHORITY, authorityOf } from "./authority.ts";
 import { disputes } from "./change.ts";
 import type { DB } from "./db-types.ts";
-import { cutByNul, oneMoment, type Reads } from "./db.ts";
+import { oneMoment, type Reads } from "./db.ts";
 import { fenced, recordOf } from "./export.ts";
 import { inline, plain, width } from "./panel.ts";
 import { CLOSES, isMarker, SECTION_BEGIN, SECTION_END } from "./pr-section.ts";
@@ -35,7 +35,7 @@ function unfit(u: Unit | undefined): string | null {
  * punctuation outside ASCII, which ends a sentence more often), white space, one character of a script written without spaces, or a run of anything
  * else, which is a word. Closing marks stay with what they close, so no line starts with one.
  */
-const URL = String.raw`https?:\/\/(?:[!-~]|[^\s\p{P}]|[\p{Pd}\p{Pc}\u00b7\u2019\u30fb\uff65])+`;
+const URL = String.raw`[hH][tT][tT][pP][sS]?:\/\/(?:[!-~]|[^\s\p{P}]|[\p{Pd}\p{Pc}\u00b7\u30fb\uff65])+`;
 const SPACELESS = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}`;
 const CLOSING = String.raw`[\p{M}\p{Pe}\p{Pf}\p{Po}\p{Lm}]*`;
 const PIECES = new RegExp(
@@ -77,6 +77,22 @@ function field(label: string, text: string): string[] {
     ...[...folded, ...more.flatMap((l) => fold(l, room))].map((l) => `${REST}${l}`.trimEnd()),
   ];
 }
+
+/** A joiner or a variation selector, which plain keeps for scripts and emoji, between two ASCII characters, where neither has a use */
+const NEEDLESS = /[!-~](?:\p{Join_Control}|\p{Variation_Selector})+[!-~]/u;
+
+/**
+ * Whether a text holds a character people would not see in it: plain drops it, or makes it a line break. mask reads through none of
+ * them, so one placed in or beside a secret hides it. A CRLF is a plain line break.
+ */
+const hides = (text: string): boolean => plain(text) !== text.replaceAll("\r\n", "\n") || NEEDLESS.test(text);
+
+/** Whether any of these columns holds a NUL. node:sqlite hands such a text over cut there, so what followed would be missing unsaid. */
+const cutByNul = (columns: string[]) =>
+  sql<boolean>`(${sql.join(
+    columns.map((c) => sql`instr(cast(coalesce(${sql.ref(c)}, '') as blob), x'00') > 0`),
+    sql` or `,
+  )})`;
 
 /** The draft with what to do with it, or every reason there is none. Nothing partial is returned. */
 export async function prNotes(
@@ -175,11 +191,14 @@ async function draft(
       ...[u.text, u.why, u.scope_note, u.revisit_when],
       ...turned.flatMap((o) => [o.text, o.why, o.reconsider_when]),
     ].map((t) => t ?? "");
+    if (kept.some(hides))
+      return {
+        error: `Nothing was drafted: u${u.id} holds an invisible or control character, or an unusual line break, which can hide a secret. Leave it out.`,
+      };
     const said = kept.map(plain);
-    // The draft is for others to read. A character plain drops or turns into a line break, or a fold, can hide a secret from mask, so
-    // the fields are judged as they are kept and as shown; the lines are too, since harvest masks the body it keeps, which can take the
-    // section's last line with it
-    if ([...kept, ...said, [...lines, SECTION_END].join("\n")].some((t) => mask(t) !== t))
+    // The draft is for others to read. A fold can split a secret, so the fields are judged as they are kept; the lines are too, since
+    // harvest masks the body it keeps, which can take the section's last line with it
+    if ([...said, [...lines, SECTION_END].join("\n")].some((t) => mask(t) !== t))
       return {
         error: `Nothing was drafted: u${u.id} holds what looks like a secret, or a name such as KEY= with nothing after it. Leave it out.`,
       };
