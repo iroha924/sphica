@@ -20,7 +20,7 @@ Not kept as messages or changed files (what Sphica showed in them, and their cal
 
 - Headless Claude Code and Agent SDK runs (`claude -p`), runs another agent started from its shell, and subagents
 - Replies in the middle of a turn
-- The middle of a message over 128 KB: only its first and last 8 KB are kept
+- The middle of a message over 128 KB: only its first and last 8 KB are kept, or less of an end that is mostly secrets
 - Files created and deleted within one turn without the edit tools
 - Background-task notifications and messages from other agents, when Sphica recognizes their format
 - System reminders the agent app puts in front of your prompt. When Sphica cannot tell where they end (for example, when your text behind one contains `</system-reminder>`), the whole prompt is not recorded (`/sphica:init --history` keeps what follows the closing tag instead)
