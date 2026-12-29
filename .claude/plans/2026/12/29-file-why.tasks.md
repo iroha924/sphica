@@ -22,13 +22,14 @@ base: main
 
 データベースから経緯を選び、引用付きの文にしてページに分けるところまで。まだ誰からも呼ばれない。
 
-- [ ] T01: 有効な置き換えを 1 段引くクエリを共通にし、why の表示を作る。バージョンを 0.8.6 に上げる
+- [x] T01: 有効な置き換えを 1 段引くクエリを共通にし、why の表示を作る。バージョンを 0.8.6 に上げる
   - 種別: 追加
   - 計画: S1, S2
   - 依存: なし
   - 変更: `server/src/why.ts`, `server/src/export.ts`, `server/test/why.test.ts`, `plugin/package.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`, `.claude-plugin/marketplace.json`
   - 完了条件: `cd server && node --test test/why.test.ts test/export.test.ts` → 全件合格
   - コミット: `feat(overview): build the history of the decisions behind a file (T01)`
+  - 結果: `node --test test/why.test.ts test/export.test.ts test/timeline.test.ts` → 35 件合格。`bun run check` → 終了コード 0。why.ts を 7 通りに壊し（再検討の引用、根拠だけのファイル、past の除外なし・1 段ずれ、採用の取り違え、symbol の条件、別ファイルのカーソル）、どれもテストが 1 件落ちた
 
 ## P2: 使えるようにする
 
