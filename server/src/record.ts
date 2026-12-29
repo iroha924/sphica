@@ -6,7 +6,7 @@
 import type { Kysely } from "kysely";
 import { z } from "zod";
 import type { DB } from "./db-types.ts";
-import { iso, type Reads } from "./db.ts";
+import { cutByNul, iso, type Reads } from "./db.ts";
 import { replaceable } from "./judge.ts";
 import { EVIDENCE_ROLES, OPTION_OUTCOMES, STANCES, UNIT_KINDS, WORK_STATUSES } from "./knowledge.ts";
 import { locate, type OwnWords, onlyCopied, ownWords, refused } from "./own-words.ts";
@@ -335,6 +335,7 @@ export async function checkRecord(
             "session_id",
             "turn_id",
             "created_at",
+            cutByNul(["text"]).as("cut"),
           ])
           .where("project_id", "=", target.projectId)
           .where("id", "in", [...refs])
@@ -342,7 +343,7 @@ export async function checkRecord(
       : []
     ).map((s) => {
       // A pull request can carry a section pr_notes drafted: quoted by harvest, its records would come back as new ones
-      const altered = Boolean(s.truncated || s.redacted);
+      const altered = Boolean(s.truncated || s.redacted || s.cut);
       const harvest = target.origin === "harvest";
       // Glean may cite the section as evidence, but not as its author's own words: it can say an AI decided
       const off = target.origin === "trace" ? [] : copiedRanges(s.text, altered);

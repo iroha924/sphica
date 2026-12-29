@@ -7,7 +7,7 @@
 import type { Kysely } from "kysely";
 import { z } from "zod";
 import type { DB } from "./db-types.ts";
-import { iso, type Reads } from "./db.ts";
+import { cutByNul, iso, type Reads } from "./db.ts";
 import { blobBytes, blobSize, commitOf, treeEntry } from "./git.ts";
 import { itemId } from "./github.ts";
 import { EVIDENCE_ROLES } from "./knowledge.ts";
@@ -333,6 +333,7 @@ export async function checkGlean(
     db
       .selectFrom("source")
       .select(["id", "kind", "author_kind", "author_association", "text", "truncated", "redacted"])
+      .select(cutByNul(["text"]).as("cut"))
       .where("project_id", "=", target.projectId)
       .where("id", "=", Number(ref.slice(1)))
       .executeTakeFirst();
@@ -356,7 +357,7 @@ export async function checkGlean(
       errors.push(`${what}: ${ref} is not a source of this project`);
       return null;
     }
-    const altered = Boolean(found.truncated || found.redacted);
+    const altered = Boolean(found.truncated || found.redacted || found.cut);
     const s = { ...found, off: copiedRanges(found.text, altered) };
     const words = policy === "owner" ? ownWords(s, q, "owner") : ownWords(s, q, "maintainer");
     if (!refused(words)) return words;

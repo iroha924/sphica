@@ -207,6 +207,19 @@ test("long lines are folded without losing a character, and a URL or a long name
     for (const l of body) assert.doesNotMatch(l, /^[、。]/);
   }));
 
+test("a URL with a middle dot or a dash of its own stays whole, and ends where a sentence does", () =>
+  withDb(async (db, p, s) => {
+    const url =
+      "https://example.org/wiki/\u30c7\u30fc\u30bf\u30fb\u30b9\u30c8\u30ec\u30fc\u30b8\u2013\u6982\u8981";
+    await save(db, p, [unit("dot", s, { text: `${"w".repeat(56)} ${url}\u3002${"\u6b21".repeat(60)}` })]);
+    const { lines } = await drafted(db, p, [`${KEY}dot`]);
+    assert.ok(
+      lines.some((l) => l.includes(url)),
+      lines.join("\n"),
+    );
+    for (const l of lines) assert.ok(width(l) <= NOTES_LIMITS.columns, l);
+  }));
+
 test("a record whose words are cut at a NUL is refused, not drafted without its limits", () =>
   withDb(async (db, p, s) => {
     await save(db, p, [unit("nul", s, { scope_note: "\u0000Only public data" }), unit("clean", s)]);
@@ -250,6 +263,24 @@ test("a secret is refused wherever the draft would fold its line", () =>
     for (const { key, said } of texts) {
       const made = await prNotes(db.reader, p, [`${KEY}${key}`]);
       assert.match("error" in made ? made.error : "", /looks like a secret/, said);
+    }
+  }));
+
+test("a secret is refused though a character the draft drops or turns into a line break hides it", () =>
+  withDb(async (db, p, s) => {
+    const token = `ghp_${"a1B2".repeat(9)}`;
+    const texts = [
+      `use\u200b${token}`,
+      ...["\r", "\u2028"].map((c) => `DB_PASSWORD="correct horse${c}battery staple"`),
+    ];
+    await save(
+      db,
+      p,
+      texts.map((text, i) => unit(`h${i}`, s, { text })),
+    );
+    for (const [i, text] of texts.entries()) {
+      const made = await prNotes(db.reader, p, [`${KEY}h${i}`]);
+      assert.match("error" in made ? made.error : "", /looks like a secret/, JSON.stringify(text));
     }
   }));
 

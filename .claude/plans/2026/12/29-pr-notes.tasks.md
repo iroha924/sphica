@@ -139,6 +139,17 @@ Claude Code と Codex の両方から呼べ、使い方と制限が文書で読�
   - 結果: red（別の作業ツリーで T09 のコードに新しいテストを当てて）: `node --test test/pr-notes.test.ts test/pr-harvest.test.ts` → 上の 2 件が失敗
   - 結果: `bun run check`, `bun run bundle`, `bun run unit`, `bun run sql:live`, `bun run hooks:live`, `bun run codex-trust:live`, `bun run acceptance` → すべて終了コード 0（verify の各部を分けて実行）
 
+- [x] T11: 最後の全差分レビューで残った指摘を直す
+  - 種別: 修正
+  - 計画: S1, S3
+  - 依存: T10（秘密情報の確認と、目印が欠けた本文の扱いを直す）
+  - 変更: `server/src/db.ts`, `server/src/pr-notes.ts`, `server/src/pr-section.ts`, `server/src/record.ts`, `server/src/glean.ts`, `server/test/pr-section.test.ts`, `server/test/pr-harvest.test.ts`, `server/test/pr-notes.test.ts`
+  - red: `cd server && node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/pr-section.test.ts` → 見えない文字で隠れた秘密情報、CR だけの改行、NUL で欠けた目印、中黒を含む URL のテストが失敗
+  - 完了条件: `mise exec -- bun run verify` → 終了コード 0
+  - コミット: `fix(mcp): find a secret or a section that unusual characters hide (T11)`
+  - 結果: red（別の作業ツリーで T10 のコードに新しいテストを当てて）: `node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/pr-section.test.ts` → 9 件が失敗（文言の変更だけで落ちるものを含む）
+  - 結果: `bun run check`, `bun run bundle`, `bun run unit`, `bun run sql:live`, `bun run hooks:live`, `bun run codex-trust:live`, `bun run acceptance` → すべて終了コード 0（verify の各部を分けて実行）
+
 ## 記録
 
 - 2026-12-29 / T02 / 変更欄を `extract.ts` から `glean.ts`, `pr-section.ts` に替えた / harvest が節の外の 2 つ目以降の一致を保存するようになり、glean の撤回が引用の最初の一致だけを探すと対象を見つけられないため。引用を受け付ける条件は変えていない
@@ -148,3 +159,4 @@ Claude Code と Codex の両方から呼べ、使い方と制限が文書で読�
 - 2026-12-29 / T08 / `/sphica:review full`、配布物のレビュー、Codex の全差分レビューの指摘をまとめて直した。T07 で足した NUL の確認が括弧を欠き、別プロジェクトの記録で下書きを止めていた / 個別に継ぎ足さず、伏せ字で変わる記録は断る、伏せ字か切り詰めで目印が欠けた本文は丸ごと断る、の 2 つにまとめた
 - 2026-12-29 / T09 / 全差分のレビューで、囲みなしで貼った下書きを glean の adopt に引用すると AI の決定が持ち主の決定に変わると分かった / 持ち主の Go を取り直し、plan の S1 と「変えないもの」を直した
 - 2026-12-29 / T10 / 2 回目の `/sphica:review full` で、折り返しの後だけを確認していたため空白を含む秘密情報が下書きに出ると 3 人が指摘した。Codex の 2 回目は利用上限で未実施 / 折り返す前の項目も確認する。軽微な指摘（断る理由の文、文書の条件、コメント、受け入れ試験）も一緒に直した
+- 2026-12-29 / T11 / Codex の最後の全差分レビューが 5 件を指摘し、4 件を採用した / 候補の一覧で秘密情報を伏せる件は見送った。一覧は会話の中だけに出て、search や read が見せる本文と同じため

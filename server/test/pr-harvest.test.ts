@@ -104,6 +104,7 @@ const COPIED = /only in a "Sphica records" section/;
 
 for (const [name, body] of [
   ["fenced", `What changed.\n\`\`\`text\n${section()}\n\`\`\`\n`],
+  ["with CR alone", `What changed.\r${section("\r")}\rDone.`],
   ["with CRLF", `What changed.\r\n${section("\r\n")}\r\nDone.`],
   ["in a quote reply", `> What changed.\n${section().replaceAll(/^/gm, "> ")}\n\nAgreed.`],
   ["indented", `What changed.\n${section().replaceAll(/^/gm, "    ")}`],
@@ -184,7 +185,7 @@ test("harvest: a cut body that kept one marker backs nothing", () => {
     assert.ok(!kept.text.includes(SECTION_BEGIN) && kept.text.includes(SECTION_END));
     // Words after the section, words of it that were kept, and words that were cut: none can be told apart
     for (const quote of ["After it.", WORDS, "words no longer there"])
-      await refusedBoth(db, p, id, deadEnd(s, quote), /s\d+: cut or masked when it was kept/);
+      await refusedBoth(db, p, id, deadEnd(s, quote), /s\d+: cut or masked, it lost one end/);
   });
 });
 
@@ -324,7 +325,7 @@ test("harvest: a masked body that lost one end of the section backs no record at
   return withPull(
     `The header is ${key("BEGIN")}.\n${section().replace("1. ", `1. ${key("END")} `)}`,
     "",
-    (db, p, id) => refusedBoth(db, p, id, deadEnd(sourceOf(db, "pr_body")), /cut or masked when it was kept/),
+    (db, p, id) => refusedBoth(db, p, id, deadEnd(sourceOf(db, "pr_body")), /cut or masked, it lost one end/),
   );
 });
 
@@ -386,6 +387,26 @@ test("glean: a masked body that lost one end of the section is no one's own word
     });
     const checked = await checkText(db.ingest, g, p, null, { units: [unit] });
     assert.equal(checked.ok, false);
-    assert.match(checked.text, /adoption: s\d+: cut or masked when it was kept/);
+    assert.match(checked.text, /adoption: s\d+: cut or masked, it lost one end/);
   });
 });
+
+test("a section whose end a NUL hides backs no record, and is no one's own words", () =>
+  withPull(section().replace(WORDS, `${WORDS}\u0000`), "", async (db, p, id) => {
+    const s = sourceOf(db, "pr_body");
+    await refusedBoth(db, p, id, deadEnd(s), /it lost one end of a "Sphica records" section/);
+    // Saved from other words, then adopted with the copied ones
+    const said = message(db, p, { id: "g1", text: "Look at the queue.", session: "g1" });
+    const g = await beginGlean(db.ingest, p, "g1");
+    const evidence = [{ source: `s${said}`, quote: "Look at the queue.", role: "states" }];
+    await saveText(db.ingest, g, p, null, { units: [decision(said, { evidence, adoption: [] })] });
+    const { key, revision } = db.owner.prepare("select key, revision from unit").get() as {
+      key: string;
+      revision: number;
+    };
+    const next = await beginGlean(db.ingest, p, "g1");
+    const op = { op: "adopt", unit: key, revision, source: `s${s}`, quote: WORDS };
+    const adopted = await checkText(db.ingest, next, p, null, { ops: [op] });
+    assert.equal(adopted.ok, false);
+    assert.match(adopted.text, /it lost one end of a "Sphica records" section/);
+  }));
