@@ -168,7 +168,17 @@ export function uuidFrom(...parts: string[]): string {
 export const bytes = (s: string): number => Buffer.byteLength(s, "utf8");
 
 /** Bytes a withdrawal keeps of the words that gave its reason */
-export const WITHDRAWN_REASON = 200;
+const REASON_KEPT = 200;
+const WITHDRAWN = "withdrawn: ";
+
+/** The reason a withdrawal is saved with. It is cut without a mark */
+export const withdrawnReason = (quote: string) => `${WITHDRAWN}${head(quote, REASON_KEPT)}`;
+
+/** Said after a saved reason that reaches the limit, whose words may have gone on. A cut never splits a character, so it can stop up to 3 bytes short */
+export const reasonLimit = (reason: string) =>
+  reason.startsWith(WITHDRAWN) && bytes(reason) >= WITHDRAWN.length + REASON_KEPT - 3
+    ? ` (may be cut: at most ${REASON_KEPT} bytes of a reason are kept)`
+    : "";
 
 /** Fits the start into n bytes without cutting a character. */
 export function head(s: string, n: number): string {

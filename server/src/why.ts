@@ -2,20 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 // How a file came to be the way it is, for MCP overview's view why: the decisions that apply to it now with what each replaced and turned
-// down, the dead ends, and the decisions that no longer hold, each with the words it came from. It reads the database and whether the path
+// down, the dead ends, and what of both no longer holds, each with the words it came from. It reads the database and whether the path
 // exists, and says so where no words are kept.
 import type { Selectable } from "kysely";
 import { type SqlBool, sql } from "kysely";
 import { pathKind } from "./anchors.ts";
 import { AI_DECIDED, AUTHORITY, type Authority, authorityOf } from "./authority.ts";
 import type { DB } from "./db-types.ts";
-import type { Reads } from "./db.ts";
+import { dataVersion, type Reads } from "./db.ts";
 import { replacedNow } from "./export.ts";
 import { framed } from "./frame.ts";
 import { inline } from "./panel.ts";
-import { speaker } from "./read.ts";
+import { speaker, UNSUPPORTED } from "./read.ts";
 import { keyShown, preview, READ_BUDGET } from "./reply-budget.ts";
-import { bytes, plural, sha256, WITHDRAWN_REASON } from "./text.ts";
+import { bytes, plural, reasonLimit, sha256 } from "./text.ts";
 
 /** Bytes of each part and how many of each a record shows. Together they keep the largest record well inside one reply */
 export const WHY_LIMITS = {
@@ -51,7 +51,7 @@ const SECTIONS = [
     title: "No longer in effect",
   },
 ] as const;
-const [CURRENT, DEAD_ENDS, PAST] = [0, 1, 2];
+const [CURRENT, , PAST] = [0, 1, 2];
 
 type Cursor = { target: string; section: number; id: number };
 const CURSOR = /^w1\.([0-9a-f]{12})\.([1-3])\.([1-9]\d{0,15})$/;
@@ -128,8 +128,6 @@ async function shownAbove(db: Reads, projectId: number, t: WhyTarget, past: numb
   return new Set(past.filter((id) => successors.get(id)?.some((s) => here.has(s))));
 }
 
-/** A record as a page read it, to tell whether it changed meanwhile */
-type Read = Pick<Unit, "id" | "revision">;
 type Older = { unit: Unit; since: string };
 
 /** What each record replaced, nearest first, and the id of the next one past the limit */
@@ -159,12 +157,6 @@ async function olderOf(
 
 const day = (at: string) => at.slice(0, 10);
 const NO_WORDS = "no quoted words kept";
-/** A withdrawal keeps the first bytes of its reason (WITHDRAWN_REASON), cut without a mark: one that long may have gone on */
-const keptShort = (reason: string) =>
-  reason.startsWith(WITHDRAWN) && bytes(reason) > WITHDRAWN.length + WITHDRAWN_REASON - 4
-    ? ` (only the first ${WITHDRAWN_REASON} bytes of the reason are kept)`
-    : "";
-const WITHDRAWN = "withdrawn: ";
 /** What a quote was cited for, the words that say why an option was turned down first */
 const ROLE_ORDER: Record<string, number> = { rejects: 0, explains: 1 };
 
@@ -175,7 +167,7 @@ async function blocks(
   t: WhyTarget,
   units: Unit[],
   section: number,
-): Promise<{ text: string; ai: boolean; read: Read[] }[]> {
+): Promise<{ text: string; ai: boolean }[]> {
   const ids = units.map((u) => u.id);
   const older =
     section === CURRENT ? await olderOf(db, ids) : new Map<number, { shown: Older[]; next: number | null }>();
@@ -192,7 +184,16 @@ async function blocks(
       .execute(),
     db
       .selectFrom("unit_evidence")
-      .select(["id", "unit_id", "option_id", "role"])
+      .select([
+        "id",
+        "unit_id",
+        "option_id",
+        "role",
+        "source_id",
+        "span_start",
+        "span_end",
+        "reported_speaker",
+      ])
       .where("unit_id", "in", every)
       .where("retracted_at", "is", null)
       .orderBy("added_at")
@@ -200,7 +201,7 @@ async function blocks(
       .execute(),
     db
       .selectFrom("unit_adoption as a")
-      .select(["id", "unit_id", "route"])
+      .select(["id", "unit_id", "route", "source_id", "span_start", "span_end"])
       .where("unit_id", "in", every)
       .where("retracted_at", "is", null)
       // An AI's adoption counts only while the same words stand as what decided it (unit_support in db/schema.sql)
@@ -278,13 +279,14 @@ async function blocks(
     "s.created_at",
     "s.kind",
     "s.revision",
+    "s.artifact",
   ] as const;
   const [said, agreed] = await Promise.all([
     cited.evidence.size
       ? db
           .selectFrom("unit_evidence as e")
           .innerJoin("source as s", "s.id", "e.source_id")
-          .select(["e.id", "e.role", "e.source_id", "e.reported_speaker", ...who, words.as("words")])
+          .select(["e.id", "e.role", "e.source_id", ...who, words.as("words")])
           .where("e.id", "in", [...cited.evidence])
           .execute()
       : [],
@@ -292,18 +294,7 @@ async function blocks(
       ? db
           .selectFrom("unit_adoption as e")
           .innerJoin("source as s", "s.id", "e.source_id")
-          .select([
-            "e.id",
-            "e.source_id",
-            ...who,
-            words.as("words"),
-            // The same words may be kept as someone else's, which the adoption itself does not say
-            sql<
-              string | null
-            >`(select r.reported_speaker from unit_evidence r where r.unit_id = e.unit_id and r.option_id is null
-              and r.source_id = e.source_id and r.span_start = e.span_start and r.span_end = e.span_end
-              and r.retracted_at is null and r.reported_speaker is not null limit 1)`.as("reported_speaker"),
-          ])
+          .select(["e.id", "e.source_id", ...who, words.as("words")])
           .where("e.id", "in", [...cited.adoption])
           .execute()
       : [],
@@ -312,34 +303,56 @@ async function blocks(
   const adoptionById = new Map(agreed.map((a) => [a.id, a]));
   type Said = Pick<
     Selectable<DB["source"]>,
-    "author_kind" | "author_login" | "author_association" | "created_at" | "kind" | "revision"
-  > & { source_id: number; words: string; reported_speaker: string | null };
-  const quoted = (q: Said, as: string) => {
+    "author_kind" | "author_login" | "author_association" | "created_at" | "kind" | "revision" | "artifact"
+  > & { source_id: number; words: string };
+  type Cited = { unit_id: number; source_id: number; span_start: number; span_end: number };
+  /** Whom the record keeps the cited words as said by, when not their author: named on any citation that holds all of them */
+  const reported = (c: Cited) =>
+    [
+      ...new Set(
+        evidence.flatMap((e) =>
+          e.reported_speaker !== null &&
+          e.unit_id === c.unit_id &&
+          e.source_id === c.source_id &&
+          e.span_start <= c.span_start &&
+          e.span_end >= c.span_end
+            ? [e.reported_speaker]
+            : [],
+        ),
+      ),
+    ].join(" and ");
+  const quoted = (q: Said, c: Cited, as: string) => {
     const by = preview(speaker(q), WHY_LIMITS.who);
-    const from = [
-      // The text of an event is Sphica's, written from what GitHub reports
-      q.kind === "pr_event" ? `Sphica's note of a PR event by ${by}` : by,
-      ...(q.reported_speaker ? [`reporting what ${preview(q.reported_speaker, WHY_LIMITS.who)} said`] : []),
-    ].join(" ");
-    const place =
-      q.kind === "session_message" || q.kind === "pr_event"
-        ? ""
-        : `, ${q.kind.replaceAll("_", " ").replace(/^pr\b/, "PR")}`;
-    // An edited text keeps the date of its first version, and when it was edited is not always known
-    const when =
-      q.revision > 1
-        ? `${place ? "" : ","} revision ${q.revision}, first written ${day(q.created_at)}`
-        : `, ${day(q.created_at)}`;
-    return `${from}${place}${when}, s${q.source_id} (${as}): "${preview(q.words, WHY_LIMITS.quote)}"`;
+    const whom = reported(c);
+    const revision = q.revision > 1 ? ` revision ${q.revision}` : "";
+    const from =
+      q.kind === "file_excerpt"
+        ? // Whose code it is and when it was written are not kept, only when the excerpt was
+          `an excerpt of ${preview(q.artifact.replace(/^file:/, ""), WHY_LIMITS.symbol)}, kept ${day(q.created_at)}`
+        : [
+            // The text of an event is Sphica's, written from what GitHub reports
+            q.kind === "pr_event" ? `Sphica's note of a PR event by ${by}` : by,
+            ...(whom ? [` reporting what ${preview(whom, WHY_LIMITS.who)} said`] : []),
+            ...(q.kind === "session_message" || q.kind === "pr_event"
+              ? []
+              : [`, ${q.kind.replaceAll("_", " ").replace(/^pr\b/, "PR")}${revision}`]),
+            // An edited text keeps the date of its first version, and when it was edited is not always known
+            `, ${revision ? "first written " : ""}${day(q.created_at)}`,
+          ].join("");
+    // Escaped as JSON does: a quote mark in the words must not end them and let the rest pass for someone else's
+    const said = preview(q.words.replaceAll(/["\\]/g, "\\$&"), WHY_LIMITS.quote);
+    return `${from}, s${q.source_id} (${as}): "${said}"`;
   };
   const fromEvidence = (id: number | undefined) => {
     const e = id === undefined ? undefined : evidenceById.get(id);
-    return e ? quoted(e, e.role) : NO_WORDS;
+    const c = evidence.find((x) => x.id === id);
+    return e && c ? quoted(e, c, e.role) : NO_WORDS;
   };
   /** The words that adopted a record, or, when none stand, the words it was drawn from. A dead end is never adopted */
   const wordsOf = (id: number) => {
-    const a = adoptionById.get(adopted(id, whose.get(id))?.id ?? -1);
-    return a ? quoted(a, "adopted") : fromEvidence(own(id)?.id);
+    const c = adopted(id, whose.get(id));
+    const a = c && adoptionById.get(c.id);
+    return a ? quoted(a, c, "adopted") : fromEvidence(own(id)?.id);
   };
   const named = (key: string, id: number) => `${keyShown(key, id, WHY_LIMITS.key)} (u${id})`;
   const kindOf = (u: Unit) =>
@@ -386,7 +399,7 @@ async function blocks(
       out.push(
         by
           ? `Now: superseded by ${named(by.key, by.id)}, ${by.lifecycle}, since ${day(by.started_at)}`
-          : `Now: ${u.lifecycle}${last ? ` since ${day(last.at)}, because ${preview(last.reason, WHY_LIMITS.note)}${keptShort(last.reason)}` : ""}`,
+          : `Now: ${u.lifecycle}${last ? ` since ${day(last.at)}, because ${preview(last.reason, WHY_LIMITS.note)}${reasonLimit(last.reason)}` : ""}`,
       );
     }
     const turned = turnedDown(u.id);
@@ -396,9 +409,11 @@ async function blocks(
         out.push(
           `- ${o.outcome}: ${preview(o.text, WHY_LIMITS.optionText)}${o.why ? `. Because: ${preview(o.why, WHY_LIMITS.optionWhy)}` : ""}`,
           `  Words: ${fromEvidence(against(o.id)?.id)}`,
-          // As in read and export, the condition stands only while the owner's words behind it do
-          ...(o.reconsider_when && evidence.some((e) => e.option_id === o.id && e.role === "reconsiders")
-            ? [`  Reconsider when: ${preview(o.reconsider_when, WHY_LIMITS.note)}`]
+          // As in read and view look, a condition whose words from the owner are gone is kept, and marked
+          ...(o.reconsider_when
+            ? [
+                `  Reconsider when: ${preview(o.reconsider_when, WHY_LIMITS.note)}${evidence.some((e) => e.option_id === o.id && e.role === "reconsiders") ? "" : ` [${UNSUPPORTED}]`}`,
+              ]
             : []),
         );
       out.push(...more(turned.length - WHY_LIMITS.options, "not chosen", u.id));
@@ -433,7 +448,6 @@ async function blocks(
       );
     return {
       text: out.join("\n"),
-      read: chain?.shown.map((o) => o.unit) ?? [],
       ai: [u.id, ...(chain?.shown.map((o) => o.unit.id) ?? [])].some((id) => whose.get(id) === "agent"),
     };
   });
@@ -450,22 +464,26 @@ const FILE_NOTE = {
 /** What the first page leaves out, which its records alone would not tell */
 async function leftOut(db: Reads, projectId: number, t: WhyTarget): Promise<string[]> {
   const kinds = ["decision", "constraint", "dead_end"] as const;
-  const [candidates, ...elsewhere] = await Promise.all([
+  const shownIn = (at: WhyTarget) =>
+    placed(db, projectId, at)
+      .where("u.kind", "in", [...kinds])
+      .where("u.lifecycle", "<>", "candidate")
+      .where(applies)
+      .select("u.id")
+      .distinct();
+  const [candidates, elsewhere] = await Promise.all([
     placed(db, projectId, t)
       .where("u.kind", "in", [...kinds])
       .where("u.lifecycle", "=", "candidate")
       .where(applies)
       .select((eb) => eb.fn.count<number>("u.id").distinct().as("n"))
       .executeTakeFirst(),
-    ...(t.symbol === undefined ? [] : [CURRENT, DEAD_ENDS, PAST]).map((section) =>
-      inSection(db, projectId, { path: t.path }, section)
-        .where("u.id", "not in", inSection(db, projectId, t, section).select("u.id"))
-        .select((eb) => eb.fn.count<number>("u.id").distinct().as("n"))
-        .executeTakeFirst(),
-    ),
+    t.symbol === undefined ? [] : shownIn({ path: t.path }).where("u.id", "not in", shownIn(t)).execute(),
   ]);
   const waiting = Number(candidates?.n ?? 0);
-  const other = elsewhere.reduce((n, r) => n + Number(r?.n ?? 0), 0);
+  const ids = elsewhere.map((r) => r.id);
+  // One replaced by a decision at this symbol is shown under it
+  const other = ids.length - (await shownAbove(db, projectId, t, ids)).size;
   return [
     ...(waiting
       ? [`${plural(waiting, "candidate")} ${waiting === 1 ? "is" : "are"} left out: not in effect now.`]
@@ -478,12 +496,12 @@ async function leftOut(db: Reads, projectId: number, t: WhyTarget): Promise<stri
   ];
 }
 
-/** Times a page is built again when records change under it, before it gives up */
-const TRIES = 3;
+/** Times a page is built again when something is written meanwhile, before it gives up. Every captured message is a write */
+const TRIES = 5;
 
 /**
  * A page of the history of one file, or of one symbol in it, from one moment. The page is read in separate statements, so one built while
- * its records changed is built again: it could show a record both in effect and not.
+ * anything was written is built again: it could show a record both in effect and not, or miss it.
  */
 export async function whyOverview(
   db: Reads,
@@ -492,25 +510,19 @@ export async function whyOverview(
   t: WhyTarget,
   after?: string,
 ): Promise<{ text: string } | { error: string }> {
+  let version = await dataVersion(db);
   for (let i = 0; i < TRIES; i++) {
     const page = await pageOf(db, projectId, root, t, after);
-    if ("error" in page) return page;
-    const revision = new Map<number, number>();
-    if (page.read.length)
-      for (const u of await db
-        .selectFrom("unit")
-        .select(["id", "revision"])
-        .where("id", "in", [...new Set(page.read.map((u) => u.id))])
-        .execute())
-        revision.set(u.id, u.revision);
-    if (page.read.every((u) => revision.get(u.id) === u.revision)) return { text: page.text };
+    const now = await dataVersion(db);
+    if (now === version) return page;
+    version = now;
   }
   return { error: "Records changed while the history was read. Call why again with the same arguments." };
 }
 
 /**
- * One reading of a page, with the records it looked at. Records are newest first within a section and never cut across pages, so a
- * page always moves on by at least one. Sphica's own words, with how to go on, stay outside the frame.
+ * One reading of a page. Records are newest first within a section and never cut across pages, so a page always moves on by at least
+ * one. Sphica's own words, with how to go on, stay outside the frame.
  */
 async function pageOf(
   db: Reads,
@@ -518,7 +530,7 @@ async function pageOf(
   root: string | null,
   t: WhyTarget,
   after?: string,
-): Promise<{ text: string; read: Read[] } | { error: string }> {
+): Promise<{ text: string } | { error: string }> {
   const target = targetId(projectId, t);
   const from = after === undefined ? null : whyCursor(after);
   if (after !== undefined && from?.target !== target)
@@ -533,14 +545,13 @@ async function pageOf(
       lead,
       framed(body.join("\n")),
       ...(ai ? [AI_DECIDED] : []),
-      "Text ending in … is cut, and only records that apply to this path now, with what they replaced, are listed. Read a record by its u<id> for all of it; search with related words and path finds decisions that only cite the file, implementations, findings, and questions.",
+      'Text ending in … is cut, and only decisions made for this path and dead ends tied to it are listed, with what the decisions replaced. In quoted words \\" stands for " and \\\\ for \\. Read a record by its u<id> for all of it; search with related words and path finds decisions that only cite the file, implementations, findings, and questions.',
       next === null
         ? "Complete."
         : `More follow: call overview again with view "why", the same path and symbol, and after ${JSON.stringify(next)}. Records changed between pages can be missed or repeated.`,
     ].join("\n");
 
   const body: string[] = [];
-  const read: Read[] = [];
   let ai = false;
   let last: { section: number; id: number } | null = null;
   const cursor = (at: { section: number; id: number }) => `w1.${target}.${at.section + 1}.${at.id}`;
@@ -548,12 +559,9 @@ async function pageOf(
     let before = from?.section === section ? from.id : null;
     let titled = false;
     for (;;) {
-      let query = inSection(db, projectId, t, section).select(["u.id", "u.revision"]).distinct();
+      let query = inSection(db, projectId, t, section).select("u.id").distinct();
       if (before !== null) query = query.where("u.id", "<", before);
-      const rows = await query.orderBy("u.id", "desc").limit(BATCH).execute();
-      // As they were when chosen: one that changes before its text is read must show in the comparison
-      read.push(...rows);
-      const found = rows.map((r) => r.id);
+      const found = (await query.orderBy("u.id", "desc").limit(BATCH).execute()).map((r) => r.id);
       const end = found.at(-1);
       if (end === undefined) break;
       before = end;
@@ -572,9 +580,8 @@ async function pageOf(
         const add = [...(titled ? [] : [`## ${SECTIONS[section]?.title}`]), block.text, ""];
         // Measured with the cursor, the longer of the two endings
         const size = bytes(reply([...body, ...add], ai || block.ai, cursor({ section, id })));
-        if (last !== null && size > READ_BUDGET) return { text: reply(body, ai, cursor(last)), read };
+        if (last !== null && size > READ_BUDGET) return { text: reply(body, ai, cursor(last)) };
         body.push(...add);
-        read.push(...block.read);
         titled = true;
         ai ||= block.ai;
         last = { section, id };
@@ -590,11 +597,10 @@ async function pageOf(
           : [
               "Nothing this view shows is tied to this place now: no decision or constraint that applies to it, and no dead end.",
               ...notes,
-              "search with related words and path finds decisions that only cite the file and records from before it moved; status says whether sessions still wait to be traced.",
+              "search with related words and path finds decisions that only cite the file; for records from before the file moved, search with its old path or without path; status says whether sessions still wait to be traced.",
             ]),
         "Complete.",
       ].join("\n"),
-      read,
     };
-  return { text: reply(body, ai, null), read };
+  return { text: reply(body, ai, null) };
 }

@@ -78,6 +78,15 @@ MCP から呼べて、`/sphica:why` で使える。
   - 完了条件: `bun run verify` → 終了コード 0
   - コミット: `fix(mcp): say only what the records of a file support in view why (T06)`
   - 結果: red は 21 件中 12 件が失敗（うち 2 件は用意の誤りで、直してから本体を直した）。直した後は 21 件とも合格。5 通りに壊すとどれも 1 件落ちた。`bun run verify` → 終了コード 0
+- [x] T07: 2 回目のレビューで残った 11 件を直す
+  - 種別: 修正
+  - 計画: S2, S4
+  - 依存: T06（直しの続き）
+  - 変更: `server/src/why.ts`, `server/src/db.ts`, `server/src/text.ts`, `server/src/glean.ts`, `server/test/why.test.ts`, `docs/features.md`, `docs/ja/features.md`, `plugin/skills/why/SKILL.md`
+  - red: `cd server && node --test test/why.test.ts` → 時点の混ざり、聞いた話の一部、引用符での見せかけ、見直し条件の印、省いた件数の 5 件が落ちる
+  - 完了条件: `bun run verify` → 終了コード 0
+  - コミット: `fix(mcp): read a file's history from one moment and keep whose words are whose (T07)`
+  - 結果: red は 22 件中 5 件が失敗、直した後は 22 件とも合格。4 通りに壊すと 3 件で落ち、落ちなかった 1 つ（重なりと包含の取り違え）はテストを足して落ちるようにした。`bun run verify` → 終了コード 0。why の計測は初回・続きとも中央値 36 ms、最大 37 ms
 
 ## 記録
 - 2026-12-29 / T01 / Codex のレビュー（858dad50、gpt-6.3-astra、medium）で 5 件。すべて採用 / 4 件は表示の誤りで T04 で直した。撤回した引用の件は、コードは正しくテストだけが無かったので足した
@@ -93,3 +102,8 @@ MCP から呼べて、`/sphica:why` で使える。
 - 2026-12-29 / T06 / 1 ページの途中で記録が変わったら revision を見比べて最大 3 回作り直し、それでも変わればエラー / 読み取りの接続はトランザクションを許しておらず、権限を広げないため
 - 2026-12-29 / T06 / 棄却: 引用の中の二重引用符を逃がす / read と export も同じ形で、why だけ直すと書き方が割れる。引用は 1 行に収まり frame の中にある
 - 2026-12-29 / T06 / 冗長さの 6 件: 場所の条件の二重化、dead_end の分岐、計測の checkout は直した。棄却: 2 回目の unit の読み取り（DISTINCT が行全体の比較になる）、受け入れ試験の symbol / after（ほかの view と同じ形）、mcp.ts のカーソルの先の検査（look と同じく、プロジェクトを引く前に断る）
+- 2026-12-29 / 全体 / 2 回目のレビュー（ad40bea8。/sphica:review full: 正しさ 3、セキュリティ 2、規約 5、冗長さ 4、過去の判断 1。Codex high 7） / 重複をまとめて 11 件が残り、持ち主に選択肢を出して「直して、例外の 3 回目を 1 回流す」に決まった
+- 2026-12-29 / T07 / 時点の混ざりは `pragma data_version` の前後の比較で見る（前: 出した記録の revision の比較） / 選ばれなかった記録と件数の変化を見落としたため。読み取りの権限は変えていない
+- 2026-12-29 / T07 / 引用の中の " と \\ を JSON と同じ書き方で逃がす（前: T06 で棄却） / 外部の人の PR コメントで持ち主の発言に見せかけられると再現されたため。read と export は、引用を写して glean に渡す使い方と公開済みの形があるので、この PR では変えない
+- 2026-12-29 / T07 / Skill の allowed-tools から Read を外した / 計画に無く、記録の文章につられて外のファイルを読む余地を作るため。読むときはホストの確認を通る
+- 2026-12-29 / T07 / 棄却（冗長さ）: 作り直しのループ（書き込みは会話のたびに起きる）、byUnit への置き換え（1 ページの量は限られ、速さに差が出ない）

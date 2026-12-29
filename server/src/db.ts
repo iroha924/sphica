@@ -43,6 +43,15 @@ export function kyselyOn(connect: () => DatabaseSync): Kysely<DB> {
  */
 export type Reads = Pick<ReadonlyKysely<DB>, "selectFrom" | "fn" | "dynamic">;
 
+/**
+ * A number that changes when another connection commits anything, the same as long as nothing was: equal before and after several reads,
+ * they saw one moment. The reader's authorizer allows this pragma and refuses a transaction.
+ */
+export async function dataVersion(db: Reads): Promise<number> {
+  const r = await sql<{ data_version: number }>`pragma data_version`.execute(db as Kysely<DB>);
+  return Number(r.rows[0]?.data_version);
+}
+
 /** A read-only connection, used by the read MCP server, the delivery hooks, and the projects in `doctor`. */
 export function openReader(file: string = dbFile()): ReadonlyKysely<DB> {
   return kyselyOn(() => connectReader(file)) as unknown as ReadonlyKysely<DB>;

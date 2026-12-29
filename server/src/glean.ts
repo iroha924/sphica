@@ -35,7 +35,7 @@ import {
   symbolAt,
   symbolMasked,
 } from "./repo-facts.ts";
-import { bytes, head, mask, privateKeyRanges, quoteSpan, sha256, WITHDRAWN_REASON } from "./text.ts";
+import { bytes, head, mask, privateKeyRanges, quoteSpan, sha256, withdrawnReason } from "./text.ts";
 
 /** Files larger than this are not excerpted (a generated file or a data dump is not a statement). */
 const MAX_FILE = 1024 * 1024;
@@ -938,7 +938,7 @@ export async function saveGlean(
       if (op.op === "withdraw") {
         // Written by reconcile with the batch's other changes: one a record of this save replaces needs no withdrawal
         withdraw.set(p.unitId, {
-          reason: `withdrawn: ${head(op.reason_quote, WITHDRAWN_REASON)}`,
+          reason: withdrawnReason(op.reason_quote),
           source: reason.source,
         });
         continue;

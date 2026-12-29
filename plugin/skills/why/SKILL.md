@@ -1,9 +1,9 @@
 ---
 name: why
-description: Shows how one file, or one function or class in it, came to be as it is, from this project's Sphica records — the decisions and constraints in effect there, what each replaced, the options turned down, dead ends, and decisions no longer in effect, each with the words it came from where they are kept. It reads only and never edits a file or a record. Use only when the user explicitly asks for a file's history of decisions.
+description: Shows how one file, or one function or class in it, came to be as it is, from this project's Sphica records — the decisions and constraints in effect there, what each replaced, the options turned down, dead ends, and what is no longer in effect, each with the words it came from where they are kept. It reads only and never edits a file or a record. Use only when the user explicitly asks for a file's history of decisions.
 argument-hint: "<file> [symbol]"
 disable-model-invocation: true
-allowed-tools: mcp__plugin_sphica_sphica__overview, mcp__plugin_sphica_sphica__read, mcp__plugin_sphica_sphica__search, mcp__plugin_sphica_sphica__status, Read
+allowed-tools: mcp__plugin_sphica_sphica__overview, mcp__plugin_sphica_sphica__read, mcp__plugin_sphica_sphica__search, mcp__plugin_sphica_sphica__status
 disallowed-tools: Edit, Write, NotebookEdit, Bash, PowerShell, Agent, mcp__plugin_sphica_record__trace_pending, mcp__plugin_sphica_record__trace_begin, mcp__plugin_sphica_record__harvest_begin, mcp__plugin_sphica_record__glean_begin, mcp__plugin_sphica_record__glean_fetch, mcp__plugin_sphica_record__record_context, mcp__plugin_sphica_record__record_check, mcp__plugin_sphica_record__record_save, mcp__plugin_sphica_record__forget_preview, mcp__plugin_sphica_record__forget_apply, mcp__plugin_sphica_record__record_more
 ---
 
@@ -52,7 +52,7 @@ In the user's language, in the order the pages give:
 
 Keep these as they come:
 
-- Quotes stay word for word, in their own language, with who said them. A translation goes beside a quote, never in its place
+- Quotes stay word for word, in their own language, with who said them (`\"` in one stands for `"`, and `\\` for `\`). A translation goes beside a quote, never in its place
 - Each record keeps its key, so the user can ask for it
 - `no quoted words kept` stays: do not quote the record's own text as someone's words
 - Marks for text that was cut and items left out stay
