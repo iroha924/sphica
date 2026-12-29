@@ -92,7 +92,7 @@ Four boundaries (the header of schema.sql):
   when the place is free, the earliest intent takes it. A record superseded before revision 10 whose history was not recorded carries a mark in
   `unit_replacement_gap`, so read does not show it as a proposal never carried out
 - **Evidence is a byte span of retained text** (`span_start`, `span_end` into the UTF-8 bytes of `source.text`). Quotes are located by the save path, never trusted.
-  Harvest alone takes none from a section `pr_notes` drafted (`server/src/pr-section.ts`)
+  Harvest takes none from a section `pr_notes` drafted (`server/src/pr-section.ts`), and glean takes none there as its writer's own words
 - **Adoption** routes: `owner_statement` (an owner-kind source), `explicit` (the owner, or OWNER / MEMBER / COLLABORATOR), or `agent`: the AI's own reply in a
   session, paired with `decides` evidence on the same span, saved by a run whose begin call was interactive, from a reply with a turn that ran no record tool
   (the view `agent_ineligible_source`). The `unit_adoption_route` trigger enforces this; `agentRefusal` in `record.ts` also checks AskUserQuestion questions,

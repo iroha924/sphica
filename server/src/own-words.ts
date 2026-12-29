@@ -72,6 +72,7 @@ export function locate(body: string, quote: string, off: readonly ByteRange[] = 
  */
 export function onlyCopied(s: Pick<Said, "text" | "off">, quote: string): boolean {
   if (!s.off?.length || !quote.trim() || locate(s.text, quote, s.off)) return false;
+  if (locate(s.text, quote)) return true;
   const [body, words] = [s.text, quote].map((t) => t.replaceAll("\r\n", "\n")) as [string, string];
   return locate(body, words) !== null && !locate(body, words, sections(body).spans);
 }

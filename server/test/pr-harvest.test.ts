@@ -335,3 +335,38 @@ test("harvest: lines copied from a CRLF section as they were shown are refused, 
     const checked = await checkText(db.ingest, id, p, null, { units: [deadEnd(s, "Mine\nhere.")] });
     assert.doesNotMatch(checked.text, COPIED);
   }));
+
+// The section can say an AI decided; its words in the owner's pull request are still not the owner deciding
+test("glean: a copied section is evidence, never the owner's own words", () =>
+  withPull(`${section()}\nI choose this.`, "", async (db, p, id) => {
+    const s = sourceOf(db, "pr_body");
+    await saveText(db.ingest, id, p, null, {
+      units: [
+        decision(s, {
+          evidence: [{ source: `s${s}`, quote: "I choose this.", role: "states" }],
+          adoption: [],
+        }),
+      ],
+    });
+    const state = () => db.owner.prepare("select lifecycle, revision from unit order by id limit 1").get();
+    message(db, p, { id: "g1", text: "Go on.", session: "g1" });
+    const step = async (record: object) =>
+      checkText(db.ingest, await beginGlean(db.ingest, p, "g1"), p, null, record);
+    const adopt = (quote: string) => ({
+      ops: [
+        { op: "adopt", unit: "harvest:3/queue", revision: Number(state()?.revision), source: `s${s}`, quote },
+      ],
+    });
+    const refusedAdopt = await step(adopt(WORDS));
+    assert.equal(refusedAdopt.ok, false);
+    assert.match(refusedAdopt.text, COPIED);
+    // A new record too, by its adoption and by what it would replace
+    const own = decision(s, { key: "new" });
+    assert.match((await step({ units: [own] })).text, COPIED);
+    const over = await step({ units: [{ ...own, adoption: [], supersedes: "harvest:3/queue" }] });
+    assert.match(over.text, /need the owner's or a maintainer's words/);
+    const cites = await step({ units: [{ ...own, adoption: [] }] });
+    assert.equal(cites.ok, true, cites.text);
+    const said = await step(adopt("I choose this."));
+    assert.equal(said.ok, true, said.text);
+  }));

@@ -49,6 +49,10 @@ export function offLimits(body: string, altered: boolean): ByteRange[] | null {
   return altered && unpaired ? null : spans;
 }
 
+/** The ranges whose words are no one's own: those off limits, or all of a text that lost one end of a section */
+export const copiedRanges = (body: string, altered: boolean): ByteRange[] =>
+  offLimits(body, altered) ?? [[0, Buffer.byteLength(body, "utf8")]];
+
 /** What stands where a section was taken out: not white space, so no phrase runs across it, and no character a body holds */
 const TAKEN_OUT = "\u0000";
 

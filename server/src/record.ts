@@ -11,7 +11,7 @@ import { replaceable } from "./judge.ts";
 import { EVIDENCE_ROLES, OPTION_OUTCOMES, STANCES, UNIT_KINDS, WORK_STATUSES } from "./knowledge.ts";
 import { locate, type OwnWords, onlyCopied, ownWords, refused } from "./own-words.ts";
 import { inline } from "./panel.ts";
-import { type ByteRange, offLimits } from "./pr-section.ts";
+import { copiedRanges, type ByteRange, offLimits } from "./pr-section.ts";
 import { firstState, type Hint, type Reconciled, reconcile } from "./reconcile.ts";
 import { preview } from "./reply-budget.ts";
 import {
@@ -342,8 +342,19 @@ export async function checkRecord(
       : []
     ).map((s) => {
       // A pull request can carry a section pr_notes drafted: quoted by harvest, its records would come back as new ones
-      const off = target.origin === "harvest" ? offLimits(s.text, Boolean(s.truncated || s.redacted)) : [];
-      return [s.id, { ...s, off: off ?? [], unquotable: off === null }];
+      const altered = Boolean(s.truncated || s.redacted);
+      const harvest = target.origin === "harvest";
+      // Glean may cite the section as evidence, but not as its author's own words: it can say an AI decided
+      const off = target.origin === "trace" ? [] : copiedRanges(s.text, altered);
+      return [
+        s.id,
+        {
+          ...s,
+          off,
+          uncitable: harvest ? off : [],
+          unquotable: harvest && offLimits(s.text, altered) === null,
+        },
+      ];
     }),
   );
   const copied = (ref: string, quote: string) =>
@@ -398,9 +409,9 @@ export async function checkRecord(
           );
           return [];
         }
-        const span = cited(s.text, e.quote, s.off);
+        const span = cited(s.text, e.quote, s.uncitable);
         if (!span) {
-          if (onlyCopied(s, e.quote)) {
+          if (onlyCopied({ text: s.text, off: s.uncitable }, e.quote)) {
             errors.push(`${key}: ${copied(e.source, e.quote)}`);
             return [];
           }

@@ -117,6 +117,17 @@ Claude Code と Codex の両方から呼べ、使い方と制限が文書で読�
   - 結果: red（別の作業ツリーで T07 のコードに新しいテストを当てて）: `node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/pr-section.test.ts` → 11 件が失敗（文言の変更だけで落ちるものを含む）
   - 結果: `bun run check`, `bun run bundle`, `bun run unit`, `bun run sql:live`, `bun run hooks:live`, `bun run codex-trust:live`, `bun run acceptance` → すべて終了コード 0（verify の各部を分けて実行）
 
+- [x] T09: glean が下書きの部分を持ち主の発言として扱わないようにする
+  - 種別: 修正
+  - 計画: S1
+  - 依存: T08（目印が欠けた本文の扱いを使う）
+  - 変更: `server/src/pr-section.ts`, `server/src/own-words.ts`, `server/src/record.ts`, `server/src/glean.ts`, `server/test/pr-harvest.test.ts`, `plugin/skills/glean/SKILL.md`, `docs/limitations.md`, `docs/ja/limitations.md`, `.agents/skills/knowledge-schema/SKILL.md`
+  - red: `cd server && node --test --test-name-pattern="never the owner" test/pr-harvest.test.ts` → 下書きの言葉での adopt が通って失敗
+  - 完了条件: `mise exec -- bun run verify` → 終了コード 0
+  - コミット: `fix(glean): never take a copied section as the owner's words (T09)`
+  - 結果: red（別の作業ツリーで T08 のコードに新しいテストを当てて）: `node --test --test-name-pattern="never the owner" test/pr-harvest.test.ts` → 下書きの言葉での adopt が通って失敗
+  - 結果: `bun run check`, `bun run bundle`, `bun run unit`, `bun run sql:live`, `bun run hooks:live`, `bun run codex-trust:live`, `bun run acceptance` → すべて終了コード 0（verify の各部を分けて実行）
+
 ## 記録
 
 - 2026-12-29 / T02 / 変更欄を `extract.ts` から `glean.ts`, `pr-section.ts` に替えた / harvest が節の外の 2 つ目以降の一致を保存するようになり、glean の撤回が引用の最初の一致だけを探すと対象を見つけられないため。引用を受け付ける条件は変えていない
@@ -124,3 +135,4 @@ Claude Code と Codex の両方から呼べ、使い方と制限が文書で読�
 - 2026-12-29 / T04 / 変更欄に `pr-section.ts` と `export.ts` を足した / 目印かどうかの判定と、key から記録を引く処理・フェンスを export と共有するため。export の返答は変えていない
 - 2026-12-29 / T07 / Codex が 2c44d785..a2f80c55 をレビューし 6 件を指摘、6 件とも採用した / T07 を足した。同名のブランチの件は読んだだけの指摘だったので、テストで再現を確かめた
 - 2026-12-29 / T08 / `/sphica:review full`、配布物のレビュー、Codex の全差分レビューの指摘をまとめて直した。T07 で足した NUL の確認が括弧を欠き、別プロジェクトの記録で下書きを止めていた / 個別に継ぎ足さず、伏せ字で変わる記録は断る、伏せ字か切り詰めで目印が欠けた本文は丸ごと断る、の 2 つにまとめた
+- 2026-12-29 / T09 / 全差分のレビューで、囲みなしで貼った下書きを glean の adopt に引用すると AI の決定が持ち主の決定に変わると分かった / 持ち主の Go を取り直し、plan の S1 と「変えないもの」を直した
