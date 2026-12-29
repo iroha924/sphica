@@ -169,6 +169,7 @@ const loadedInstructions = (receipts: string) =>
 export const SPHICA_TOOLS = [
   "export",
   "overview",
+  "pr_notes",
   "read",
   "review_check",
   "review_select",

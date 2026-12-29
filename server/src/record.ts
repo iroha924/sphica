@@ -9,8 +9,9 @@ import type { DB } from "./db-types.ts";
 import { iso, type Reads } from "./db.ts";
 import { replaceable } from "./judge.ts";
 import { EVIDENCE_ROLES, OPTION_OUTCOMES, STANCES, UNIT_KINDS, WORK_STATUSES } from "./knowledge.ts";
-import { locate, type OwnWords, ownWords, refused } from "./own-words.ts";
+import { locate, type OwnWords, onlyCopied, ownWords, refused } from "./own-words.ts";
 import { inline } from "./panel.ts";
+import { copiedRanges, LOST_END, type ByteRange, offLimits } from "./pr-section.ts";
 import { firstState, type Hint, type Reconciled, reconcile } from "./reconcile.ts";
 import { preview } from "./reply-budget.ts";
 import {
@@ -176,7 +177,8 @@ export type Checked = {
 };
 
 /** The byte span of a quote that holds words, or null: a quote of only white space cites nothing */
-const cited = (body: string, quote: string) => (quote.trim() ? locate(body, quote) : null);
+const cited = (body: string, quote: string, off?: readonly ByteRange[]) =>
+  quote.trim() ? locate(body, quote, off) : null;
 
 /**
  * Why a dead end's command anchor cannot be kept, or null. Delivery matches it word for word, so it needs a program and one more word;
@@ -327,6 +329,8 @@ export async function checkRecord(
             "author_login",
             "author_association",
             "text",
+            "truncated",
+            "redacted",
             "external_id",
             "session_id",
             "turn_id",
@@ -336,12 +340,25 @@ export async function checkRecord(
           .where("id", "in", [...refs])
           .execute()
       : []
-    ).map((s) => [s.id, s]),
+    ).map((s) => {
+      // A pull request can carry a section pr_notes drafted: quoted by harvest, its records would come back as new ones
+      const altered = Boolean(s.truncated || s.redacted);
+      const harvest = target.origin === "harvest";
+      // Glean may cite the section as evidence, but not as its author's own words: it can say an AI decided
+      const off = target.origin === "trace" ? [] : copiedRanges(s.text, altered);
+      const lost = off.length > 0 && offLimits(s.text, altered) === null;
+      return [s.id, { ...s, off, uncitable: harvest ? off : [], lost, unquotable: harvest && lost }];
+    }),
   );
+  const copied = (ref: string, quote: string) =>
+    sources.get(Number(ref.slice(1)))?.lost
+      ? `${ref}: ${LOST_END}`
+      : `the quote in ${ref} is only in a "Sphica records" section, which copies records already saved; quote words outside it, or leave this out: "${head(quote, 80)}"`;
   for (const r of refs) {
     if (!sources.has(r)) errors.push(`s${r}: not a source of this project`);
     else if (target.sources && !target.sources.includes(r))
       errors.push(`s${r}: not a source of this run (cite the sources record_context lists)`);
+    else if (sources.get(r)?.unquotable) errors.push(`s${r}: ${LOST_END}`);
   }
 
   const linked = [
@@ -384,8 +401,12 @@ export async function checkRecord(
           );
           return [];
         }
-        const span = cited(s.text, e.quote);
+        const span = cited(s.text, e.quote, s.uncitable);
         if (!span) {
+          if (onlyCopied({ text: s.text, off: s.uncitable }, e.quote)) {
+            errors.push(`${key}: ${copied(e.source, e.quote)}`);
+            return [];
+          }
           quarantine.push(`quote not found in ${e.source}: "${head(e.quote, 80)}"`);
           return [];
         }
@@ -418,7 +439,9 @@ export async function checkRecord(
           ? `${at} must quote the owner; ${q.source} is by ${s.author_login ?? s.author_kind}`
           : said.refused === "missing"
             ? `${at} not found in ${q.source}: "${head(q.quote, 80)}"`
-            : `${at} in ${q.source} is quoted or in a code block, so it is someone else's words; quote the owner's own`,
+            : said.refused === "copied"
+              ? `${at}: ${copied(q.source, q.quote)}`
+              : `${at} in ${q.source} is quoted or in a code block, so it is someone else's words; quote the owner's own`,
       );
       return null;
     };
@@ -470,6 +493,7 @@ export async function checkRecord(
           );
         else if (words.refused === "missing")
           quarantine.push(`adoption quote not found in ${a.source}: "${head(a.quote, 80)}"`);
+        else if (words.refused === "copied") errors.push(`${key}: adoption: ${copied(a.source, a.quote)}`);
         // Words in quotation marks are reported, whoever writes them: an owner pasting what someone wrote, or the AI repeating it
         else
           problems.push(

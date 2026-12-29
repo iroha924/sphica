@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // Keeps the acceptance cases for the 0.5.0 rebuild well formed: counts per layer, unique ids, references that resolve, and quotes that
-// really occur in the synthetic world. Only the cases listed in DELIBERATE_MISSING quote text that is not there, on purpose.
+// really occur in the synthetic world. Only the cases listed in DELIBERATE_MISSING quote text the world does
+// not hold, on purpose (glean-20 and notes-02 quote a draft the case itself pastes).
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -20,17 +21,18 @@ const PER_LAYER = {
   retrieval: 19,
   injection: 36,
   review: 8,
-  glean: 19,
+  glean: 20,
   forget: 1,
   asked: 2,
-  overview: 8,
+  overview: 9,
+  notes: 2,
   export: 1,
   fields: 1,
   paging: 3,
   reconcile: 12,
   agent: 15,
 };
-const DELIBERATE_MISSING = new Set(["capture-04", "glean-03"]);
+const DELIBERATE_MISSING = new Set(["capture-04", "glean-03", "glean-20", "notes-02"]);
 
 test("the acceptance set has the agreed number of cases per layer and unique ids", () => {
   const { cases } = loadAcceptance();
@@ -60,7 +62,7 @@ test("case and setup references resolve", () => {
     }
 });
 
-test("quoted evidence occurs in its source, except in the cases that test a missing quote", () => {
+test("quoted evidence occurs in its source, except in the cases listed as missing it", () => {
   const { cases, setups, world } = loadAcceptance();
   const missing = quoteSources(world, cases, setups).filter((q) => !q.found);
   assert.deepEqual([...new Set(missing.map((q) => q.caseId))].sort(), [...DELIBERATE_MISSING].sort());

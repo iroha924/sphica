@@ -20,7 +20,9 @@
     "inject": "run the delivery hook for an event (session_start | pre_edit | pre_read | prompt), or a sequence of them in one session, and capture each additional context",
     "review_select": "run the decision-check selection for a diff and return the applicable units and the lane state",
     "as_of": "export the evaluation snapshot as of a time and query it",
-    "overview": "call the MCP overview tool (view live, look, delivery, or why with a path) in the temp repository",
+    "overview": "call the MCP overview tool (view live, look, delivery, change, or why with a path) in the temp repository",
+    "branch": "commit what is there as the main branch, then a change to one file on a branch of its own",
+    "pr_notes": "draft the chosen records for a pull request body, as the read server's pr_notes tool does; with paste_into, the pull request's body carries the draft from then on",
     "export": "check the save path and build the export document of the chosen decisions, as the read server's export tool does",
     "set_remote": "point the temp repository's origin at another spelling of its remote, or at another remote",
     "register_remote": "point the temp repository's origin at another remote and run init there"
@@ -5051,6 +5053,73 @@
       ]
     },
     {
+      "id": "glean-20",
+      "layer": "glean",
+      "lang": "ja",
+      "summary": "The owner's pull request carrying a draft of saved records does not adopt anything with the draft's words",
+      "given": [
+        {
+          "case": "capture-01"
+        },
+        {
+          "case": "capture-07"
+        },
+        {
+          "session": {
+            "id": "s-ja-glean3",
+            "at": "2026-03-19T12:00:00+09:00",
+            "turns": [
+              {
+                "owner": "メモの件を記録しておいて。",
+                "assistant": "",
+                "edits": []
+              }
+            ]
+          }
+        },
+        {
+          "pr_notes": {
+            "records": ["trace:s-ja-storage/storage"],
+            "paste_into": 12
+          }
+        },
+        {
+          "harvest": {
+            "pr": 12,
+            "record": {
+              "units": []
+            }
+          }
+        }
+      ],
+      "when": {
+        "glean": {
+          "session": "s-ja-glean3",
+          "record": {
+            "ops": [
+              {
+                "op": "adopt",
+                "unit": "harvest:15/csv-no-notes",
+                "source": "pr:12#body",
+                "quote": "保存先は SQLite の 1 ファイルにする"
+              }
+            ]
+          }
+        }
+      },
+      "then": [
+        {
+          "save_refused_contains": "only in a \"Sphica records\" section"
+        },
+        {
+          "adoption_count": {
+            "of": "harvest:15/csv-no-notes",
+            "count": 0
+          }
+        }
+      ]
+    },
+    {
       "id": "overview-01",
       "layer": "overview",
       "lang": "ja",
@@ -5317,6 +5386,114 @@
             "\nComplete."
           ],
           "overview_lacks": ["trace:s-ja-storage/storage"]
+        }
+      ]
+    },
+    {
+      "id": "overview-09",
+      "layer": "overview",
+      "lang": "ja",
+      "summary": "The records behind a branch are those made for the files it committed since it left the main branch",
+      "given": [
+        {
+          "case": "capture-01"
+        },
+        {
+          "branch": {
+            "path": "src/db.ts",
+            "append": "// work\n"
+          }
+        }
+      ],
+      "when": {
+        "overview": {
+          "view": "change"
+        }
+      },
+      "then": [
+        {
+          "overview_contains": [
+            "Records behind the 1 file committed from",
+            "## Decisions and constraints made for a changed file (1)\n### trace:s-ja-storage/storage (u",
+            "Files: \"src/db.ts\"",
+            "\nComplete."
+          ],
+          "overview_lacks": ["More follow", "じゃなくて"]
+        }
+      ]
+    },
+    {
+      "id": "notes-01",
+      "layer": "notes",
+      "lang": "ja",
+      "summary": "The draft for a pull request shows the decision, its reason, and the option turned down, and none of the words it was taken from",
+      "given": [
+        {
+          "case": "capture-01"
+        }
+      ],
+      "when": {
+        "pr_notes": {
+          "records": ["trace:s-ja-storage/storage"]
+        }
+      },
+      "then": [
+        {
+          "notes_contains": [
+            "\n[sphica records: begin]\n1. decision do, the owner's decision: storage (u",
+            "   text: 保存先は SQLite の 1 ファイルにする",
+            "   why: 各ユーザーに DB サーバーを立てさせたくない",
+            "   - rejected: Postgres\n     because: 各ユーザーにサーバーの運用が要る",
+            "\n[sphica records: end]\n"
+          ],
+          "notes_lacks": ["じゃなくて", "s-ja-storage", "SQLite\n   - chosen"]
+        }
+      ]
+    },
+    {
+      "id": "notes-02",
+      "layer": "notes",
+      "lang": "ja",
+      "summary": "Harvesting the pull request the draft was pasted into saves nothing that quotes the draft",
+      "given": [
+        {
+          "case": "capture-01"
+        },
+        {
+          "pr_notes": {
+            "records": ["trace:s-ja-storage/storage"],
+            "paste_into": 12
+          }
+        }
+      ],
+      "when": {
+        "harvest": {
+          "pr": 12,
+          "refused": true,
+          "record": {
+            "units": [
+              {
+                "key": "again",
+                "kind": "dead_end",
+                "text": "保存先は SQLite の 1 ファイルにする",
+                "evidence": [
+                  {
+                    "source": "pr:12#body",
+                    "quote": "保存先は SQLite の 1 ファイルにする",
+                    "role": "states"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "then": [
+        {
+          "save_refused_contains": "only in a \"Sphica records\" section"
+        },
+        {
+          "no_unit": "harvest:12/again"
         }
       ]
     },

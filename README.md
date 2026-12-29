@@ -111,6 +111,7 @@ In Claude Code (in Codex, write `$sphica:` instead of `/sphica:`):
 | `/sphica:harvest <number>` | Record what a GitHub pull request decided |
 | `/sphica:glean` | Add evidence you found later to existing records |
 | `/sphica:why <file> [symbol]` | Show the decisions behind a file, with the words they came from |
+| `/sphica:pr-notes` | Draft the decisions behind your branch, for you to paste into its pull request |
 | `/sphica:review` | Review a change, and check it against past decisions |
 | `/sphica:forget` | Remove messages and other sources that should not have been kept |
 | `/sphica:export` | Write decisions you pick to a Markdown file to share |

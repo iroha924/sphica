@@ -47,9 +47,24 @@ export type Reads = Pick<ReadonlyKysely<DB>, "selectFrom" | "fn" | "dynamic">;
  * A number that changes when another connection commits anything, the same as long as nothing was: equal before and after several reads,
  * they saw one moment. The reader's authorizer allows this pragma and refuses a transaction.
  */
-export async function dataVersion(db: Reads): Promise<number> {
+async function dataVersion(db: Reads): Promise<number> {
   const r = await sql<{ data_version: number }>`pragma data_version`.execute(db as Kysely<DB>);
   return Number(r.rows[0]?.data_version);
+}
+
+/** Times a read is made again when something is written meanwhile, before it gives up. Every captured message is a write */
+const TRIES = 5;
+
+/** What a read of several statements found with nothing written in between, so it is of one moment, or null when writes kept coming. */
+export async function oneMoment<T>(db: Reads, read: () => Promise<T>): Promise<T | null> {
+  let version = await dataVersion(db);
+  for (let i = 0; i < TRIES; i++) {
+    const found = await read();
+    const now = await dataVersion(db);
+    if (now === version) return found;
+    version = now;
+  }
+  return null;
 }
 
 /** A read-only connection, used by the read MCP server, the delivery hooks, and the projects in `doctor`. */

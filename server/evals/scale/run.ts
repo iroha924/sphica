@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // How long each delivery hook (the bundled deliver.js, a fresh process per call as the hosts run it), capture's drain, overview's delivery
-// view over a 90-day log, and its why view of a file many decisions name take as records grow. Every reply is checked for what it must hold, so one that fails quietly never passes as fast.
-// node server/evals/scale/run.ts [--sizes 359,1000] [--no-stress] [--no-drain] [--no-delivery-view] [--no-why-view]; timings belong to the machine printed first.
+// view over a 90-day log, its why view of a file many decisions name, and its change view of a branch of many files take as records grow. Every reply is checked for what it must hold, so one that fails quietly never passes as fast.
+// node server/evals/scale/run.ts [--sizes 359,1000] [--no-stress] [--no-drain] [--no-delivery-view] [--no-why-view] [--no-change-view]; timings belong to the machine printed first.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -762,6 +762,67 @@ async function whyView(): Promise<Row[]> {
   }
 }
 
+/** A branch that changed many files, in a project with many records, few of them tied to one of those files */
+const CHANGE = { files: 3000, records: 10_000, tied: 500 } as const;
+
+/** overview's view change of that branch: its first page, from a fresh server */
+async function changeView(): Promise<Row> {
+  const db = tempDb();
+  const files = Array.from({ length: CHANGE.files }, (_, i) => `src/new/${i}.ts`);
+  const repo = checkout(files, "x\n");
+  const problems = new Set<string>();
+  const times: number[] = [];
+  try {
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+        stdio: "ignore",
+      });
+    git("add", "-A");
+    git("commit", "-q", "-m", "work");
+    const p = project(db, KEY);
+    manyAdopted(db, p, CHANGE.records, (i) => ({
+      key: `change/${i}`,
+      kind: "decision",
+      stance: "do",
+      anchor: { path: i < CHANGE.tied ? `src/new/${i}.ts` : `src/old/${i}.ts` },
+    }));
+    for (let r = 0; r < RUNS; r++) {
+      const client = new Client({ name: "scale", version: "0" });
+      await client.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [MCP],
+          env: { PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, SPHICA_DB: db.file },
+          stderr: "ignore",
+        }),
+      );
+      try {
+        const start = performance.now();
+        const got = await client.callTool({ name: "overview", arguments: { view: "change", cwd: repo } });
+        times.push(performance.now() - start);
+        const text = (got.content as { text: string }[])[0]?.text ?? "";
+        if (got.isError) problems.add(`error: ${text.slice(0, 120)}`);
+        if (bytes(text) > READ_BUDGET) problems.add(`${bytes(text)} bytes`);
+        if (!text.includes(`made for a changed file (${CHANGE.tied})\n### `)) problems.add("no records");
+      } finally {
+        await client.close();
+      }
+    }
+    times.sort((a, b) => a - b);
+    if ((times.at(-1) ?? 0) > BAR_MS) problems.add(`over the ${BAR_MS} ms bar`);
+    return {
+      fixture: `${CHANGE.files} files changed, ${CHANGE.records} records`,
+      case: "overview change, first page",
+      median: Math.round(times[Math.floor(times.length / 2)] ?? 0),
+      max: Math.round(times.at(-1) ?? 0),
+      problems: [...problems],
+    };
+  } finally {
+    await db.done();
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+}
+
 const { values } = parseArgs({
   options: {
     sizes: { type: "string", default: "359,1000,3000,10000,30000" },
@@ -769,6 +830,7 @@ const { values } = parseArgs({
     "no-drain": { type: "boolean", default: false },
     "no-delivery-view": { type: "boolean", default: false },
     "no-why-view": { type: "boolean", default: false },
+    "no-change-view": { type: "boolean", default: false },
   },
 });
 const sizes = values.sizes.split(",").map(Number);
@@ -809,6 +871,7 @@ if (!values["no-delivery-view"]) {
 }
 
 if (!values["no-why-view"]) rows.push(...(await whyView()));
+if (!values["no-change-view"]) rows.push(await changeView());
 
 console.log("\n| fixture | case | median ms | max ms | problems |\n|---|---|---|---|---|");
 for (const r of rows)

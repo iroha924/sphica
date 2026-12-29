@@ -20,6 +20,7 @@ import {
   repoOf,
   storeItems,
 } from "../src/github.ts";
+import { SECTION_BEGIN, SECTION_END } from "../src/pr-section.ts";
 import { readRefs } from "../src/read.ts";
 import { at, insert, plan, project, statements, type TempDb, tempDb } from "./temp-db.ts";
 
@@ -171,6 +172,24 @@ test("closing references inside HTML comments, or after one left open, are not r
   const started = Date.now();
   assert.deepEqual((await readPull(fake(`Fixes #14 ${"<!--".repeat(200_000)} Closes #15`), 7)).closes, [14]);
   assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+});
+
+// The words of an older record are not this pull request's: the issue it names is never fetched
+test("closing references inside a section of copied records are not read", async () => {
+  const section = `${SECTION_BEGIN}\n1. decision\n   text: closes #15\n${SECTION_END}`;
+  const asked: string[] = [];
+  const get: Get = (p, all) => {
+    asked.push(p);
+    return fake(`Fixes #14.\n${section}\nDone.`)(p, all);
+  };
+  assert.deepEqual((await readPull(get, 7)).closes, [14]);
+  assert.ok(!asked.some((p) => p.startsWith("issues/15")), asked.join(", "));
+  assert.deepEqual((await readPull(fake(`Fixes\n${section}\n#14`), 7)).closes, []);
+  // A comment left open before the section still hides what follows it
+  assert.deepEqual((await readPull(fake(`Fixes #14 <!--\n${section}\nCloses #15`), 7)).closes, [14]);
+  // Comments that open before the section and close inside it, and the other way round
+  const around = `Fixes <!--\n${SECTION_BEGIN}\n-->\nx\n<!--\n${SECTION_END}\n--> #14`;
+  assert.deepEqual((await readPull(fake(around), 7)).closes, []);
 });
 
 test("reads the body, comments, reviews, review comments with their position, commits, the merge, and closed issues", async () => {

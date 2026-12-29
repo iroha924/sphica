@@ -23,15 +23,20 @@ export const EXPORT_LIMITS = { records: 50, depth: 20, bytes: READ_BUDGET - 3 * 
 
 type Unit = Selectable<DB["unit"]>;
 
-/** A chosen record by key or `u<id>`, or why it cannot be exported. */
-async function chosen(db: Reads, projectId: number, ref: string): Promise<Unit | string> {
+/** A record of the project by key or `u<id>` */
+export function recordOf(db: Reads, projectId: number, ref: string): Promise<Unit | undefined> {
   const byId = /^u([1-9][0-9]{0,15})$/.exec(ref);
-  const u = await db
+  return db
     .selectFrom("unit")
     .selectAll()
     .where("project_id", "=", projectId)
     .where(byId ? "id" : "key", "=", byId ? Number(byId[1]) : ref)
     .executeTakeFirst();
+}
+
+/** A chosen record, or why it cannot be exported. */
+async function chosen(db: Reads, projectId: number, ref: string): Promise<Unit | string> {
+  const u = await recordOf(db, projectId, ref);
   if (!u) return "no such record in this project";
   if (u.kind !== "decision") return `a ${u.kind}, not a decision`;
   if (u.lifecycle !== "active") return `${u.lifecycle}, not active`;
@@ -138,7 +143,7 @@ async function lines(db: Reads, u: Unit): Promise<string[]> {
 }
 
 /** A fence longer than any run of backticks inside, so nothing in the block can close it. */
-function fenced(body: string[]): string {
+export function fenced(body: string[]): string {
   const text = body.join("\n");
   let longest = 0;
   for (const m of text.matchAll(/`+/g)) longest = Math.max(longest, m[0].length);

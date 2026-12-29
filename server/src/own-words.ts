@@ -5,6 +5,8 @@
 // It checks where the words sit (in the message, by a writer who may speak there, not only inside a quotation), never what they mean.
 // The quotation rule reads the message's own markup and is an approximation: unmarked pastes, indented code, nesting, and escapes pass.
 
+import { type ByteRange, sections } from "./pr-section.ts";
+
 const MAINTAINERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
 /** As much of a source row as tells whose words it holds. */
@@ -14,6 +16,8 @@ export type Said = {
   author_kind: string;
   author_association: string | null;
   text: string;
+  /** Byte ranges whose words are not the writer's own (pr-section.ts); none when left out */
+  off?: readonly ByteRange[];
 };
 
 /**
@@ -38,16 +42,41 @@ export type OwnWords<Route extends string = "owner_statement" | "explicit" | "ag
 /**
  * Why words do not carry authority: `event` the source is an event, `author` its writer may not speak here, `missing` the quote is not
  * in it, `block` the quote touches a block quote or fenced code, `inline` it stands right between two quotation marks, or runs into a
- * quotation with no word of the writer's left outside.
+ * quotation with no word of the writer's left outside, `copied` it is only in words copied from saved records.
  */
-export type NotOwn = { refused: "event" | "author" | "missing" | "block" | "inline" };
+export type NotOwn = { refused: "event" | "author" | "missing" | "block" | "inline" | "copied" };
 
 export const refused = (words: OwnWords | NotOwn): words is NotOwn => "refused" in words;
 
-/** The byte span of quote in text, or null. The first occurrence is taken, white space and all: what a quote may be is the caller's rule. */
-export function locate(body: string, quote: string): [number, number] | null {
-  const at = Buffer.from(body, "utf8").indexOf(Buffer.from(quote, "utf8"));
-  return at < 0 ? null : [at, at + Buffer.byteLength(quote, "utf8")];
+/**
+ * The byte span of quote in text, or null. The first occurrence clear of `off` is taken, white space and all: what a quote may be is the
+ * caller's rule.
+ */
+export function locate(body: string, quote: string, off: readonly ByteRange[] = []): [number, number] | null {
+  const text = Buffer.from(body, "utf8");
+  const words = Buffer.from(quote, "utf8");
+  for (let from = 0; ;) {
+    const at = text.indexOf(words, from);
+    if (at < 0) return null;
+    const end = at + words.length;
+    const hit = off.find(([a, b]) => at < b && end > a);
+    if (!hit) return [at, end];
+    // Every start before the range's end either touches it or was already passed
+    from = hit[1];
+  }
+}
+
+/**
+ * Whether the words stand only in the ranges off limits. Line breaks are compared as one kind: a source is shown with LF, so a
+ * quote copied from what was shown is not in a CRLF text byte for byte.
+ */
+export function onlyCopied(s: Pick<Said, "text" | "off">, quote: string): boolean {
+  if (!s.off?.length || !quote.trim() || locate(s.text, quote, s.off)) return false;
+  if (locate(s.text, quote)) return true;
+  const [body, words] = [s.text, quote].map((t) => t.replaceAll("\r\n", "\n")) as [string, string];
+  // All of the text can be off limits, with no section left to find in it
+  const all = s.off.some(([a, b]) => a === 0 && b === Buffer.byteLength(s.text, "utf8"));
+  return locate(body, words) !== null && (all || !locate(body, words, sections(body).spans));
 }
 
 /**
@@ -63,6 +92,9 @@ export function ownWords(
 ): OwnWords<"owner_statement" | "explicit" | "agent"> | NotOwn;
 export function ownWords(s: Said, quote: string, policy: "trusted"): OwnWords | NotOwn;
 export function ownWords(s: Said, quote: string, policy: Policy, agent = false): OwnWords | NotOwn {
+  const at = quote.trim() ? locate(s.text, quote, s.off) : null;
+  // Told before who wrote it: words copied from a record are no one's here
+  if (onlyCopied(s, quote)) return { refused: "copied" };
   if (policy === "maintainer" && s.kind === "pr_event") return { refused: "event" };
   const route =
     s.author_kind === "owner"
@@ -76,7 +108,6 @@ export function ownWords(s: Said, quote: string, policy: Policy, agent = false):
             : null;
   if (!route) return { refused: "author" };
   // White space alone is in every message and says nothing
-  const at = quote.trim() ? locate(s.text, quote) : null;
   if (!at) return { refused: "missing" };
   const quoted = notOwnWords(s.text, at[0], at[1]);
   if (quoted) return { refused: quoted };

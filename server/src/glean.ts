@@ -13,6 +13,7 @@ import { itemId } from "./github.ts";
 import { EVIDENCE_ROLES } from "./knowledge.ts";
 import { locate, type OwnWords, ownWords, refused } from "./own-words.ts";
 import { inline } from "./panel.ts";
+import { copiedRanges, LOST_END, offLimits } from "./pr-section.ts";
 import type { Hint } from "./reconcile.ts";
 import {
   anchorProblem,
@@ -331,7 +332,7 @@ export async function checkGlean(
   const source = async (ref: string) =>
     db
       .selectFrom("source")
-      .select(["id", "kind", "author_kind", "author_association", "text"])
+      .select(["id", "kind", "author_kind", "author_association", "text", "truncated", "redacted"])
       .where("project_id", "=", target.projectId)
       .where("id", "=", Number(ref.slice(1)))
       .executeTakeFirst();
@@ -350,11 +351,13 @@ export async function checkGlean(
   };
   // Words that carry authority: found in the source, by a writer who may speak here, and not only a quotation
   const own = async (ref: string, q: string, policy: "owner" | "maintainer", what: string, who: string) => {
-    const s = await source(ref);
-    if (!s) {
+    const found = await source(ref);
+    if (!found) {
       errors.push(`${what}: ${ref} is not a source of this project`);
       return null;
     }
+    const altered = Boolean(found.truncated || found.redacted);
+    const s = { ...found, off: copiedRanges(found.text, altered) };
     const words = policy === "owner" ? ownWords(s, q, "owner") : ownWords(s, q, "maintainer");
     if (!refused(words)) return words;
     errors.push(
@@ -364,7 +367,11 @@ export async function checkGlean(
           ? `${what}: the merge does not adopt a proposal`
           : words.refused === "author"
             ? `${what}: ${who}`
-            : `${what}: the quote in ${ref} is quoted or in a code block, so it is someone else's words; quote the writer's own`,
+            : words.refused === "copied"
+              ? offLimits(s.text, altered) === null
+                ? `${what}: ${ref}: ${LOST_END}`
+                : `${what}: the quote in ${ref} is only in a "Sphica records" section, which copies records already saved, so it is not the writer's own words; quote words outside it`
+              : `${what}: the quote in ${ref} is quoted or in a code block, so it is someone else's words; quote the writer's own`,
     );
     return null;
   };
@@ -611,8 +618,16 @@ export async function checkGlean(
       const spans = [...new Map(live.map((l) => [`${l.span_start}:${l.span_end}`, l])).values()];
       if (op.quote !== undefined) {
         const got = await span(op.source, op.quote, what);
-        const hit = got && spans.find((l) => l.span_start === got.at[0] && l.span_end === got.at[1]);
-        if (hit) retracts = [hit.span_start, hit.span_end];
+        // By its words, not by their first place in the source: harvest cites a later one when the first is in a section it may not quote
+        const text = Buffer.from(got?.s.text ?? "", "utf8");
+        const [hit, ...others] = spans.filter(
+          (l) => text.subarray(l.span_start, l.span_end).toString("utf8") === op.quote,
+        );
+        if (hit && others.length)
+          errors.push(
+            `${what}: ${others.length + 1} pieces of ${noun} quote those words at different places of ${op.source}, and which one is meant cannot be told; when the whole record is wrong, withdraw it instead`,
+          );
+        else if (hit) retracts = [hit.span_start, hit.span_end];
         else if (got) errors.push(`${what}: no live ${noun} of ${op.source} quotes that`);
       } else if (spans.length > 1)
         errors.push(`${what}: ${spans.length} pieces of ${noun} cite ${op.source}; add quote to say which`);
