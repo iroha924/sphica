@@ -19,6 +19,7 @@ import { HOSTS, LIFECYCLES, sessionId, UNIT_KINDS } from "./knowledge.ts";
 import { liveOverview, lookCursor, lookOverview } from "./overview.ts";
 import { inline } from "./panel.ts";
 import { ROOT, versionAt } from "./plugin.ts";
+import { NOTES_LIMITS, prNotes } from "./pr-notes.ts";
 import { hostWorkspace, identify, projectId } from "./project.ts";
 import { readRefs } from "./read.ts";
 import { repoPath } from "./record.ts";
@@ -346,6 +347,38 @@ server.registerTool(
       const built = await exportDecisions(db, p.id, p.name, a.records);
       if ("error" in built) return text(built.error, true);
       return text(exportReply(where, built.document));
+    } catch (e) {
+      return text(`Sphica unavailable: ${head(reason(e), 300)}`, true);
+    }
+  },
+);
+
+server.registerTool(
+  "pr_notes",
+  {
+    title: "Draft the chosen records for a pull request body",
+    description:
+      "Only for the pr-notes Skill, after the owner chose the records. Returns a draft to paste into a pull request body: each chosen active " +
+      "decision, constraint, or dead end with its reason, scope, the options turned down, and whose decision it is, without any quoted words. " +
+      "It sends nothing and writes no file. Returns why when nothing can be drafted.",
+    inputSchema: z
+      .object({
+        records: z
+          .array(z.string().min(1).max(300))
+          .min(1)
+          .max(NOTES_LIMITS.records)
+          .describe("Keys or u<id> of the records the owner chose, in the order to show them"),
+        cwd: CWD,
+      })
+      .strict(),
+    annotations: READ_ONLY,
+  },
+  async (a, ctx) => {
+    try {
+      const p = await projectOf(a.cwd, ctx.mcpReq._meta);
+      if (typeof p === "string") return text(`Nothing was drafted: ${p}`, true);
+      const made = await prNotes(db, p.id, a.records);
+      return "error" in made ? text(made.error, true) : text(made.text);
     } catch (e) {
       return text(`Sphica unavailable: ${head(reason(e), 300)}`, true);
     }

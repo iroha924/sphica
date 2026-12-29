@@ -71,13 +71,15 @@ base: main
   - 結果: red（実装を元に戻して）: `node --test test/pr-harvest.test.ts test/github.test.ts test/pr-section.test.ts` → 上の 5 件が失敗
   - 結果: `node --test test/pr-harvest.test.ts test/github.test.ts test/pr-section.test.ts test/extract.test.ts test/record.test.ts test/reconcile.test.ts test/own-words-sites.test.ts test/own-words.test.ts` → 192 件合格
 
-- [ ] T04: 選んだ記録の下書きを `pr_notes` で返す
+- [x] T04: 選んだ記録の下書きを `pr_notes` で返す
   - 種別: 追加
   - 計画: S3
   - 依存: T01（目印と closing keyword の正規表現が要る）, T03（書き込みがあれば作り直す共通の関数が要る）
-  - 変更: `server/src/pr-notes.ts`, `server/src/mcp.ts`, `server/test/pr-notes.test.ts`, `server/test/pr-harvest.test.ts`, `server/test/plugin.test.ts`, `server/evals/cloud/canary-check.ts`
+  - 変更: `server/src/pr-notes.ts`, `server/src/pr-section.ts`, `server/src/export.ts`, `server/src/mcp.ts`, `server/test/pr-notes.test.ts`, `server/test/pr-harvest.test.ts`, `server/test/plugin.test.ts`, `server/evals/cloud/canary-check.ts`
   - 完了条件: `cd server && node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/plugin.test.ts` → 全件合格。引用と発言者名が出ない、偽の目印と容量超過は全体が失敗、`pr_notes` の返答をそのまま貼った PR の harvest で引用が断られる
   - コミット: `feat(mcp): draft a pull request section from chosen records with pr_notes (T04)`
+  - 結果: `node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/plugin.test.ts test/export.test.ts` → 98 件合格
+  - 結果: `bun run check` → 終了コード 0
 
 ## P3: 持ち主が呼べるようにする
 
@@ -95,3 +97,4 @@ Claude Code と Codex の両方から呼べ、使い方と制限が文書で読�
 
 - 2026-12-29 / T02 / 変更欄を `extract.ts` から `glean.ts`, `pr-section.ts` に替えた / harvest が節の外の 2 つ目以降の一致を保存するようになり、glean の撤回が引用の最初の一致だけを探すと対象を見つけられないため。引用を受け付ける条件は変えていない
 - 2026-12-29 / T06 / Codex が P1 のコミット（2c44d785 まで）をレビューし 4 件を指摘、4 件とも再現を確かめて採用: 同じ文の 2 か所の根拠で違う方を撤回、切れた本文の引用が隔離で保存、採用できない人の PR で候補が保存、コメントが節をまたぐと別の issue に関連付く / T06 を足した
+- 2026-12-29 / T04 / 変更欄に `pr-section.ts` と `export.ts` を足した / 目印かどうかの判定と、key から記録を引く処理・フェンスを export と共有するため。export の返答は変えていない

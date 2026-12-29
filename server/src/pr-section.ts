@@ -8,6 +8,9 @@
 export const SECTION_BEGIN = "[sphica records: begin]";
 export const SECTION_END = "[sphica records: end]";
 
+/** Whether a line is read as one end of a section, whatever white space stands beside it */
+export const isMarker = (line: string): boolean => [SECTION_BEGIN, SECTION_END].includes(line.trim());
+
 /** A byte range, end excluded */
 export type ByteRange = readonly [start: number, end: number];
 

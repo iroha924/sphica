@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { bindOwner } from "../src/admin.ts";
 import { beginGlean, beginHarvest, checkText, saveText } from "../src/extract.ts";
 import type { Get } from "../src/github.ts";
+import { prNotes } from "../src/pr-notes.ts";
 import { SECTION_BEGIN, SECTION_END } from "../src/pr-section.ts";
 import { message, project, type TempDb, tempDb } from "./temp-db.ts";
 
@@ -259,4 +260,35 @@ test("glean: a retraction whose words stand at two cited places is refused", () 
       db.owner.prepare("select count(*) as n from unit_evidence where retracted_at is null").get()?.n,
       2,
     );
+  }));
+
+// The whole way round: what pr_notes drafts, pasted as it is or without its fence, comes back as no new record
+test("harvest: a pull request carrying the draft of a saved record adds nothing from it", () =>
+  withPull(WORDS, "", async (db, p, id) => {
+    await saveText(db.ingest, id, p, null, { units: [decision(sourceOf(db, "pr_body"))] });
+    const made = await prNotes(db.reader, p, ["harvest:3/queue"]);
+    assert.ok("text" in made, JSON.stringify(made));
+    const draft = /^(`{3,})text\n[\s\S]*?^\1$/m.exec(made.text)?.[0] ?? "";
+    const line = /text: (.*)/.exec(draft)?.[1] ?? "";
+    assert.ok(line.length > 5, draft);
+    for (const [n, body] of [
+      [0, `Work.\n\n${draft}\n`],
+      [1, `Work.\n\n${draft.split("\n").slice(1, -1).join("\n")}\n`],
+    ] as const) {
+      const again = await beginHarvest(db.ingest, p, 3, pull(body));
+      const s = Number(db.owner.prepare("select max(id) as id from source where kind = 'pr_body'").get()?.id);
+      for (const unit of [
+        deadEnd(s, line),
+        decision(s, {
+          key: `again-${n}`,
+          evidence: [{ source: `s${s}`, quote: line, role: "states" }],
+          adoption: [],
+        }),
+      ]) {
+        const checked = await checkText(db.ingest, again.run, p, null, { units: [unit] });
+        assert.equal(checked.ok, false);
+        assert.match(checked.text, COPIED);
+      }
+      assert.equal(count(db), 1);
+    }
   }));

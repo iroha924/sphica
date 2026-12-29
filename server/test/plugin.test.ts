@@ -958,6 +958,7 @@ test("MCP server instructions keep their rules in the first 512 characters and f
     assert.deepEqual(tools.map((t) => t.name).sort(), [
       "export",
       "overview",
+      "pr_notes",
       "read",
       "review_check",
       "review_select",
@@ -973,6 +974,12 @@ test("MCP server instructions keep their rules in the first 512 characters and f
     });
     assert.match(JSON.stringify(r.content), /not in a registered project/);
     assert.equal(r.isError, true);
+    const n = await client.callTool({
+      name: "pr_notes",
+      arguments: { records: ["u1"], cwd: "/nonexistent" },
+    });
+    assert.match(JSON.stringify(n.content), /Nothing was drafted: .*not in a registered project/);
+    assert.equal(n.isError, true);
   } finally {
     await client.close();
   }
@@ -1034,6 +1041,7 @@ test("both MCP servers list each tool's arguments and hints, and refuse an argum
   const want: Record<string, [string[], string[], boolean, boolean]> = {
     export: [["path", "records"], ["cwd", "path", "records"], true, false],
     overview: [["view"], ["after", "cwd", "days", "path", "symbol", "view"], true, false],
+    pr_notes: [["records"], ["cwd", "records"], true, false],
     read: [["refs"], ["cwd", "refs", "timeline"], true, false],
     review_check: [
       ["diff", "findings", "selection"],
@@ -1776,6 +1784,7 @@ test("every tool of both MCP servers refuses an unknown argument by name", async
     read: { refs: ["u1"] },
     export: { records: ["u1"], path: "docs/d.md" },
     overview: { view: "live" },
+    pr_notes: { records: ["u1"] },
     review_select: { diff: "x" },
     review_check: { diff: "x", findings: [], selection: "0123456789abcdef" },
     trace_pending: {},
