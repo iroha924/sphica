@@ -23,14 +23,15 @@ const PER_LAYER = {
   glean: 19,
   forget: 1,
   asked: 2,
-  overview: 8,
+  overview: 9,
+  notes: 2,
   export: 1,
   fields: 1,
   paging: 3,
   reconcile: 12,
   agent: 15,
 };
-const DELIBERATE_MISSING = new Set(["capture-04", "glean-03"]);
+const DELIBERATE_MISSING = new Set(["capture-04", "glean-03", "notes-02"]);
 
 test("the acceptance set has the agreed number of cases per layer and unique ids", () => {
   const { cases } = loadAcceptance();

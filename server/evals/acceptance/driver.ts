@@ -15,6 +15,7 @@ import { checkAnchor } from "../../src/anchors.ts";
 import { askedBefore, askedText } from "../../src/asked.ts";
 import { callerOf } from "../../src/caller.ts";
 import { flush, observeRecordCall, onHook } from "../../src/capture.ts";
+import { branchChange, changeOverview } from "../../src/change.ts";
 import type { DB } from "../../src/db-types.ts";
 import { connectWriter, openWriter } from "../../src/db-write.ts";
 import { inTransaction, openReader } from "../../src/db.ts";
@@ -34,6 +35,7 @@ import { applyForget, previewForget } from "../../src/forget.ts";
 import { gh } from "../../src/github.ts";
 import { type Host, sessionId } from "../../src/knowledge.ts";
 import { liveOverview, lookOverview } from "../../src/overview.ts";
+import { prNotes } from "../../src/pr-notes.ts";
 import { identify } from "../../src/project.ts";
 import { questionOf } from "../../src/question.ts";
 import { readRefs, readUnit } from "../../src/read.ts";
@@ -171,7 +173,15 @@ export async function createDriver(world: World): Promise<Driver> {
   const edited = new Set<number>();
   let signedIn: string | null = null;
   const ghState = path.join(dir, "gh-world.json");
-  const writeGh = () => fs.writeFileSync(ghState, JSON.stringify({ world, edited: [...edited], signedIn }));
+  /** What a pull request's author pasted at the end of its body, by its number */
+  const pasted = new Map<number, string>();
+  const writeGh = () => {
+    const pulls = world.pulls.map((p) => ({
+      ...p,
+      body: pasted.has(p.number) ? `${p.body}\n\n${pasted.get(p.number)}\n` : p.body,
+    }));
+    fs.writeFileSync(ghState, JSON.stringify({ world: { ...world, pulls }, edited: [...edited], signedIn }));
+  };
   writeGh();
   fs.mkdirSync(path.join(dir, "bin"));
   fs.writeFileSync(path.join(dir, "bin", "gh"), fakeGh(ghState), { mode: 0o755 });
@@ -266,6 +276,8 @@ export async function createDriver(world: World): Promise<Driver> {
   let overview = "";
   /** The document the last export built. */
   let exported = "";
+  /** The reply of the last pr_notes. */
+  let notes = "";
   const exportOf = async (records: string[], at: string) => {
     const where = exportPath(repo, at);
     if ("error" in where) return where;
@@ -723,7 +735,7 @@ export async function createDriver(world: World): Promise<Driver> {
       }
       if (step.overview && typeof step.overview === "object") {
         const o = step.overview as {
-          view: "live" | "look" | "delivery" | "why";
+          view: "live" | "look" | "delivery" | "why" | "change";
           path?: string;
           symbol?: string;
           after?: number | string;
@@ -740,6 +752,12 @@ export async function createDriver(world: World): Promise<Driver> {
           overview = "text" in page ? page.text : page.error;
           return;
         }
+        if (o.view === "change") {
+          const change = branchChange(repo);
+          const page = "error" in change ? change : await changeOverview(db(), await projectId(), change);
+          overview = "text" in page ? page.text : page.error;
+          return;
+        }
         overview =
           o.view === "live"
             ? await liveOverview(db(), await projectId(), typeof o.after === "number" ? o.after : null)
@@ -751,6 +769,30 @@ export async function createDriver(world: World): Promise<Driver> {
                   repo,
                   typeof o.after === "string" ? o.after : undefined,
                 );
+        return;
+      }
+      if (step.branch && typeof step.branch === "object") {
+        const { path: rel, append } = step.branch as { path: string; append: string };
+        git("add", "-A");
+        git("commit", "-q", "--allow-empty", "-m", "before the branch");
+        git("update-ref", "refs/remotes/origin/main", "HEAD");
+        git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+        git("switch", "-q", "-c", "work");
+        fs.appendFileSync(path.join(repo, rel), append);
+        git("commit", "-q", "-a", "-m", "work");
+        return;
+      }
+      if (step.pr_notes && typeof step.pr_notes === "object") {
+        const n = step.pr_notes as { records: string[]; paste_into?: number };
+        const r = await prNotes(db(), await projectId(), n.records);
+        if (!("text" in r)) assert.fail(r.error);
+        notes = r.text;
+        if (n.paste_into !== undefined) {
+          const draft = /^(`{3,})text\n[\s\S]*?^\1$/m.exec(notes)?.[0];
+          assert.ok(draft, notes);
+          pasted.set(n.paste_into, draft);
+          writeGh();
+        }
         return;
       }
       if (step.export && typeof step.export === "object") {
@@ -1166,6 +1208,13 @@ export async function createDriver(world: World): Promise<Driver> {
           assert.ok(overview.includes(w), `overview lacks "${w}"\n${overview}`);
         for (const w of (e.overview_lacks ?? []) as string[])
           assert.ok(!overview.includes(w), `overview shows "${w}"\n${overview}`);
+        return;
+      }
+      if (Array.isArray(e.notes_contains) || Array.isArray(e.notes_lacks)) {
+        for (const w of (e.notes_contains ?? []) as string[])
+          assert.ok(notes.includes(w), `the draft lacks "${w}"\n${notes}`);
+        for (const w of (e.notes_lacks ?? []) as string[])
+          assert.ok(!notes.includes(w), `the draft shows "${w}"\n${notes}`);
         return;
       }
       if (Array.isArray(e.export_contains)) {

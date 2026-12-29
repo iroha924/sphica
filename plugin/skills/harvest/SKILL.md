@@ -34,7 +34,8 @@ as `cwd` to every tool.
    (an edited body becomes a new revision), and returns a `run` id bound to that pull request
 3. **Read**: `record_context` with the run. Each source is printed as `## s<N> <kind> <artifact> by <login> (<association>) <time>` followed by
    its text (`, the owner` follows the association for the owner's own account), then the project's live records. `(harvested before)` marks
-   sources an earlier harvest already looked at: what they decided may already be saved, so search before recording it again. Read all of it before writing:
+   sources an earlier harvest already looked at: what they decided may already be saved, so search before recording it again. A part between the lines
+   `[sphica records: begin]` and `[sphica records: end]` is a copy of records already saved: record nothing from it, and check refuses a quote of it. Read all of it before writing:
    when a page's last line says `call record_context with after: "..."`, call it again with that `after`, exactly as written, until a page names none
    (a source too long for a page says where `read` goes on)
 4. **Check**: `record_check` with the run and the record as `record`. The shape and fields are trace's ([../trace/SKILL.md](../trace/SKILL.md),

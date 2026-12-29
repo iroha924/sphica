@@ -113,6 +113,7 @@ Claude Code での書き方です。Codex では `/sphica:` を `$sphica:` に�
 | `/sphica:harvest <番号>` | GitHub の PR で決まったことを記録する |
 | `/sphica:glean` | あとから見つけた根拠を、今ある記録に足す |
 | `/sphica:why <ファイル> [関数名など]` | ファイルが今の形になった経緯を、元の発言付きで見せる |
+| `/sphica:pr-notes` | ブランチの変更の裏にある決定を、PR に貼れる下書きにする |
 | `/sphica:review` | 変更をレビューする。過去の決定と食い違っていないかも見る |
 | `/sphica:forget` | 残したくない発言などを消す |
 | `/sphica:export` | 選んだ決定を、共有用の Markdown に書き出す |

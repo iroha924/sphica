@@ -28,7 +28,14 @@
 
 - レビューの直前に渡すのは、作業ツリーと既定ブランチの差分に当たる判断です。レビューの対象が別の範囲（Codex の組み込みのレビューで選んだ commit や base ブランチ）でも変わりません。Codex で、エージェントがレビューの skill を単純な 1 つのコマンド以外で読んだとき（`cd` の後、パイプ越し、長いスクリプトの中）と、`codex exec --ephemeral` の実行の中の組み込みのレビューには、何も渡しません。
 
+## PR に載せる決定
+
+- `/sphica:pr-notes` は、最後に取得した `origin/HEAD` とブランチを比べます。別のブランチに向けた PR では、その PR に要らない記録も一覧に出ます。
+- まだ trace していない会話の決定は一覧に出ません。先に `/sphica:trace` を実行してください。
+- 下書きの囲みの中の `Closes #12` や `@名前` は、GitHub ではただの文字として表示されます。issue が閉じたり、相手に通知が届いたりするのも防げるかは確かめていません。記録が閉じると言っている issue は Skill が挙げるので、PR を作った後に確かめてください。
+- 下書きの最初か最後の行を消すと、`/sphica:harvest` は普通の文章として読みます。0.8.6 以前のバージョンは、下書きの部分を見分けられません。
+
 ## Codex の Skill
 
 - Codex の `$sphica:trace`・`$sphica:harvest`・`$sphica:glean` は、Codex がセッションのディレクトリを伝えてくれるときだけ書き込めます。今の Codex は伝えてくれます。伝わらないときは、書き込まずに理由を表示します。
-- Claude Code の `/sphica:memory-check` と `/sphica:why` が読み取りだけで済むのは、Skill がその回のあいだ書き込みのツール・Bash・サブエージェント・Sphica の記録のツールを外すからです（あなたが返信すると戻ります）。Codex には Skill がツールを外す仕組みが無いので、`$sphica:memory-check` と `$sphica:why` は本文の指示で読み取りだけにとどめます。
+- Claude Code の `/sphica:memory-check`・`/sphica:why`・`/sphica:pr-notes` が読み取りだけで済むのは、Skill がその回のあいだ書き込みのツール・Bash・サブエージェント・Sphica の記録のツールを外すからです（あなたが返信すると戻ります）。Codex には Skill がツールを外す仕組みが無いので、`$sphica:memory-check`・`$sphica:why`・`$sphica:pr-notes` は本文の指示で読み取りだけにとどめます。

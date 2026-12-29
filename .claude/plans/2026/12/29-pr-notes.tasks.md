@@ -85,13 +85,14 @@ base: main
 
 Claude Code と Codex の両方から呼べ、使い方と制限が文書で読める。
 
-- [ ] T05: `/sphica:pr-notes` の Skill と受け入れ試験、日英の文書を足す
+- [x] T05: `/sphica:pr-notes` の Skill と受け入れ試験、日英の文書を足す
   - 種別: 追加
   - 計画: S4
   - 依存: T02（harvest の Skill に書く「根拠にできない」の実装が要る）, T03（候補の表示が要る）, T04（下書きのツールが要る）
   - 変更: `plugin/skills/pr-notes/SKILL.md`, `plugin/skills/pr-notes/agents/openai.yaml`, `plugin/skills/harvest/SKILL.md`, `scripts/check-ai-config.mjs`, `server/evals/acceptance/cases.json`, `server/evals/acceptance/driver.ts`, `server/test/acceptance-cases.test.ts`, `README.md`, `README.ja.md`, `docs/features.md`, `docs/ja/features.md`, `docs/limitations.md`, `docs/ja/limitations.md`, `ARCHITECTURE.md`
   - 完了条件: `mise exec -- bun run verify` → 終了コード 0。受け入れ試験に、候補、下書き、下書きを貼った PR の harvest が入っている
   - コミット: `feat(plugin): add /sphica:pr-notes (T05)`
+  - 結果: `mise exec -- bun run verify` → 終了コード 0。受け入れ試験は 160 件合格（候補の overview-09、下書きの notes-01、下書きを貼った PR の harvest の notes-02 を含む）
 
 ## 記録
 

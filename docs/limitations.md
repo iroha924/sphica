@@ -28,7 +28,14 @@ English | [日本語](ja/limitations.md)
 
 - Before a review, Sphica compares your working tree with the default branch, whatever the review itself was given (a commit or a base branch in Codex's built-in review). In Codex, a review skill the agent reads in any other way than one plain command (after `cd`, through a pipe, inside a longer script) gets nothing, and neither does the built-in review of a `codex exec --ephemeral` run.
 
+## Decisions in a pull request
+
+- `/sphica:pr-notes` compares your branch with `origin/HEAD` as last fetched. For a pull request into another branch it lists more records than that pull request needs.
+- Decisions from a conversation not traced yet are not in the list. Run `/sphica:trace` first.
+- GitHub shows `Closes #12` or `@name` inside the draft's fence as plain text. Whether that also keeps GitHub from closing the issue or notifying the person has not been checked. The Skill names the issues a record says are closed, so check them once the pull request is open.
+- When the first or last line of the draft is removed, `/sphica:harvest` reads it as ordinary text. Version 0.8.6 and older do not know the section at all.
+
 ## Skills in Codex
 
 - In Codex, `$sphica:trace`, `$sphica:harvest`, and `$sphica:glean` can write only when Codex tells Sphica which directory the session is in. Current Codex does. When it does not, they write nothing and tell you why.
-- `/sphica:memory-check` and `/sphica:why` stay read-only in Claude Code because the Skill removes the write tools, Bash, subagents, and Sphica's record tools for its turn (they come back when you reply). Codex has no way for a Skill to remove tools, so `$sphica:memory-check` and `$sphica:why` keep to reading only by their instructions.
+- `/sphica:memory-check`, `/sphica:why`, and `/sphica:pr-notes` stay read-only in Claude Code because the Skill removes the write tools, Bash, subagents, and Sphica's record tools for its turn (they come back when you reply). Codex has no way for a Skill to remove tools, so `$sphica:memory-check`, `$sphica:why`, and `$sphica:pr-notes` keep to reading only by their instructions.

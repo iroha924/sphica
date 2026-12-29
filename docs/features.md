@@ -111,6 +111,16 @@ Ask what Sphica has been showing: `view: "delivery"` (with `days`, 1 to 90, 7 by
 
 `/sphica:export` writes the live decisions you pick, with the words quoted for them and the older decisions they replaced, to a Markdown file in your repository for people who do not run Sphica. You see the whole file before it is written, and it is never committed for you. One file holds about 29 KB, what a single reply to the agent carries whole; more decisions go into several files.
 
+### Decisions for a pull request
+
+`/sphica:pr-notes` (`$sphica:pr-notes` in Codex) drafts a section for a pull request body, so a reviewer can read what was decided and what was turned down on the way.
+
+1. It lists the decisions, constraints, and dead ends tied to the files your branch has committed since it left the main branch (`origin/HEAD`). Records tied to no file are found by search.
+2. You pick the ones to include.
+3. It shows a draft: for each record, what was decided, why, where it applies, when to revisit it, the options turned down and why, and whether you or an AI decided it. The words it came from are left out.
+
+You paste the draft yourself, after reading it: nothing is sent to GitHub. Paste it whole, with its fence and its first and last line. `/sphica:harvest` knows the section by those two lines and saves nothing from it, so the same decisions do not come back as new records.
+
 ### Rule text from records
 
 `/sphica:rules` drafts lines for CLAUDE.md, AGENTS.md, or `.claude/rules` from the constraints and decisions you pick, each marked with its record key so the overview flags it once the record changes. It never edits the file.
