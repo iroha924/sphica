@@ -147,6 +147,7 @@ test("a cut message keeps no part of a key or token that the cut splits", () => 
     ["one 16384-bit key", pem(12_416)],
     ["one key longer than 16 KiB", pem(20_480)],
     ["forty tokens", jwt.repeat(40)],
+    ["five 16384-bit keys", pem(12_416).repeat(5)],
     ["an end that is all keys", pem(3200).repeat(40)],
   ] as const)
     for (let off = 0; off < 4000; off += 200)
@@ -160,10 +161,19 @@ test("a cut message keeps no part of a key or token that the cut splits", () => 
         assert.doesNotMatch(kept, /\d/, `${name}, ${side}, offset ${off}`);
         assert.equal(got.truncated, true);
       }
-  // The words before the keys stay
-  const asked = fit(`Please fix this deploy.\n${pem(3200).repeat(6)}${rest}`);
-  assert.ok(asked.body.startsWith("Please fix this deploy.\n[redacted: private key]"));
-  assert.equal(asked.redacted, true);
+  // The words before the first secret and after the last one stay, however much masking shrinks the rest
+  const asked = "Please fix this deploy.\n";
+  for (const [name, secrets] of [
+    ["six keys", pem(3200).repeat(6)],
+    ["forty keys", pem(3200).repeat(40)],
+    ["one long value", `TLS_KEY=${"3".repeat(MAX_MESSAGE)}\n`],
+  ] as const) {
+    assert.ok(fit(`${asked}${secrets}${rest}`).body.startsWith(asked), `${name} after the words`);
+    assert.ok(fit(`${rest}\n${secrets}${asked}`).body.endsWith(asked), `${name} before the words`);
+  }
+  const masked = fit(`${asked}${pem(3200).repeat(6)}${rest}`);
+  assert.ok(masked.body.startsWith(`${asked}[redacted: private key]`));
+  assert.equal(masked.redacted, true);
 });
 
 // [input, fragment that must not remain]. Add each shape that reviews showed slipping through.

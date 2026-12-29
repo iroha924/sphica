@@ -142,12 +142,13 @@ export function current(raw: unknown): Spooled | null {
 /** Limit for one message. Beyond it only the start and end are kept (a huge log pasted by mistake never fills the database and index). */
 export const MAX_MESSAGE = 128 * 1024;
 const KEEP = 8 * 1024;
+// Longer than the largest private key in use (RSA 16384 bits, about 12.4 KB)
+const EDGE = 16 * 1024;
 
 /**
- * Fits the size and masks keys. **Masking runs only on the two ends** — never run regexes over the whole of a huge input.
- * A key or token split where the reading stopped is not masked, and masking shrinks the text before it, so the KEEP masked bytes next
- * to that place are never kept, however little that leaves.
- * Without cutting, the kept size equals the masked body (the table CHECK).
+ * Fits the size and masks keys. **Masking runs only on the two ends** — never run regexes over the whole of a huge input. A key split
+ * where the reading stopped is not masked, and masking shrinks the text before it, so the EDGE masked bytes next to that place are kept
+ * only as far as nothing was masked yet. Without cutting, the kept size equals the masked body (the table CHECK).
  */
 export function fit(body: string): {
   body: string;
@@ -162,9 +163,14 @@ export function fit(body: string): {
   }
   const start = mask(head(body, MAX_MESSAGE / 2));
   const end = mask(tail(body, MAX_MESSAGE / 2));
-  const room = (masked: string) => Math.max(0, Math.min(KEEP, bytes(masked) - KEEP));
-  const a = head(start, room(start));
-  const z = tail(end, room(end));
+  let first = 0;
+  while (first < start.length && start[first] === body[first]) first++;
+  let last = 0;
+  while (last < end.length && end.at(-1 - last) === body.at(-1 - last)) last++;
+  const room = (masked: string, plain: string) =>
+    Math.min(KEEP, Math.max(bytes(masked) - EDGE, bytes(plain)));
+  const a = head(start, room(start, start.slice(0, first)));
+  const z = tail(end, room(end, end.slice(end.length - last)));
   const cut = all - bytes(a) - bytes(z);
   return {
     body: `${a}\n\n[${cut.toLocaleString("en-US")} bytes in the middle not saved]\n\n${z}`,

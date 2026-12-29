@@ -11,9 +11,9 @@ approved_at: 2026-12-29
 ## 要点
 
 - A message over 128 KiB keeps its first and last 8 KiB. When masking shrinks the text there, or one key is longer than the 16 KiB read, the part of a key or token the read cuts off is stored unmasked. After this change it is not stored
-- Only `fit()` in `server/src/capture.ts` changes: it reads 64 KiB from each end instead of 16, and never keeps the 8 KiB next to where the read stops
+- Only `fit()` in `server/src/capture.ts` changes: it reads 64 KiB from each end instead of 16, and never keeps the 16 KiB next to where the read stops, except text before the first secret
 - Messages up to 128 KiB, and longer ones without secrets, are stored exactly as today
-- When an end is almost all secrets, less than 8 KiB of it is kept, down to nothing
+- When an end is almost all secrets, less than 8 KiB of it is kept; the words before the first secret (or after the last) stay
 - It ships in 0.8.5 with #454. Nothing is pushed until the work and its review are done
 - What is already stored is not changed; the release notes say how to remove it
 
@@ -28,7 +28,7 @@ approved_at: 2026-12-29
 
 ## 対象外
 
-- Shapes `mask()` does not know (PGP keys, a BEGIN with no END), secrets longer than about 56 KiB, and one longer than 8 KiB split where the reading stops when almost everything before it was masked
+- Shapes `mask()` does not know (PGP keys, a BEGIN with no END), secrets longer than about 56 KiB, and one longer than 16 KiB split where the reading stops when almost everything before it was masked
 - Rewriting what is already in the database: it has no copy of the original to mask again
 
 ## 前提
@@ -39,7 +39,7 @@ approved_at: 2026-12-29
 
 ## 方針
 
-Mask the first and last `MAX_MESSAGE / 2` bytes. From each masked end keep at most `KEEP` bytes, and never the `KEEP` bytes next to where the read stopped: `head(m, max(0, min(KEEP, bytes(m) - KEEP)))`, and the same with `tail`. `redacted` becomes whether a kept part differs from the message's own start or end.
+Mask the first and last `MAX_MESSAGE / 2` bytes. From each masked end keep at most `KEEP` bytes, and of the 16 KiB next to where the read stopped only what lies before the first mask (after the last one, at the end): that text has not moved, so it is far from the cut. `redacted` becomes whether a kept part differs from the message's own start or end.
 
 ## 採った案と棄却した案
 
@@ -60,7 +60,7 @@ Mask the first and last `MAX_MESSAGE / 2` bytes. From each masked end keep at mo
 
 ## リスク
 
-- A long message whose end is almost all secrets loses the owner's words there → accepted: 16 keys of 4096 bits after a question keep it, 30 lose it
+- A long message whose end is almost all secrets loses the words between them → accepted; the words before the first and after the last stay
 
 ## 未解決
 
@@ -69,3 +69,4 @@ Mask the first and last `MAX_MESSAGE / 2` bytes. From each masked end keep at mo
 ## 変更履歴
 
 - 2026-12-29 / named the second length limit under 対象外 / found while implementing / no new Go: the approach is the same
+- 2026-12-29 / 16 KiB instead of 8 next to the cut, and the text before the first mask always kept / review round 2: a 16384-bit key split after others left a piece, and a long value took the question before it away / no new Go: it leaks less and keeps more, in the same function
