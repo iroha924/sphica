@@ -12,30 +12,13 @@ import type { DB } from "./db-types.ts";
 import { iso, type Reads } from "./db.ts";
 import { startDir } from "./git.ts";
 import type { SOURCE_KINDS } from "./knowledge.ts";
-import { CLOSES, withoutSections } from "./pr-section.ts";
+import { CLOSES, visible, withoutSections } from "./pr-section.ts";
 import { sha256 } from "./text.ts";
 
 const exec = promisify(execFile);
 
 /** Linked issues read per pull request; a body naming more is cut, and the rest are only linked. */
 const MAX_ISSUES = 5;
-
-/**
- * The body without HTML comments, which GitHub does not show. An opener never closed hides the rest, as on GitHub.
- * One pass with indexOf: a lazy regex rescans the rest of the body after every opener that never closes.
- */
-function visible(body: string): string {
-  let out = "";
-  let at = 0;
-  for (;;) {
-    const open = body.indexOf("<!--", at);
-    if (open < 0) return out + body.slice(at);
-    out += body.slice(at, open);
-    const close = body.indexOf("-->", open + 4);
-    if (close < 0) return out;
-    at = close + 3;
-  }
-}
 
 /**
  * Issue numbers a body closes in this repository: #N, and owner/repo#N or an issue URL when they name this repository. A section of

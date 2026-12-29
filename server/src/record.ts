@@ -339,11 +339,11 @@ export async function checkRecord(
           .where("id", "in", [...refs])
           .execute()
       : []
-    ).map((s) => [
-      s.id,
+    ).map((s) => {
       // A pull request can carry a section pr_notes drafted: quoted by harvest, its records would come back as new ones
-      { ...s, off: target.origin === "harvest" ? offLimits(s.text, Boolean(s.truncated)) : [] },
-    ]),
+      const off = target.origin === "harvest" ? offLimits(s.text, Boolean(s.truncated)) : [];
+      return [s.id, { ...s, off: off ?? [], unquotable: off === null }];
+    }),
   );
   const copied = (ref: string, quote: string) =>
     `the quote in ${ref} is only in a "Sphica records" section, which copies records already saved; quote words outside it, or leave this out: "${head(quote, 80)}"`;
@@ -351,6 +351,10 @@ export async function checkRecord(
     if (!sources.has(r)) errors.push(`s${r}: not a source of this project`);
     else if (target.sources && !target.sources.includes(r))
       errors.push(`s${r}: not a source of this run (cite the sources record_context lists)`);
+    else if (sources.get(r)?.unquotable)
+      errors.push(
+        `s${r}: too long to be kept whole, it lost one end of a "Sphica records" section, so which of its words are copied cannot be told; quote another source, or leave this out`,
+      );
   }
 
   const linked = [

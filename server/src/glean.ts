@@ -611,13 +611,16 @@ export async function checkGlean(
       const spans = [...new Map(live.map((l) => [`${l.span_start}:${l.span_end}`, l])).values()];
       if (op.quote !== undefined) {
         const got = await span(op.source, op.quote, what);
-        const bytes = Buffer.from(got?.s.text ?? "", "utf8");
-        // The first place in the source, or the same words where harvest found them past a section it may not quote
-        const hit =
-          got &&
-          (spans.find((l) => l.span_start === got.at[0] && l.span_end === got.at[1]) ??
-            spans.find((l) => bytes.subarray(l.span_start, l.span_end).toString("utf8") === op.quote));
-        if (hit) retracts = [hit.span_start, hit.span_end];
+        // By its words, not by their first place in the source: harvest cites a later one when the first is in a section it may not quote
+        const text = Buffer.from(got?.s.text ?? "", "utf8");
+        const [hit, ...others] = spans.filter(
+          (l) => text.subarray(l.span_start, l.span_end).toString("utf8") === op.quote,
+        );
+        if (hit && others.length)
+          errors.push(
+            `${what}: ${others.length + 1} pieces of ${noun} quote those words at different places of ${op.source}, and which one is meant cannot be told`,
+          );
+        else if (hit) retracts = [hit.span_start, hit.span_end];
         else if (got) errors.push(`${what}: no live ${noun} of ${op.source} quotes that`);
       } else if (spans.length > 1)
         errors.push(`${what}: ${spans.length} pieces of ${noun} cite ${op.source}; add quote to say which`);

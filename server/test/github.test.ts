@@ -187,6 +187,9 @@ test("closing references inside a section of copied records are not read", async
   assert.deepEqual((await readPull(fake(`Fixes\n${section}\n#14`), 7)).closes, []);
   // A comment left open before the section still hides what follows it
   assert.deepEqual((await readPull(fake(`Fixes #14 <!--\n${section}\nCloses #15`), 7)).closes, [14]);
+  // Comments that open before the section and close inside it, and the other way round
+  const around = `Fixes <!--\n${SECTION_BEGIN}\n-->\nx\n<!--\n${SECTION_END}\n--> #14`;
+  assert.deepEqual((await readPull(fake(around), 7)).closes, []);
 });
 
 test("reads the body, comments, reviews, review comments with their position, commits, the merge, and closed issues", async () => {

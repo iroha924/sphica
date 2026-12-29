@@ -79,6 +79,9 @@ export function ownWords(
 ): OwnWords<"owner_statement" | "explicit" | "agent"> | NotOwn;
 export function ownWords(s: Said, quote: string, policy: "trusted"): OwnWords | NotOwn;
 export function ownWords(s: Said, quote: string, policy: Policy, agent = false): OwnWords | NotOwn {
+  const at = quote.trim() ? locate(s.text, quote, s.off) : null;
+  // Told before who wrote it: words copied from a record are no one's here
+  if (!at && s.off?.length && quote.trim() && locate(s.text, quote)) return { refused: "copied" };
   if (policy === "maintainer" && s.kind === "pr_event") return { refused: "event" };
   const route =
     s.author_kind === "owner"
@@ -92,8 +95,7 @@ export function ownWords(s: Said, quote: string, policy: Policy, agent = false):
             : null;
   if (!route) return { refused: "author" };
   // White space alone is in every message and says nothing
-  const at = quote.trim() ? locate(s.text, quote, s.off) : null;
-  if (!at) return { refused: s.off?.length && quote.trim() && locate(s.text, quote) ? "copied" : "missing" };
+  if (!at) return { refused: "missing" };
   const quoted = notOwnWords(s.text, at[0], at[1]);
   if (quoted) return { refused: quoted };
   return { source: s.id, start: at[0], end: at[1], route } as OwnWords;

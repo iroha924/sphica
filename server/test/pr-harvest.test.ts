@@ -12,10 +12,10 @@ import type { Get } from "../src/github.ts";
 import { SECTION_BEGIN, SECTION_END } from "../src/pr-section.ts";
 import { message, project, type TempDb, tempDb } from "./temp-db.ts";
 
-const user = { login: "hana", id: 1, type: "User" };
-/** A pull request by the owner with this body, and one comment when given */
+const HANA = { login: "hana", id: 1, type: "User" };
+/** A pull request with this body, and one comment when given, by the owner unless someone else is named */
 const pull =
-  (body: string, comment = ""): Get =>
+  (body: string, comment = "", user = HANA, author_association = "OWNER"): Get =>
   async (q) =>
     (
       {
@@ -26,7 +26,7 @@ const pull =
           html_url: "u",
           created_at: "2026-03-01T00:00:00Z",
           user,
-          author_association: "OWNER",
+          author_association,
         },
         "issues/3/comments": comment
           ? [
@@ -36,7 +36,7 @@ const pull =
                 html_url: "u",
                 created_at: "2026-03-02T00:00:00Z",
                 user,
-                author_association: "OWNER",
+                author_association,
               },
             ]
           : [],
@@ -180,8 +180,29 @@ test("harvest: a cut body that kept one marker backs nothing", () => {
     };
     assert.equal(kept.truncated, 1);
     assert.ok(!kept.text.includes(SECTION_BEGIN) && kept.text.includes(SECTION_END));
-    await refusedBoth(db, p, id, deadEnd(s), COPIED);
+    // Words after the section, words of it that were kept, and words that were cut: none can be told apart
+    for (const quote of ["After it.", WORDS, "words no longer there"])
+      await refusedBoth(db, p, id, deadEnd(s, quote), /s\d+: too long to be kept whole/);
   });
+});
+
+// Whoever wrote the pull request, a record is not saved on words copied from one, not even as a candidate
+test("harvest: someone who cannot adopt gets the same refusal for a copied adoption", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const { run: id } = await beginHarvest(
+      db.ingest,
+      p,
+      3,
+      pull(`Outside.\n${section()}`, "", { login: "guest", id: 9, type: "User" }, "NONE"),
+    );
+    const s = sourceOf(db, "pr_body");
+    const own = [{ source: `s${s}`, quote: "Outside.", role: "states" }];
+    await refusedBoth(db, p, id, decision(s, { evidence: own }), COPIED);
+  } finally {
+    await db.done();
+  }
 });
 
 test("harvest: a lone marker in a whole body is only a line someone wrote", () =>
@@ -215,3 +236,27 @@ test("glean: a retraction by quote finds the evidence harvest took from outside 
     );
   });
 });
+
+// Two places of one source with the same words, both cited: taking back the wrong one would leave the record standing on the other
+test("glean: a retraction whose words stand at two cited places is refused", () =>
+  withPull(`${section()}\n${WORDS}`, "", async (db, p, id) => {
+    const s = sourceOf(db, "pr_body");
+    await saveText(db.ingest, id, p, null, { units: [deadEnd(s)] });
+    const o = message(db, p, { id: "g1", text: "Take it back.", session: "g1" });
+    const step = async (op: object) => {
+      const g = await beginGlean(db.ingest, p, "g1");
+      const revision = Number(db.owner.prepare("select revision from unit").get()?.revision);
+      const ops = [{ unit: "harvest:3/tried", revision, source: `s${s}`, quote: WORDS, ...op }];
+      return saveText(db.ingest, g, p, null, { ops });
+    };
+    // Glean may cite the section itself, whose words come first
+    await step({ op: "add_evidence", role: "states" });
+    await assert.rejects(
+      step({ op: "retract_evidence", reason_source: `s${o}`, reason_quote: "Take it back." }),
+      /2 pieces of evidence quote those words at different places/,
+    );
+    assert.equal(
+      db.owner.prepare("select count(*) as n from unit_evidence where retracted_at is null").get()?.n,
+      2,
+    );
+  }));

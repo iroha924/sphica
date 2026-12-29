@@ -42,7 +42,7 @@ test("a marker inside a sentence is not one, and a lone one closes off nothing",
 
 test("a cut text that kept one marker is off limits as a whole", () => {
   const body = `前\n[9 bytes in the middle not saved]\ndecided\n${SECTION_END}\nmine`;
-  assert.deepEqual(offLimits(body, true), [[0, Buffer.byteLength(body, "utf8")]]);
+  assert.equal(offLimits(body, true), null);
   assert.deepEqual(offLimits("no marker at all", true), []);
 });
 

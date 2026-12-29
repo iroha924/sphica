@@ -35,15 +35,18 @@ export function sections(body: string): { spans: ByteRange[]; unpaired: boolean 
 }
 
 /**
- * The byte ranges harvest may not quote from. A text too long to keep whole lost its middle, and a marker with it: where the section
- * stood is then unknown, so nothing of that text can be quoted. In a whole text a lone marker is only a line someone wrote.
+ * The byte ranges harvest may not quote from, or null when it may quote nothing of the text: one too long to keep whole lost its middle,
+ * and a marker with it, so where the section stood is unknown. In a whole text a lone marker is only a line someone wrote.
  */
-export function offLimits(body: string, truncated: boolean): ByteRange[] {
+export function offLimits(body: string, truncated: boolean): ByteRange[] | null {
   const { spans, unpaired } = sections(body);
-  return truncated && unpaired ? [[0, Buffer.byteLength(body, "utf8")]] : spans;
+  return truncated && unpaired ? null : spans;
 }
 
-/** A body with each section replaced by a line of its own that no phrase runs across, so the words on either side stay apart. */
+/** What stands where a section was taken out: not white space, so no phrase runs across it, and no character a body holds */
+const TAKEN_OUT = "\u0000";
+
+/** A body with a mark of its own in place of each section, so the words on either side stay apart. */
 export function withoutSections(body: string): string {
   const { spans } = sections(body);
   if (!spans.length) return body;
@@ -51,10 +54,29 @@ export function withoutSections(body: string): string {
   let out = "";
   let at = 0;
   for (const [start, end] of spans) {
-    out += `${bytes.subarray(at, start).toString("utf8")}\n;\n`;
+    out += bytes.subarray(at, start).toString("utf8") + TAKEN_OUT;
     at = end;
   }
   return out + bytes.subarray(at).toString("utf8");
+}
+
+/**
+ * The text without HTML comments, which GitHub does not show. An opener never closed hides the rest, as on GitHub. A comment around the
+ * place of a section leaves that mark, since the words on either side of it are still not one phrase.
+ * One pass with indexOf: a lazy regex rescans the rest of the body after every opener that never closes.
+ */
+export function visible(body: string): string {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = body.indexOf("<!--", at);
+    if (open < 0) return out + body.slice(at);
+    out += body.slice(at, open);
+    const close = body.indexOf("-->", open + 4);
+    if (close < 0) return out;
+    if (body.slice(open, close).includes(TAKEN_OUT)) out += TAKEN_OUT;
+    at = close + 3;
+  }
 }
 
 /** A phrase that makes GitHub close an issue: owner/repo#N, an issue URL, or #N, with the repository in group 1 or 2 and N in 3 */

@@ -60,6 +60,17 @@ base: main
   - 結果: `node server/evals/scale/run.ts --sizes 359 --no-stress --no-drain --no-delivery-view --no-why-view` → 3,000 ファイル・10,000 件で中央値 72 ms（検索の順を固定する前は 2,276 ms）
   - 結果: `bun run check` → 終了コード 0
 
+- [x] T06: P1 のレビューで見つかった 4 件を直す
+  - 種別: 修正
+  - 計画: S1
+  - 依存: T01（目印の部品を直す）, T02（引用の拒否を直す）
+  - 変更: `server/src/record.ts`, `server/src/glean.ts`, `server/src/own-words.ts`, `server/src/pr-section.ts`, `server/src/github.ts`, `server/test/pr-harvest.test.ts`, `server/test/pr-section.test.ts`, `server/test/github.test.ts`
+  - red: `cd server && node --test test/pr-harvest.test.ts test/github.test.ts test/pr-section.test.ts` → 切れた本文、採用できない人の PR、2 か所の根拠、節をまたぐコメントのテストが失敗
+  - 完了条件: `cd server && node --test test/pr-harvest.test.ts test/github.test.ts test/pr-section.test.ts test/extract.test.ts test/record.test.ts test/reconcile.test.ts test/own-words-sites.test.ts` → 全件合格
+  - コミット: `fix(harvest): refuse every quote a copied section can hide (T06)`
+  - 結果: red（実装を元に戻して）: `node --test test/pr-harvest.test.ts test/github.test.ts test/pr-section.test.ts` → 上の 5 件が失敗
+  - 結果: `node --test test/pr-harvest.test.ts test/github.test.ts test/pr-section.test.ts test/extract.test.ts test/record.test.ts test/reconcile.test.ts test/own-words-sites.test.ts test/own-words.test.ts` → 192 件合格
+
 - [ ] T04: 選んだ記録の下書きを `pr_notes` で返す
   - 種別: 追加
   - 計画: S3
@@ -83,3 +94,4 @@ Claude Code と Codex の両方から呼べ、使い方と制限が文書で読�
 ## 記録
 
 - 2026-12-29 / T02 / 変更欄を `extract.ts` から `glean.ts`, `pr-section.ts` に替えた / harvest が節の外の 2 つ目以降の一致を保存するようになり、glean の撤回が引用の最初の一致だけを探すと対象を見つけられないため。引用を受け付ける条件は変えていない
+- 2026-12-29 / T06 / Codex が P1 のコミット（2c44d785 まで）をレビューし 4 件を指摘、4 件とも再現を確かめて採用: 同じ文の 2 か所の根拠で違う方を撤回、切れた本文の引用が隔離で保存、採用できない人の PR で候補が保存、コメントが節をまたぐと別の issue に関連付く / T06 を足した
