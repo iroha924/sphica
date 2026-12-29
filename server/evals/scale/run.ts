@@ -1,9 +1,9 @@
 // Copyright (c) 2026 iroha924 and contributors
 // SPDX-License-Identifier: MIT
 
-// How long each delivery hook (the bundled deliver.js, a fresh process per call as the hosts run it), capture's drain, and overview's delivery
-// view over a 90-day log take as records grow. Every reply is checked for what it must hold, so one that fails quietly never passes as fast.
-// node server/evals/scale/run.ts [--sizes 359,1000] [--no-stress] [--no-drain] [--no-delivery-view]; timings belong to the machine printed first.
+// How long each delivery hook (the bundled deliver.js, a fresh process per call as the hosts run it), capture's drain, overview's delivery
+// view over a 90-day log, and its why view of a file many decisions name take as records grow. Every reply is checked for what it must hold, so one that fails quietly never passes as fast.
+// node server/evals/scale/run.ts [--sizes 359,1000] [--no-stress] [--no-drain] [--no-delivery-view] [--no-why-view]; timings belong to the machine printed first.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -685,12 +685,86 @@ async function deliveryView(): Promise<{ row: Row; plans: string[] }> {
   }
 }
 
+/** One file named by many decisions, each with rejected options, and by many more anchors since retired, which the path's index leaves out */
+const WHY_FILE = { path: "src/hot.ts", records: 500, retired: 5000 } as const;
+
+/** overview's view why of that file: its first page, and the page its cursor leads to, each from a fresh server */
+async function whyView(): Promise<Row[]> {
+  const db = tempDb();
+  const repo = fs.mkdtempSync(path.join(base, "why-"));
+  try {
+    execFileSync("git", ["-C", repo, "init", "-q"]);
+    execFileSync("git", ["-C", repo, "remote", "add", "origin", "https://github.com/o/r.git"]);
+    const p = project(db, KEY);
+    manyAdopted(db, p, WHY_FILE.records + WHY_FILE.retired, (i) => ({
+      key: `why/${i}`,
+      kind: "decision",
+      stance: "do",
+      anchor: { path: WHY_FILE.path },
+      option: LONG(i, 0),
+    }));
+    db.owner
+      .prepare(
+        "update unit_anchor set retired_at = ? where unit_id in (select id from unit order by id limit ?)",
+      )
+      .run(new Date(Date.now() + 1000).toISOString(), WHY_FILE.retired);
+    const pages = { first: [] as number[], next: [] as number[] };
+    const problems = { first: new Set<string>(), next: new Set<string>() };
+    for (let r = 0; r < RUNS; r++) {
+      let after: string | undefined;
+      for (const page of ["first", "next"] as const) {
+        const client = new Client({ name: "scale", version: "0" });
+        await client.connect(
+          new StdioClientTransport({
+            command: process.execPath,
+            args: [MCP],
+            env: { PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, SPHICA_DB: db.file },
+            stderr: "ignore",
+          }),
+        );
+        try {
+          const start = performance.now();
+          const got = await client.callTool({
+            name: "overview",
+            arguments: { view: "why", path: WHY_FILE.path, cwd: repo, ...(after ? { after } : {}) },
+          });
+          pages[page].push(performance.now() - start);
+          const text = (got.content as { text: string }[])[0]?.text ?? "";
+          if (got.isError) problems[page].add(`error: ${text.slice(0, 120)}`);
+          if (bytes(text) > READ_BUDGET) problems[page].add(`${bytes(text)} bytes`);
+          if (!text.includes("## Decisions and constraints in effect\n### "))
+            problems[page].add("no records");
+          after = /and after "(w1\.[^"]+)"/.exec(text)?.[1];
+          if (!after) problems[page].add("no cursor to go on with");
+        } finally {
+          await client.close();
+        }
+      }
+    }
+    return (["first", "next"] as const).map((page) => {
+      const times = pages[page].toSorted((a, b) => a - b);
+      if ((times.at(-1) ?? 0) > BAR_MS) problems[page].add(`over the ${BAR_MS} ms bar`);
+      return {
+        fixture: `${WHY_FILE.records} decisions on one file, ${WHY_FILE.retired} moved away`,
+        case: `overview why, ${page} page`,
+        median: Math.round(times[Math.floor(times.length / 2)] ?? 0),
+        max: Math.round(times.at(-1) ?? 0),
+        problems: [...problems[page]],
+      };
+    });
+  } finally {
+    await db.done();
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+}
+
 const { values } = parseArgs({
   options: {
     sizes: { type: "string", default: "359,1000,3000,10000,30000" },
     "no-stress": { type: "boolean", default: false },
     "no-drain": { type: "boolean", default: false },
     "no-delivery-view": { type: "boolean", default: false },
+    "no-why-view": { type: "boolean", default: false },
   },
 });
 const sizes = values.sizes.split(",").map(Number);
@@ -729,6 +803,8 @@ if (!values["no-delivery-view"]) {
   rows.push(v.row);
   plans = v.plans;
 }
+
+if (!values["no-why-view"]) rows.push(...(await whyView()));
 
 console.log("\n| fixture | case | median ms | max ms | problems |\n|---|---|---|---|---|");
 for (const r of rows)

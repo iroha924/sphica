@@ -23,7 +23,7 @@ const PER_LAYER = {
   glean: 19,
   forget: 1,
   asked: 2,
-  overview: 6,
+  overview: 8,
   export: 1,
   fields: 1,
   paging: 3,

@@ -308,18 +308,22 @@ async function blocks(
         (section === DEAD_ENDS || a.role === "applies_to") &&
         (t.symbol === undefined || a.symbol === null || a.symbol === t.symbol),
     );
+    // Told apart by their whole names, before a name is cut to be shown
     const spots = [
-      ...new Set(
+      ...new Map(
         at
           .toSorted((a, b) => (a.symbol === null ? 1 : 0) - (b.symbol === null ? 1 : 0))
           .map((a) => {
             const lines = a.line_start
               ? `lines ${a.line_start}-${a.line_end ?? a.line_start} when recorded`
               : "";
-            const where = a.symbol ? preview(a.symbol, WHY_LIMITS.symbol) : lines || "no symbol named";
-            return `${where}${a.symbol && lines ? `, ${lines}` : ""}${section === DEAD_ENDS ? ` (${a.role})` : ""}`;
+            const role = section === DEAD_ENDS ? ` (${a.role})` : "";
+            const shown = a.symbol
+              ? `${preview(a.symbol, WHY_LIMITS.symbol)}${lines && `, ${lines}`}`
+              : lines || "no symbol named";
+            return [JSON.stringify([a.symbol, lines, role]), `${shown}${role}`] as const;
           }),
-      ),
+      ).values(),
     ];
     const out = [
       `### ${named(u.key, u.id)}: ${kindOf(u)}, saved ${day(u.created_at)}`,
@@ -354,7 +358,7 @@ async function blocks(
       out.push("Replaced, nearest first:");
       for (const { unit, since } of chain.shown)
         out.push(
-          `- ${named(unit.key, unit.id)}, ${kindOf(unit)}, until ${day(since)}: ${preview(unit.text, WHY_LIMITS.olderText)}`,
+          `- ${named(unit.key, unit.id)}, ${kindOf(unit)}, replaced on ${day(since)}: ${preview(unit.text, WHY_LIMITS.olderText)}`,
           `  Words: ${wordsOf(unit.id)}`,
         );
       if (chain.next !== null) out.push(`- Older ones exist: read u${chain.next} with timeline: true`);
@@ -388,27 +392,25 @@ const FILE_NOTE = {
 /** Why a first page is empty, within what this view covers */
 async function nothing(db: Reads, projectId: number, t: WhyTarget): Promise<string[]> {
   const kinds = ["decision", "constraint", "dead_end"] as const;
-  const [candidates, elsewhere] = await Promise.all([
+  const [candidates, ...elsewhere] = await Promise.all([
     placed(db, projectId, t)
       .where("u.kind", "in", [...kinds])
       .where("u.lifecycle", "=", "candidate")
       .select((eb) => eb.fn.count<number>("u.id").distinct().as("n"))
       .executeTakeFirst(),
-    t.symbol === undefined
-      ? undefined
-      : placed(db, projectId, { path: t.path })
-          .where("u.kind", "in", [...kinds])
-          .where("a.symbol", "is not", null)
-          .where("a.symbol", "<>", t.symbol)
-          .select((eb) => eb.fn.count<number>("u.id").distinct().as("n"))
-          .executeTakeFirst(),
+    // Nothing is shown for the symbol, so whatever the file's sections hold without it is at another one
+    ...(t.symbol === undefined ? [] : [CURRENT, DEAD_ENDS, PAST]).map((section) =>
+      inSection(db, projectId, { path: t.path }, section)
+        .select((eb) => eb.fn.count<number>("u.id").distinct().as("n"))
+        .executeTakeFirst(),
+    ),
   ]);
   const waiting = Number(candidates?.n ?? 0);
-  const other = Number(elsewhere?.n ?? 0);
+  const other = elsewhere.reduce((n, r) => n + Number(r?.n ?? 0), 0);
   return [
     "No decision, constraint, or dead end is recorded for this place.",
     ...(waiting
-      ? [`${plural(waiting, "candidate")} that never took effect ${waiting === 1 ? "is" : "are"} left out.`]
+      ? [`${plural(waiting, "candidate")} ${waiting === 1 ? "is" : "are"} left out: not in effect now.`]
       : []),
     ...(other
       ? [`${plural(other, "record")} at other symbols of the file: call again without symbol to see them.`]

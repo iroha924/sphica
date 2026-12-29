@@ -5,10 +5,13 @@
 // is tied to, and pages that neither lose nor repeat a record.
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { inTransaction } from "../src/db.ts";
 import { checkRecord, saveRecord, type Target } from "../src/record.ts";
 import { READ_BUDGET } from "../src/reply-budget.ts";
@@ -26,16 +29,17 @@ import {
   type TempDb,
   tempDb,
 } from "./temp-db.ts";
+import { tmpEnv } from "./temp-dir.ts";
 
 const FILE = "src/cover.ts";
 const tick = () => new Promise((r) => setTimeout(r, 3));
 
-async function save(db: TempDb, p: number, units: unknown[], extra: Record<string, unknown> = {}) {
+async function save(db: TempDb, p: number, units: unknown[], session = "s1") {
   const t: Target = {
     projectId: p,
     origin: "trace",
-    prefix: "trace:ext-s1/",
-    sessionId: "s1",
+    prefix: `trace:ext-${session}/`,
+    sessionId: session,
     root: null,
     sources: null,
   };
@@ -44,11 +48,11 @@ async function save(db: TempDb, p: number, units: unknown[], extra: Record<strin
     const runId = await openRun(trx, {
       projectId: p,
       origin: "trace",
-      target: "session:s1",
-      sessionId: "s1",
+      target: `session:${session}`,
+      sessionId: session,
       draftId: `d${Math.random()}`,
     });
-    return saveRecord(trx, t, runId, await checkRecord(trx, t, { units, ...extra }), []);
+    return saveRecord(trx, t, runId, await checkRecord(trx, t, { units }), []);
   });
 }
 const on = (file = FILE, symbol?: string, role = "applies_to") => ({
@@ -165,7 +169,7 @@ test("a file's history shows what holds, what each replaced and turned down, dea
     assert.doesNotMatch(webp, /WebP$|- chosen/m);
     assert.match(
       webp,
-      /^- \S+png \(u\d+\), decision do, .*until [\d-]+: Record png\n {2}Words: .*"Store covers as PNG\."$/m,
+      /^- \S+png \(u\d+\), decision do, .*replaced on [\d-]+: Record png\n {2}Words: .*"Store covers as PNG\."$/m,
     );
     assert.match(section(text, "Dead ends"), /\(evidence\)\nWords: .*"sharp does not build on Alpine\."/);
     const past = section(text, "Decisions and constraints no longer in effect");
@@ -326,6 +330,7 @@ test("the largest record the save path takes fits one page, whatever its charact
     const p = project(db);
     const wide = (n: number) => "\u754c".repeat(n);
     const quote = wide(600);
+    const far = `src/${wide(490)}`;
     const s = message(db, p, { id: "a", text: `${quote} end` });
     const big = (key: string, extra: Record<string, unknown> = {}) =>
       decision(key.padEnd(60, "k"), s, quote, {
@@ -335,7 +340,7 @@ test("the largest record the save path takes fits one page, whatever its charact
         scope_note: wide(1000),
         revisit_when: wide(1000),
         evidence: [{ ...cite(s, quote), reported_speaker: wide(100) }],
-        anchors: Array.from({ length: 8 }, (_, i) => on(FILE, `${i}${wide(190)}`)),
+        anchors: [on(far), ...Array.from({ length: 8 }, (_, i) => on(far, `${i}${wide(190)}`))],
         options: Array.from({ length: 12 }, () => ({
           text: wide(500),
           outcome: "rejected",
@@ -348,11 +353,13 @@ test("the largest record the save path takes fits one page, whatever its charact
       await save(db, p, [
         big(`big${i}`, i ? { supersedes: `trace:ext-s1/${`big${i - 1}`.padEnd(60, "k")}` } : {}),
       ]);
-    const all = await pages(db, p);
+    const all = await pages(db, p, { path: far });
+    const symbol = `1${wide(190)}`;
+    await pages(db, p, { path: far, symbol });
     const first = block(all[0] ?? "", id(db, "big10".padEnd(60, "k"))).split("\n## ")[0] ?? "";
     assert.equal(shown(`### ${first}`).length, 1 + WHY_LIMITS.older);
     assert.match(first, /6 more not chosen: read u\d+/);
-    assert.match(first, /; and 3 more$/m);
+    assert.match(first, /; and 4 more$/m);
     assert.ok(bytes(first) < READ_BUDGET - 4096, `${bytes(first)} bytes`);
   } finally {
     await db.done();
@@ -394,7 +401,7 @@ test("another project's records, candidates, and moved records stay out, and an 
     const empty = await why(db, p);
     assert.match(
       empty,
-      /No decision, constraint, or dead end is recorded for this place\.\n1 candidate that never/,
+      /No decision, constraint, or dead end is recorded for this place\.\n1 candidate is left out: not in effect now\./,
     );
     assert.ok(empty.endsWith("\nComplete."));
     assert.match(await why(db, p, { path: "src/was.ts" }), /No decision/);
@@ -463,5 +470,161 @@ test("a file's records are found through the index by path", async () => {
     for (const q of walked) assert.match(plan(db, q), /unit_anchor_path/);
   } finally {
     await db.done();
+  }
+});
+
+/** Takes back what a source said for a record, as a glean from the owner's words does */
+const retract = (db: TempDb, table: "unit_adoption" | "unit_evidence", unit: number, source: number) =>
+  db.owner
+    .prepare(
+      `update ${table} set retracted_at = ?, retraction_reason = 'taken back', retraction_source_id = source_id,
+       retraction_span_start = span_start, retraction_span_end = span_end where unit_id = ? and source_id = ?`,
+    )
+    .run(at("2027-01-01T00:00:00Z"), unit, source);
+
+test("words taken back are never quoted: the next that stands is, or none", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const a = message(db, p, { id: "a", text: "Keep it." });
+    const b = message(db, p, { id: "b", text: "Do keep it." });
+    const o = message(db, p, { id: "o", text: "Not Redis." });
+    await save(db, p, [
+      decision("x", a, "Keep it.", {
+        evidence: [cite(a, "Keep it."), cite(b, "Do keep it.")],
+        adoption: [
+          { source: `s${a}`, quote: "Keep it." },
+          { source: `s${b}`, quote: "Do keep it." },
+        ],
+        options: [{ text: "Redis", outcome: "rejected", evidence: [cite(o, "Not Redis.", "rejects")] }],
+      }),
+    ]);
+    const x = id(db, "x");
+    assert.match(await why(db, p), /\(adopted\): "Keep it\."/);
+    retract(db, "unit_adoption", x, a);
+    retract(db, "unit_evidence", x, a);
+    retract(db, "unit_evidence", x, o);
+    const text = await why(db, p);
+    assert.match(text, /\(adopted\): "Do keep it\."/);
+    assert.match(text, /^- rejected: Redis\n {2}Words: no quoted words kept$/m);
+    assert.doesNotMatch(text, /"Keep it\."|Not Redis/);
+  } finally {
+    await db.done();
+  }
+});
+
+test("what is said of a record claims no more than its state: a candidate is not called never in effect, nor a replaced one in effect until then", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const s = message(db, p, { id: "a", text: "Yes." });
+    await save(db, p, [decision("idea", s, "Yes.", { adoption: [] })]);
+    assert.doesNotMatch(await why(db, p), /never took effect/);
+    await save(db, p, [decision("next", s, "Yes.", { supersedes: "trace:ext-s1/idea" })]);
+    const text = await why(db, p);
+    assert.match(text, /^- \S+idea \(u\d+\), .*, replaced on [\d-]+: Record idea$/m);
+    assert.doesNotMatch(text, /until \d/);
+  } finally {
+    await db.done();
+  }
+});
+
+test("only records another call would show are counted as being at other symbols", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const s = message(db, p, { id: "a", text: "Yes." });
+    await save(db, p, [
+      decision("cites", s, "Yes.", { anchors: [on(FILE, "foo", "evidence"), on("src/b.ts")] }),
+      decision("idea", s, "Yes.", { adoption: [], anchors: [on(FILE, "foo")] }),
+    ]);
+    assert.doesNotMatch(await why(db, p, { symbol: "bar" }), /at other symbols/);
+    await save(db, p, [decision("real", s, "Yes.", { anchors: [on(FILE, "foo")] })]);
+    assert.match(await why(db, p, { symbol: "bar" }), /^1 record at other symbols/m);
+  } finally {
+    await db.done();
+  }
+});
+
+test("two places that look alike once cut are still two, and each project sees its own records of a path", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const other = project(db, "git:github.com/o/other", "o/other");
+    const s = message(db, p, { id: "a", text: "Yes." });
+    const long = "n".repeat(WHY_LIMITS.symbol + 10);
+    await save(db, p, [decision("x", s, "Yes.", { anchors: [on(FILE, `${long}A`), on(FILE, `${long}B`)] })]);
+    const where = /^Where in the file: (.*)$/m.exec(await why(db, p))?.[1] ?? "";
+    assert.equal(where.split("; ").length, 2, where);
+    const t = message(db, other, { id: "t", text: "Yes.", session: "s2" });
+    await save(db, other, [decision("theirs", t, "Yes.")], "s2");
+    assert.deepStrictEqual(shown(await why(db, p)), [id(db, "x")]);
+    assert.equal(shown(await why(db, other)).length, 1);
+  } finally {
+    await db.done();
+  }
+});
+
+test("mcp: overview serves why page by page, and refuses arguments that belong to another view", async () => {
+  const db = tempDb();
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sphica-why-mcp-")));
+  const [root, home] = [path.join(base, "repo"), path.join(base, "home")];
+  for (const dir of [root, home]) fs.mkdirSync(dir);
+  execFileSync("git", ["-C", root, "init", "-q"]);
+  execFileSync("git", ["-C", root, "remote", "add", "origin", "https://github.com/o/r.git"]);
+  const client = new Client({ name: "test", version: "0" });
+  try {
+    const p = project(db);
+    manyAdopted(db, p, 150, (i) => ({
+      key: `bulk/${i}`,
+      kind: "decision",
+      stance: "do",
+      anchor: { path: FILE },
+      option: "long ".repeat(80),
+    }));
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [path.join(import.meta.dirname, "..", "src", "mcp.ts")],
+        env: { ...tmpEnv(), PATH: process.env.PATH ?? "", HOME: home, SPHICA_DB: db.file },
+        stderr: "ignore",
+      }),
+    );
+    const call = async (args: Record<string, unknown>) => {
+      const r = await client.callTool({ name: "overview", arguments: { ...args, cwd: root } });
+      return { error: r.isError === true, text: (r.content as { text: string }[])[0]?.text ?? "" };
+    };
+    const first = await call({ view: "why", path: `./${FILE}` });
+    const after = nextOf(first.text);
+    assert.ok(!first.error && after);
+    const second = await call({ view: "why", path: FILE, after });
+    assert.ok(!second.error);
+    const both = [...shown(first.text), ...shown(second.text)];
+    assert.ok(shown(second.text).length > 0);
+    assert.equal(new Set(both).size, both.length);
+    const refused: [Record<string, unknown>, RegExp][] = [
+      [{ view: "why" }, /^path: required with view why$/],
+      [{ view: "why", path: "../x.ts" }, /^path must be relative/],
+      [{ view: "why", path: FILE, after: 3 }, /^after: not a cursor a why page gave/],
+      [{ view: "why", path: FILE, after: "nope" }, /^after: not a cursor a why page gave/],
+      [{ view: "why", path: "src/b.ts", after }, /^after: not a cursor of this file and symbol/],
+      [{ view: "why", path: FILE, days: 7 }, /^days: only with view delivery$/],
+      [{ view: "why", path: "x".repeat(501) }, /path: /],
+      [{ view: "why", path: FILE, symbol: "x".repeat(201) }, /symbol: /],
+      [{ view: "live", path: FILE }, /^path and symbol: only with view why$/],
+      [{ view: "look", symbol: "x" }, /^path and symbol: only with view why$/],
+      [{ view: "delivery", path: FILE }, /^path and symbol: only with view why$/],
+      [{ view: "look", after }, /^after: not a cursor a look page gave/],
+    ];
+    for (const [args, said] of refused) {
+      const r = await call(args);
+      assert.equal(r.error, true, JSON.stringify(args).slice(0, 80));
+      assert.match(r.text, said);
+    }
+    assert.match((await call({ view: "live" })).text, /50 shown of 150 active|More follow/);
+  } finally {
+    await client.close();
+    await db.done();
+    fs.rmSync(base, { recursive: true, force: true });
   }
 });

@@ -35,13 +35,23 @@ base: main
 
 MCP から呼べて、`/sphica:why` で使える。
 
-- [ ] T02: `overview` に `view: "why"` を足し、受け入れ試験と大きいデータの計測に加える
+- [x] T02: `overview` に `view: "why"` を足し、受け入れ試験と大きいデータの計測に加える
   - 種別: 追加
   - 計画: S3
   - 依存: T01（whyOverview() が要る）
-  - 変更: `server/src/mcp.ts`, `server/test/plugin.test.ts`, `server/test/why.test.ts`, `server/test/acceptance-cases.test.ts`, `server/evals/acceptance/driver.ts`, `server/evals/acceptance/cases.json`, `server/evals/scale/run.ts`
+  - 変更: `server/src/mcp.ts`, `server/src/search.ts`, `server/test/plugin.test.ts`, `server/test/why.test.ts`, `server/test/acceptance-cases.test.ts`, `server/evals/acceptance/driver.ts`, `server/evals/acceptance/cases.json`, `server/evals/scale/run.ts`
   - 完了条件: `bun run verify` → 終了コード 0
-  - コミット: `feat(mcp): show the decisions behind a file with overview's view why (T02)`
+  - コミット: `feat(mcp): show the decisions behind a file with overview's view why (T02, T04)`
+  - 結果: `bun run verify` → 終了コード 0。`node server/evals/scale/run.ts --sizes 359 --no-stress --no-drain --no-delivery-view` → why は初回・続きとも中央値 34 ms、最大 38 ms（基準 1,000 ms）
+- [x] T04: T01 のレビューで出た誤った表示を直す
+  - 種別: 修正
+  - 計画: S2
+  - 依存: T01（直す対象）
+  - 変更: `server/src/why.ts`, `server/test/why.test.ts`
+  - red: `cd server && node --test test/why.test.ts` → 候補の言い切り、置き換えの日付の読み違い、別 symbol の件数、切った後の重複除外の 4 件が落ちる
+  - 完了条件: `cd server && node --test test/why.test.ts` → 全件合格
+  - コミット: `feat(mcp): show the decisions behind a file with overview's view why (T02, T04)`
+  - 結果: red は 15 件中 4 件が失敗。直した後は 15 件とも合格、`bun run verify` → 終了コード 0
 - [ ] T03: Skill `why` を両ホストに足し、日英の文書を直す
   - 種別: 追加
   - 計画: S4
@@ -51,3 +61,5 @@ MCP から呼べて、`/sphica:why` で使える。
   - コミット: `feat(plugin): add /sphica:why (T03)`
 
 ## 記録
+- 2026-12-29 / T01 / Codex のレビュー（858dad50、gpt-6.3-astra、medium）で 5 件。すべて採用 / 4 件は表示の誤りで T04 で直した。撤回した引用の件は、コードは正しくテストだけが無かったので足した
+- 2026-12-29 / T02 / 変更欄に `server/src/search.ts` を足した（前: 無し） / path を断る文を search と共有するため export しただけ
