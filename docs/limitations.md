@@ -31,4 +31,4 @@ English | [日本語](ja/limitations.md)
 ## Skills in Codex
 
 - In Codex, `$sphica:trace`, `$sphica:harvest`, and `$sphica:glean` can write only when Codex tells Sphica which directory the session is in. Current Codex does. When it does not, they write nothing and tell you why.
-- `/sphica:memory-check` stays read-only in Claude Code because the Skill removes the write tools, Bash, subagents, and Sphica's record tools for its turn (they come back when you reply). Codex has no way for a Skill to remove tools, so `$sphica:memory-check` keeps to reading only by its instructions.
+- `/sphica:memory-check` and `/sphica:why` stay read-only in Claude Code because the Skill removes the write tools, Bash, subagents, and Sphica's record tools for its turn (they come back when you reply). Codex has no way for a Skill to remove tools, so `$sphica:memory-check` and `$sphica:why` keep to reading only by their instructions.

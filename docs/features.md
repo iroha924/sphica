@@ -71,6 +71,16 @@ Ask the agent how a decision came to be. `read` with `timeline: true` shows, old
 - the decisions it replaced or was replaced by, with when each change took effect and why
 - the findings, dead ends, and questions saved by the same trace or harvest, or tied to the same code
 
+### Why a file is the way it is
+
+`/sphica:why <file> [symbol]` (`$sphica:why` in Codex) shows the decisions behind one file, or one function or class in it:
+
+- the decisions and constraints in effect there, with what each replaced and the options turned down
+- the dead ends
+- the decisions no longer in effect, with what replaced them
+
+Each comes with the words it came from, when they were kept, and who said them. It covers records tied to that file by its present path, so one tied only to another file, or to the path before a rename, does not appear. It reads only. You can also just ask why a file is the way it is: the agent gets the same history from `overview` with `view: "why"`.
+
 ### What held at a past time
 
 Ask what was decided as of a time. `search` with `as_of` (a time with its offset, such as `2026-10-01T09:00:00+09:00`) searches the records as Sphica held them then, by the states and replacements of that time. It names apart the ones saved later that match now (oldest first, up to ten, then a count).

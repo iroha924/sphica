@@ -52,14 +52,16 @@ MCP から呼べて、`/sphica:why` で使える。
   - 完了条件: `cd server && node --test test/why.test.ts` → 全件合格
   - コミット: `feat(mcp): show the decisions behind a file with overview's view why (T02, T04)`
   - 結果: red は 15 件中 4 件が失敗。直した後は 15 件とも合格、`bun run verify` → 終了コード 0
-- [ ] T03: Skill `why` を両ホストに足し、日英の文書を直す
+- [x] T03: Skill `why` を両ホストに足し、日英の文書を直す
   - 種別: 追加
   - 計画: S4
   - 依存: T02（Skill が呼ぶ view が要る）
-  - 変更: `plugin/skills/why/SKILL.md`, `plugin/skills/why/agents/openai.yaml`, `scripts/check-ai-config.mjs`, `README.md`, `README.ja.md`, `docs/features.md`, `docs/ja/features.md`, `ARCHITECTURE.md`
+  - 変更: `plugin/skills/why/SKILL.md`, `plugin/skills/why/agents/openai.yaml`, `scripts/check-ai-config.mjs`, `README.md`, `README.ja.md`, `docs/features.md`, `docs/ja/features.md`, `docs/limitations.md`, `docs/ja/limitations.md`, `ARCHITECTURE.md`
   - 完了条件: `bun run verify` → 終了コード 0
   - コミット: `feat(plugin): add /sphica:why (T03)`
+  - 結果: `bun run verify` → 終了コード 0。`npm pack` を別の場所に展開して 64 ファイル、`skills/why` あり、展開した `dist/mcp.js`（0.8.6）で why の経緯が返った
 
 ## 記録
 - 2026-12-29 / T01 / Codex のレビュー（858dad50、gpt-6.3-astra、medium）で 5 件。すべて採用 / 4 件は表示の誤りで T04 で直した。撤回した引用の件は、コードは正しくテストだけが無かったので足した
 - 2026-12-29 / T02 / 変更欄に `server/src/search.ts` を足した（前: 無し） / path を断る文を search と共有するため export しただけ
+- 2026-12-29 / T03 / 変更欄に `docs/limitations.md` と日本語版を足した（前: 無し） / Codex では Skill がツールを外せない違いを memory-check と同じ行に書くため

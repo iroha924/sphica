@@ -697,7 +697,7 @@ const toolId = new Map(
 const alwaysAllowed = ["status", "search", "read"].map((t) => toolId.get(t));
 
 // Shipped Skills that only read: Claude Code removes these tools while they run (Codex has no such setting)
-const READ_ONLY_SKILLS = new Set(["memory-check"]);
+const READ_ONLY_SKILLS = new Set(["memory-check", "why"]);
 // Skills that bind the owner's account or delete every record: an agent must never start them on its own
 const OWNER_STARTED_SKILLS = ["init", "uninstall", "forget"];
 const WRITE_TOOLS = ["Edit", "Write", "NotebookEdit", "Bash", "PowerShell", "Agent"];
