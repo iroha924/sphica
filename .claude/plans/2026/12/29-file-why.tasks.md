@@ -69,9 +69,22 @@ MCP から呼べて、`/sphica:why` で使える。
   - 完了条件: `bun run verify` → 終了コード 0
   - コミット: `feat(plugin): add /sphica:why (T03)`
   - 結果: `bun run verify` → 終了コード 0。`npm pack` を別の場所に展開して 64 ファイル、`skills/why` あり、展開した `dist/mcp.js`（0.8.6）で why の経緯が返った
+- [ ] T06: 全差分のレビューで出た誤った表示と言い切りを直す
+  - 種別: 修正
+  - 計画: S2, S4
+  - 依存: T05（同じ why.ts を直した後）
+  - 変更: `server/src/why.ts`, `server/test/why.test.ts`, `server/evals/acceptance/cases.json`, `docs/features.md`, `docs/ja/features.md`, `plugin/skills/why/SKILL.md`
+  - red: `cd server && node --test test/why.test.ts` → 記録節の「直す」の各件のテストが落ちる
+  - 完了条件: `bun run verify` → 終了コード 0
+  - コミット: `fix(mcp): say only what the records of a file support in view why (T06)`
 
 ## 記録
 - 2026-12-29 / T01 / Codex のレビュー（858dad50、gpt-6.3-astra、medium）で 5 件。すべて採用 / 4 件は表示の誤りで T04 で直した。撤回した引用の件は、コードは正しくテストだけが無かったので足した
 - 2026-12-29 / T02 / 変更欄に `server/src/search.ts` を足した（前: 無し） / path を断る文を search と共有するため export しただけ
 - 2026-12-29 / T03 / 変更欄に `docs/limitations.md` と日本語版を足した（前: 無し） / Codex では Skill がツールを外せない違いを memory-check と同じ行に書くため
 - 2026-12-29 / T02・T04 / Codex のレビュー（ff9629d8、gpt-6.3-astra、medium）で 3 件。すべて採用 / T05 で直した
+- 2026-12-29 / 全体 / cef510ea のレビューが全部返った（/sphica:review full 1 回目: 正しさ 5、セキュリティ 2、規約 6、冗長さ 6、過去の判断 0。review-shipping 0。Codex high 10） / まだどれも直していない。下は採否の見立てで、着手時に確かめる
+- 2026-12-29 / 全体 / 直す: 撤回された decides と組の AI の採用を引用する、1 ページに 2 つの時点が混ざる、採用の引用で reported_speaker が消える、source の種類と版（マージのイベント、編集後の PR 本文）が出ない、unsourced の印が無い、保存時に切れた撤回理由に印が無い、path に inline が無い（U+2028 で偽の Complete. 行）、空の応答の言い切り、superseded / withdrawn の dead end が消える、置き換えた決定の却下案が印なしで消える、symbol に一致が無いことを言わない、reconsider の条件があることを言わない、省いた場所に read の参照が無い / 誤った経緯を見せるため
+- 2026-12-29 / 全体 / 直す（文書とテスト）: 別ファイルの古い決定は置き換えの下に出ること、引用だけの決定は出ないこと、英語の when they were kept の読み違い、Skill にコードを読む手順が無いこと、偽の終わりの行のテストが frame を外しても通ること / 文書と実装を合わせるため
+- 2026-12-29 / 全体 / 着手時に決める: 引用の中の二重引用符（read と export も同じ形）、冗長さの 6 件 / 前からある形か、挙動に影響しないため
+- 2026-12-29 / 全体 / 過去の判断の観点は差分の抜粋で流したので PARTIAL / 2 回目は full.diff をそのまま渡す
