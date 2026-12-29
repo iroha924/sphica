@@ -309,21 +309,23 @@ async function blocks(
   > & { source_id: number; words: string };
   type Cited = { unit_id: number; source_id: number; span_start: number; span_end: number };
   /**
-   * Whom the record keeps the cited words as said by, when not their author. A citation that holds only some of them counts as a part, since
-   * a long quote is cut and what is shown of it can be that part alone
+   * Whom the record keeps the cited words as said by, when not their author, and whether that is all of them. A part counts too, since a long
+   * quote is cut and what is shown of it can be that part alone
    */
-  const reported = (c: Cited): { names: string; whole: boolean } | null => {
-    const near = evidence.filter(
-      (e) =>
-        e.reported_speaker !== null &&
-        e.unit_id === c.unit_id &&
-        e.source_id === c.source_id &&
-        e.span_start < c.span_end &&
-        e.span_end > c.span_start,
-    );
-    const all = near.filter((e) => e.span_start <= c.span_start && e.span_end >= c.span_end);
-    const names = [...new Set((all.length ? all : near).map((e) => e.reported_speaker))].join(" and ");
-    return names ? { names, whole: all.length > 0 } : null;
+  const reported = (c: Cited, words: string): { names: string; whole: boolean } | null => {
+    const rest = Buffer.from(words);
+    const names = new Set<string>();
+    for (const e of evidence) {
+      if (e.reported_speaker === null || e.unit_id !== c.unit_id || e.source_id !== c.source_id) continue;
+      if (e.span_start >= c.span_end || e.span_end <= c.span_start) continue;
+      names.add(e.reported_speaker);
+      rest.fill(
+        " ",
+        Math.max(0, e.span_start - c.span_start),
+        Math.min(rest.length, e.span_end - c.span_start),
+      );
+    }
+    return names.size ? { names: [...names].join(" and "), whole: !rest.toString().trim() } : null;
   };
   /**
    * Whose words, then the words alone on the next line, kept to it by preview. They end where the line ends, so no mark in them can close
@@ -331,7 +333,7 @@ async function blocks(
    */
   const quoted = (q: Said, c: Cited, as: string, indent: string) => {
     const by = preview(speaker(q), WHY_LIMITS.who);
-    const whom = reported(c);
+    const whom = reported(c, q.words);
     const revision = q.revision > 1 ? ` revision ${q.revision}` : "";
     const from =
       q.kind === "file_excerpt"

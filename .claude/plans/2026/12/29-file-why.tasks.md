@@ -96,6 +96,15 @@ MCP から呼べて、`/sphica:why` で使える。
   - 完了条件: `bun run verify` → 終了コード 0
   - コミット: `fix(mcp): show quoted words in why on a line of their own, which nothing in them can end (T08)`
   - 結果: red は 22 件中 6 件が失敗、直した後は 22 件とも合格。別の symbol に 33,000 件ある場合は、直す前は too many SQL variables で失敗し、直した後は 56 ms で返る（使い捨てのスクリプトで測った）。`bun run verify` → 終了コード 0（1 回目は受け入れ試験の期待値が前の書式で overview-07 が落ち、直した）
+- [x] T09: T08 の差分のレビューで残った 3 件を直す
+  - 種別: 修正
+  - 計画: S2, S4
+  - 依存: T08（直しの続き）
+  - 変更: `server/src/why.ts`, `server/test/why.test.ts`
+  - red: `cd server && node --test test/why.test.ts` → 根拠が 2 つに分かれた聞いた話のテストが落ちる
+  - 完了条件: `bun run verify` → 終了コード 0
+  - コミット: `fix(mcp): name everyone whose words a quote in why reports, and say when it is all of them (T09)`
+  - 結果: `cd server && node --test test/why.test.ts` → 直す前は 23 件中 1 件が失敗、直した後は 23 件とも合格。1,000 件ずつ数える処理を外すと、足した 33,000 件のテストが落ちる。`bun run verify` → 終了コード 0
 
 ## 記録
 - 2026-12-29 / T01 / Codex のレビュー（858dad50、gpt-6.3-astra、medium）で 5 件。すべて採用 / 4 件は表示の誤りで T04 で直した。撤回した引用の件は、コードは正しくテストだけが無かったので足した
@@ -122,3 +131,4 @@ MCP から呼べて、`/sphica:why` で使える。
 - 2026-12-29 / T08 / allowed-tools の Read を戻した（前: T07 で外した） / 本文で名前を出したツールは許可に入れるという持ち主の決定（trace:c26c6849-61ee-40a5-90ac-aec92acebda4/allowed-tools-read）に反していたため
 - 2026-12-29 / T07 / 作り直しの上限は 5 回（T06 の 3 回から変更） / 比べる相手がすべての書き込みになり、作り直しが増えるため
 - 2026-12-29 / T08 / 棄却: 取り消した根拠の聞いた話の印を残す（取り消した根拠は使わない）、dataVersion の型の変換（動きに影響しない）、引用の取得を 1 回にまとめる（速さに差が出ていない）、受け入れ試験の driver の symbol と after を消す（3 行で害がない）
+- 2026-12-29 / T08 / 差分のレビュー（a0f58dc8、Codex high）: 指摘 3 件（聞いた話の全体と一部の判定と名前の欠落、引用の原文どおりの確認、件数の分割のテスト） / 3 件とも T09 で直す。持ち主の判断で、T09 の差分は PR の前に独立したレビューを受けない
