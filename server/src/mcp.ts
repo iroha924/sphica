@@ -10,6 +10,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 import { askedBefore, askedText, UNKNOWN_SESSION } from "./asked.ts";
+import { branchChange, changeCursor, changeOverview } from "./change.ts";
 import { openReader } from "./db.ts";
 import { DELIVERY_DAYS, deliveryOverview } from "./delivery-view.ts";
 import { EXPORT_LIMITS, exportDecisions, exportPath, exportReply } from "./export.ts";
@@ -377,20 +378,22 @@ server.registerTool(
       "view why shows how one file (path, and symbol for one part of it) came to be as it is: the decisions and constraints in effect there with " +
       "what each replaced and the options turned down, dead ends, and what is no longer in effect, each with the words it came from where they are kept, a page at a time " +
       "until one says Complete; use it when the user asks why a file is the way it is. " +
+      "view change lists the decisions, constraints, and dead ends tied to the files the checked-out branch committed since it left the main " +
+      "branch, a page at a time until one says Complete; use it when the user asks for the decisions behind their change or pull request. " +
       "Read a record by its key before relying on it.",
     inputSchema: z
       .object({
         view: z
-          .enum(["live", "look", "delivery", "why"])
+          .enum(["live", "look", "delivery", "why", "change"])
           .describe(
             "live: every active decision and constraint; look: records that need a look; delivery: what the hooks showed the agent; " +
-              "why: the decisions behind one file",
+              "why: the decisions behind one file; change: the records behind the checked-out branch",
           ),
         after: z
           .union([z.number().int().min(0), z.string().min(1).max(8192)])
           .optional()
           .describe(
-            "With live: the id the previous page said to continue after. With look and why: the cursor the previous page gave, as it is",
+            "With live: the id the previous page said to continue after. With look, why, and change: the cursor the previous page gave, as it is",
           ),
         days: z
           .number()
@@ -437,6 +440,21 @@ server.registerTool(
         const p = await projectOf(a.cwd, ctx.mcpReq._meta);
         if (typeof p === "string") return text(p);
         const page = await whyOverview(db, p.id, p.root, { path: file, symbol: a.symbol }, after);
+        return "error" in page ? text(page.error, true) : text(page.text);
+      } catch (e) {
+        return text(`Sphica unavailable: ${head(reason(e), 300)}`, true);
+      }
+    }
+    if (a.view === "change") {
+      const after = a.after;
+      if (after !== undefined && (typeof after === "number" || !changeCursor(after)))
+        return text("after: not a cursor a change page gave; call change without after to start again", true);
+      try {
+        const p = await projectOf(a.cwd, ctx.mcpReq._meta);
+        if (typeof p === "string") return text(p);
+        const change = branchChange(p.root);
+        if ("error" in change) return text(change.error, true);
+        const page = await changeOverview(db, p.id, change, after);
         return "error" in page ? text(page.error, true) : text(page.text);
       } catch (e) {
         return text(`Sphica unavailable: ${head(reason(e), 300)}`, true);

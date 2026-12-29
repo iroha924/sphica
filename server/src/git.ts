@@ -141,6 +141,19 @@ export function isAncestor(root: string, a: string, b: string, limits?: Limits):
 export const commitDiffNames = (root: string, a: string, b: string, limits?: Limits): string[] =>
   list(text(root, ["diff", ...DIFF_OPTIONS, "--name-only", "-z", objectId(a), objectId(b), "--"], limits));
 
+/**
+ * Every path a commit changed since another, a renamed file under both names: a record can be tied to either. More than the limit of
+ * bytes throws
+ */
+export const commitChangedPaths = (root: string, a: string, b: string): string[] =>
+  list(
+    text(
+      root,
+      ["diff", ...DIFF_OPTIONS, "--no-renames", "--name-only", "-z", objectId(a), objectId(b), "--"],
+      { max: 16 * 1024 * 1024 },
+    ),
+  );
+
 /** The tree entry for one path in a commit, as `<mode> <type> <object>\t<path>`, or "" when there is none */
 export const treeEntry = (root: string, commit: string, rel: string): string =>
   text(root, ["ls-tree", "-z", revision(commit), "--", rel]).split("\0")[0] ?? "";

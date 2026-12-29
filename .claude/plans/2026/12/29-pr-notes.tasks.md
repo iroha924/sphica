@@ -49,13 +49,16 @@ base: main
 
 読み取りサーバーから、変更に関わる記録の候補と、貼れる下書きが返る。
 
-- [ ] T03: 変更に関わる記録の候補を `overview` の `view: "change"` で返す
+- [x] T03: 変更に関わる記録の候補を `overview` の `view: "change"` で返す
   - 種別: 追加
   - 計画: S2
   - 依存: なし
   - 変更: `server/src/change.ts`, `server/src/git.ts`, `server/src/db.ts`, `server/src/why.ts`, `server/src/mcp.ts`, `server/test/change.test.ts`, `server/evals/scale/run.ts`
   - 完了条件: `cd server && node --test test/change.test.ts test/why.test.ts` → 全件合格。改名前のパス、main の取り込み後、比較元なし、HEAD の変化、全ページで重複と欠落なしを含む
   - コミット: `feat(mcp): list the records behind a branch with overview's view change (T03)`
+  - 結果: `node --test test/change.test.ts test/why.test.ts` → 31 件合格
+  - 結果: `node server/evals/scale/run.ts --sizes 359 --no-stress --no-drain --no-delivery-view --no-why-view` → 3,000 ファイル・10,000 件で中央値 72 ms（検索の順を固定する前は 2,276 ms）
+  - 結果: `bun run check` → 終了コード 0
 
 - [ ] T04: 選んだ記録の下書きを `pr_notes` で返す
   - 種別: 追加

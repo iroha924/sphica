@@ -9,7 +9,7 @@ import { type SqlBool, sql } from "kysely";
 import { pathKind } from "./anchors.ts";
 import { AI_DECIDED, AUTHORITY, type Authority, authorityOf } from "./authority.ts";
 import type { DB } from "./db-types.ts";
-import { dataVersion, type Reads } from "./db.ts";
+import { oneMoment, type Reads } from "./db.ts";
 import { replacedNow } from "./export.ts";
 import { framed } from "./frame.ts";
 import { inline } from "./panel.ts";
@@ -514,9 +514,6 @@ async function leftOut(db: Reads, projectId: number, t: WhyTarget): Promise<stri
   ];
 }
 
-/** Times a page is built again when something is written meanwhile, before it gives up. Every captured message is a write */
-const TRIES = 5;
-
 /**
  * A page of the history of one file, or of one symbol in it, from one moment. The page is read in separate statements, so one built while
  * anything was written is built again: it could show a record both in effect and not, or miss it.
@@ -528,14 +525,10 @@ export async function whyOverview(
   t: WhyTarget,
   after?: string,
 ): Promise<{ text: string } | { error: string }> {
-  let version = await dataVersion(db);
-  for (let i = 0; i < TRIES; i++) {
-    const page = await pageOf(db, projectId, root, t, after);
-    const now = await dataVersion(db);
-    if (now === version) return page;
-    version = now;
-  }
-  return { error: "Records changed while the history was read. Call why again with the same arguments." };
+  const page = await oneMoment(db, () => pageOf(db, projectId, root, t, after));
+  return (
+    page ?? { error: "Records changed while the history was read. Call why again with the same arguments." }
+  );
 }
 
 /**
