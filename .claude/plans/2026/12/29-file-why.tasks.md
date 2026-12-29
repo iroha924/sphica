@@ -87,6 +87,15 @@ MCP から呼べて、`/sphica:why` で使える。
   - 完了条件: `bun run verify` → 終了コード 0
   - コミット: `fix(mcp): read a file's history from one moment and keep whose words are whose (T07)`
   - 結果: red は 22 件中 5 件が失敗、直した後は 22 件とも合格。4 通りに壊すと 3 件で落ち、落ちなかった 1 つ（重なりと包含の取り違え）はテストを足して落ちるようにした。`bun run verify` → 終了コード 0。why の計測は初回・続きとも中央値 36 ms、最大 37 ms
+- [x] T08: 3 回目のレビューで残った 11 件を直す
+  - 種別: 修正
+  - 計画: S2, S4
+  - 依存: T07（直しの続き）
+  - 変更: `server/src/why.ts`, `server/src/sqlite.ts`, `server/test/why.test.ts`, `server/evals/acceptance/cases.json`, `docs/features.md`, `docs/ja/features.md`, `plugin/skills/why/SKILL.md`
+  - red: `cd server && node --test test/why.test.ts` → 引用の置き方、一部だけの聞いた話、消えた適用範囲のテストが落ちる
+  - 完了条件: `bun run verify` → 終了コード 0
+  - コミット: `fix(mcp): show quoted words in why on a line of their own, which nothing in them can end (T08)`
+  - 結果: red は 22 件中 6 件が失敗、直した後は 22 件とも合格。別の symbol に 33,000 件ある場合は、直す前は too many SQL variables で失敗し、直した後は 56 ms で返る（使い捨てのスクリプトで測った）。`bun run verify` → 終了コード 0（1 回目は受け入れ試験の期待値が前の書式で overview-07 が落ち、直した）
 
 ## 記録
 - 2026-12-29 / T01 / Codex のレビュー（858dad50、gpt-6.3-astra、medium）で 5 件。すべて採用 / 4 件は表示の誤りで T04 で直した。撤回した引用の件は、コードは正しくテストだけが無かったので足した
@@ -107,3 +116,9 @@ MCP から呼べて、`/sphica:why` で使える。
 - 2026-12-29 / T07 / 引用の中の " と \\ を JSON と同じ書き方で逃がす（前: T06 で棄却） / 外部の人の PR コメントで持ち主の発言に見せかけられると再現されたため。read と export は、引用を写して glean に渡す使い方と公開済みの形があるので、この PR では変えない
 - 2026-12-29 / T07 / Skill の allowed-tools から Read を外した / 計画に無く、記録の文章につられて外のファイルを読む余地を作るため。読むときはホストの確認を通る
 - 2026-12-29 / T07 / 棄却（冗長さ）: 作り直しのループ（書き込みは会話のたびに起きる）、byUnit への置き換え（1 ページの量は限られ、速さに差が出ない）
+- 2026-12-29 / 全体 / 3 回目のレビュー（6fc77470。/sphica:review full、例外の回: 正しさ 2、セキュリティ 2（文書とテストの一部は読み切っていない）、規約 5、冗長さ 2、過去の判断 1。Codex high 5。review-shipping は出荷を止める指摘なし） / 重複をまとめて 11 件が残り、持ち主に選択肢を出して「引用の置き方を変えて直し、直した差分だけ Codex に見せる」に決まった
+- 2026-12-29 / T08 / 引用は独立した 1 行に `| ` を付けて置き、閉じる記号を持たない（前: T07 で " と \\ を逃がす） / 逃がした印が制御文字の除去と切り詰めで壊れ、同じ種類の漏れが 2 回続いたため
+- 2026-12-29 / T08 / 聞いた話が引用の一部なら "partly reporting" と書く / 長い引用は切れて、その部分だけが見えることがあるため
+- 2026-12-29 / T08 / allowed-tools の Read を戻した（前: T07 で外した） / 本文で名前を出したツールは許可に入れるという持ち主の決定（trace:c26c6849-61ee-40a5-90ac-aec92acebda4/allowed-tools-read）に反していたため
+- 2026-12-29 / T07 / 作り直しの上限は 5 回（T06 の 3 回から変更） / 比べる相手がすべての書き込みになり、作り直しが増えるため
+- 2026-12-29 / T08 / 棄却: 取り消した根拠の聞いた話の印を残す（取り消した根拠は使わない）、dataVersion の型の変換（動きに影響しない）、引用の取得を 1 回にまとめる（速さに差が出ていない）、受け入れ試験の driver の symbol と after を消す（3 行で害がない）

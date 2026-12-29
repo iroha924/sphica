@@ -35,7 +35,7 @@ export const WHY_LIMITS = {
   who: 100,
 } as const;
 
-/** Records read at a time. A reply holds about this many short ones */
+/** Records read at a time */
 const BATCH = 25;
 
 type Unit = Selectable<DB["unit"]>;
@@ -156,6 +156,8 @@ async function olderOf(
 }
 
 const day = (at: string) => at.slice(0, 10);
+/** Ids looked up at a time, well under the number of parameters SQLite takes in one statement (32,766) */
+const IDS = 1000;
 const NO_WORDS = "no quoted words kept";
 /** What a quote was cited for, the words that say why an option was turned down first */
 const ROLE_ORDER: Record<string, number> = { rejects: 0, explains: 1 };
@@ -306,22 +308,28 @@ async function blocks(
     "author_kind" | "author_login" | "author_association" | "created_at" | "kind" | "revision" | "artifact"
   > & { source_id: number; words: string };
   type Cited = { unit_id: number; source_id: number; span_start: number; span_end: number };
-  /** Whom the record keeps the cited words as said by, when not their author: named on any citation that holds all of them */
-  const reported = (c: Cited) =>
-    [
-      ...new Set(
-        evidence.flatMap((e) =>
-          e.reported_speaker !== null &&
-          e.unit_id === c.unit_id &&
-          e.source_id === c.source_id &&
-          e.span_start <= c.span_start &&
-          e.span_end >= c.span_end
-            ? [e.reported_speaker]
-            : [],
-        ),
-      ),
-    ].join(" and ");
-  const quoted = (q: Said, c: Cited, as: string) => {
+  /**
+   * Whom the record keeps the cited words as said by, when not their author. A citation that holds only some of them counts as a part, since
+   * a long quote is cut and what is shown of it can be that part alone
+   */
+  const reported = (c: Cited): { names: string; whole: boolean } | null => {
+    const near = evidence.filter(
+      (e) =>
+        e.reported_speaker !== null &&
+        e.unit_id === c.unit_id &&
+        e.source_id === c.source_id &&
+        e.span_start < c.span_end &&
+        e.span_end > c.span_start,
+    );
+    const all = near.filter((e) => e.span_start <= c.span_start && e.span_end >= c.span_end);
+    const names = [...new Set((all.length ? all : near).map((e) => e.reported_speaker))].join(" and ");
+    return names ? { names, whole: all.length > 0 } : null;
+  };
+  /**
+   * Whose words, then the words alone on the next line, kept to it by preview. They end where the line ends, so no mark in them can close
+   * them and let the rest pass for someone else's
+   */
+  const quoted = (q: Said, c: Cited, as: string, indent: string) => {
     const by = preview(speaker(q), WHY_LIMITS.who);
     const whom = reported(c);
     const revision = q.revision > 1 ? ` revision ${q.revision}` : "";
@@ -332,27 +340,27 @@ async function blocks(
         : [
             // The text of an event is Sphica's, written from what GitHub reports
             q.kind === "pr_event" ? `Sphica's note of a PR event by ${by}` : by,
-            ...(whom ? [` reporting what ${preview(whom, WHY_LIMITS.who)} said`] : []),
+            ...(whom
+              ? [` ${whom.whole ? "" : "partly "}reporting what ${preview(whom.names, WHY_LIMITS.who)} said`]
+              : []),
             ...(q.kind === "session_message" || q.kind === "pr_event"
               ? []
               : [`, ${q.kind.replaceAll("_", " ").replace(/^pr\b/, "PR")}${revision}`]),
             // An edited text keeps the date of its first version, and when it was edited is not always known
             `, ${revision ? "first written " : ""}${day(q.created_at)}`,
           ].join("");
-    // Escaped as JSON does: a quote mark in the words must not end them and let the rest pass for someone else's
-    const said = preview(q.words.replaceAll(/["\\]/g, "\\$&"), WHY_LIMITS.quote);
-    return `${from}, s${q.source_id} (${as}): "${said}"`;
+    return `${from}, s${q.source_id} (${as}):\n${indent}  | ${preview(q.words, WHY_LIMITS.quote)}`;
   };
-  const fromEvidence = (id: number | undefined) => {
+  const fromEvidence = (id: number | undefined, indent: string) => {
     const e = id === undefined ? undefined : evidenceById.get(id);
     const c = evidence.find((x) => x.id === id);
-    return e && c ? quoted(e, c, e.role) : NO_WORDS;
+    return e && c ? quoted(e, c, e.role, indent) : NO_WORDS;
   };
   /** The words that adopted a record, or, when none stand, the words it was drawn from. A dead end is never adopted */
-  const wordsOf = (id: number) => {
+  const wordsOf = (id: number, indent: string) => {
     const c = adopted(id, whose.get(id));
     const a = c && adoptionById.get(c.id);
-    return a ? quoted(a, c, "adopted") : fromEvidence(own(id)?.id);
+    return a ? quoted(a, c, "adopted", indent) : fromEvidence(own(id)?.id, indent);
   };
   const named = (key: string, id: number) => `${keyShown(key, id, WHY_LIMITS.key)} (u${id})`;
   const kindOf = (u: Unit) =>
@@ -391,7 +399,7 @@ async function blocks(
       ...(u.why ? [`Why: ${preview(u.why, WHY_LIMITS.why)}`] : []),
       ...(u.scope_note ? [`Scope: ${preview(u.scope_note, WHY_LIMITS.note)}`] : []),
       ...(u.revisit_when ? [`Revisit when: ${preview(u.revisit_when, WHY_LIMITS.note)}`] : []),
-      `Words: ${wordsOf(u.id)}`,
+      `Words: ${wordsOf(u.id, "")}`,
     ];
     if (section === PAST) {
       const by = successors.find((s) => s.to_unit === u.id);
@@ -408,7 +416,7 @@ async function blocks(
       for (const o of turned.slice(0, WHY_LIMITS.options))
         out.push(
           `- ${o.outcome}: ${preview(o.text, WHY_LIMITS.optionText)}${o.why ? `. Because: ${preview(o.why, WHY_LIMITS.optionWhy)}` : ""}`,
-          `  Words: ${fromEvidence(against(o.id)?.id)}`,
+          `  Words: ${fromEvidence(against(o.id)?.id, "  ")}`,
           // As in read and view look, a condition whose words from the owner are gone is kept, and marked
           ...(o.reconsider_when
             ? [
@@ -425,12 +433,18 @@ async function blocks(
         const n = turnedDown(unit.id).length;
         const omitted = [
           ...(unit.why ? ["its reason"] : []),
+          ...(unit.scope_note ? ["its scope"] : []),
+          ...(unit.revisit_when ? ["when to revisit it"] : []),
           ...(n ? [`${plural(n, "option")} not chosen`] : []),
         ];
         out.push(
           `- ${named(unit.key, unit.id)}, ${kindOf(unit)}, replaced on ${day(since)}: ${preview(unit.text, WHY_LIMITS.olderText)}`,
-          `  Words: ${wordsOf(unit.id)}`,
-          ...(omitted.length ? [`  Not shown: ${omitted.join(" and ")}: read u${unit.id}`] : []),
+          `  Words: ${wordsOf(unit.id, "  ")}`,
+          ...(omitted.length
+            ? [
+                `  Not shown: ${[omitted.slice(0, -1).join(", "), ...omitted.slice(-1)].filter(Boolean).join(" and ")}: read u${unit.id}`,
+              ]
+            : []),
         );
       }
       if (chain.next !== null) out.push(`- Older ones exist: read u${chain.next} with timeline: true`);
@@ -483,7 +497,9 @@ async function leftOut(db: Reads, projectId: number, t: WhyTarget): Promise<stri
   const waiting = Number(candidates?.n ?? 0);
   const ids = elsewhere.map((r) => r.id);
   // One replaced by a decision at this symbol is shown under it
-  const other = ids.length - (await shownAbove(db, projectId, t, ids)).size;
+  let other = ids.length;
+  for (let i = 0; i < ids.length; i += IDS)
+    other -= (await shownAbove(db, projectId, t, ids.slice(i, i + IDS))).size;
   return [
     ...(waiting
       ? [`${plural(waiting, "candidate")} ${waiting === 1 ? "is" : "are"} left out: not in effect now.`]
@@ -545,7 +561,7 @@ async function pageOf(
       lead,
       framed(body.join("\n")),
       ...(ai ? [AI_DECIDED] : []),
-      'Text ending in … is cut, and only decisions made for this path and dead ends tied to it are listed, with what the decisions replaced. In quoted words \\" stands for " and \\\\ for \\. Read a record by its u<id> for all of it; search with related words and path finds decisions that only cite the file, implementations, findings, and questions.',
+      "Text ending in … is cut, and only decisions made for this path and dead ends tied to it are listed, with what the decisions replaced. Words quoted from a source are each on a line of its own that starts with |, and end with that line. Read a record by its u<id> for all of it; search with related words and path finds decisions that only cite the file, implementations, findings, and questions.",
       next === null
         ? "Complete."
         : `More follow: call overview again with view "why", the same path and symbol, and after ${JSON.stringify(next)}. Records changed between pages can be missed or repeated.`,

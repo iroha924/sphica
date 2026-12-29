@@ -79,7 +79,7 @@ Ask the agent how a decision came to be. `read` with `timeline: true` shows, old
 - the dead ends
 - the decisions and dead ends no longer in effect, with what replaced them
 
-Where the original words are kept, each comes with them and with who said them. It starts from the decisions that apply to that file and the dead ends tied to it, by its present path; what a decision replaced is shown under it even when the older one was about another file. A decision that only cites the file, or one tied to the path before a rename, does not appear: `search` finds those (by the old path, or without a path, for the latter). It reads only. You can also just ask why a file is the way it is: the agent gets the same history from `overview` with `view: "why"`.
+Where the original words are kept, each comes with them and with who said them, or, for lines quoted from a file, which file. It starts from the decisions that apply to that file and the dead ends tied to it, by its present path; what a decision replaced is shown under it even when the older one was about another file. A decision that only cites the file, or one tied to the path before a rename, does not appear: `search` finds those (by the old path, or without a path, for the latter). It reads only. You can also just ask why a file is the way it is: the agent gets the same history from `overview` with `view: "why"`.
 
 ### What held at a past time
 

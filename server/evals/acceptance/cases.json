@@ -5286,7 +5286,7 @@
             "## No longer in effect\n### trace:s-ja-storage/storage (u",
             "Now: superseded by trace:s-ja-postgres/postgres (u",
             "- rejected: Postgres. Because: 各ユーザーにサーバーの運用が要る\n  Words: the owner, ",
-            "(rejects): \"各ユーザーに DB サーバーを立てさせたくない\"",
+            "(rejects):\n    | 各ユーザーに DB サーバーを立てさせたくない",
             "\nComplete."
           ],
           "overview_lacks": ["## Decisions and constraints in effect", "More follow"]
