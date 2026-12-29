@@ -73,7 +73,7 @@ And **neither layer stops a reviewer from reading someone else's `AGENTS.md` as 
 /sphica:review              # commits beyond upstream + uncommitted changes
 /sphica:review 42           # PR #42
 /sphica:review main...feat  # ref range
-/sphica:review 42 full      # raise the aspects to 5 (default 4)
+/sphica:review 42 full      # also start the cleanup aspect
 ```
 
 **The only arguments are the range and a trailing `full`.** Split on whitespace, and **only when the last word exactly equals `full`**
