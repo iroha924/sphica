@@ -12,14 +12,13 @@ import type { DB } from "./db-types.ts";
 import { iso, type Reads } from "./db.ts";
 import { startDir } from "./git.ts";
 import type { SOURCE_KINDS } from "./knowledge.ts";
+import { CLOSES, withoutSections } from "./pr-section.ts";
 import { sha256 } from "./text.ts";
 
 const exec = promisify(execFile);
 
 /** Linked issues read per pull request; a body naming more is cut, and the rest are only linked. */
 const MAX_ISSUES = 5;
-const CLOSES =
-  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:([\w.-]+\/[\w.-]+)#|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|#)(\d{1,9})\b/gi;
 
 /**
  * The body without HTML comments, which GitHub does not show. An opener never closed hides the rest, as on GitHub.
@@ -38,10 +37,13 @@ function visible(body: string): string {
   }
 }
 
-/** Issue numbers a body closes in this repository: #N, and owner/repo#N or an issue URL when they name this repository. */
+/**
+ * Issue numbers a body closes in this repository: #N, and owner/repo#N or an issue URL when they name this repository. A section of
+ * copied records closes nothing: what it says of an issue belongs to an older change.
+ */
 function closingRefs(body: string, repo: string | null): number[] {
   const here = repo?.toLowerCase();
-  return [...visible(body).matchAll(CLOSES)].flatMap((m) => {
+  return [...visible(withoutSections(body)).matchAll(CLOSES)].flatMap((m) => {
     const named = (m[1] ?? m[2])?.toLowerCase();
     return !named || named === here ? [Number(m[3])] : [];
   });

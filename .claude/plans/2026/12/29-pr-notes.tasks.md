@@ -22,13 +22,17 @@ base: main
 
 下書きの目印を決め、目印の間を harvest の根拠と issue の関連付けから外す。
 
-- [ ] T01: 目印の部品を作り、目印の間の「closes #N」を無視する
+- [x] T01: 目印の部品を作り、目印の間の「closes #N」を無視する
   - 種別: 追加
   - 計画: S1
   - 依存: なし
   - 変更: `server/src/pr-section.ts`, `server/src/github.ts`, `server/test/pr-section.test.ts`, `server/test/github.test.ts`, `plugin/package.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`, `.claude-plugin/marketplace.json`
   - 完了条件: `cd server && node --test test/pr-section.test.ts test/github.test.ts` → 全件合格。節の外の issue だけを取得して結び付け、節の前後にまたがる語では結び付けない。`bun run release:plan -- --base v0.8.6` → `plugin` で 4 か所が 0.8.7
   - コミット: `feat(harvest): ignore issues named inside a Sphica records section (T01)`
+  - 結果: `node --test test/pr-section.test.ts test/github.test.ts` → 22 件合格
+  - 結果: `node --test --test-name-pattern="copied records" test/github.test.ts`（github.ts を元に戻して）→ issue 15 が関連付けに入り失敗
+  - 結果: `bun run release:plan -- --base v0.8.6` → `plugin`、4 か所が 0.8.7
+  - 結果: `bun run check` → 終了コード 0
 
 - [ ] T02: harvest の引用が目印の間に重なったら断る
   - 種別: 追加
