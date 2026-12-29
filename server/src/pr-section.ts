@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // The part of a pull request body that pr_notes drafted from saved records, told by its first and last line. Harvest takes no quote and
-// no closing reference from it, so a record copied into a pull request does not come back as a new one. The lines only reserve the
+// no closing reference from it, so a record copied into a pull request does not come back as a new one; glean takes none as the author's own words. The lines only reserve the
 // part: anyone can write them, so they prove nothing about who made it. Imports nothing, since both servers use it.
 
 export const SECTION_BEGIN = "[sphica records: begin]";
@@ -52,6 +52,10 @@ export function offLimits(body: string, altered: boolean): ByteRange[] | null {
 /** The ranges whose words are no one's own: those off limits, or all of a text that lost one end of a section */
 export const copiedRanges = (body: string, altered: boolean): ByteRange[] =>
   offLimits(body, altered) ?? [[0, Buffer.byteLength(body, "utf8")]];
+
+/** Why nothing of a text can be told apart from a copied section, to follow the name of the source */
+export const LOST_END =
+  'cut or masked when it was kept, it lost one end of a "Sphica records" section, so which of its words are copied cannot be told; quote another source, or leave this out';
 
 /** What stands where a section was taken out: not white space, so no phrase runs across it, and no character a body holds */
 const TAKEN_OUT = "\u0000";

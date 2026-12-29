@@ -11,7 +11,7 @@ import { replaceable } from "./judge.ts";
 import { EVIDENCE_ROLES, OPTION_OUTCOMES, STANCES, UNIT_KINDS, WORK_STATUSES } from "./knowledge.ts";
 import { locate, type OwnWords, onlyCopied, ownWords, refused } from "./own-words.ts";
 import { inline } from "./panel.ts";
-import { copiedRanges, type ByteRange, offLimits } from "./pr-section.ts";
+import { copiedRanges, LOST_END, type ByteRange, offLimits } from "./pr-section.ts";
 import { firstState, type Hint, type Reconciled, reconcile } from "./reconcile.ts";
 import { preview } from "./reply-budget.ts";
 import {
@@ -346,27 +346,19 @@ export async function checkRecord(
       const harvest = target.origin === "harvest";
       // Glean may cite the section as evidence, but not as its author's own words: it can say an AI decided
       const off = target.origin === "trace" ? [] : copiedRanges(s.text, altered);
-      return [
-        s.id,
-        {
-          ...s,
-          off,
-          uncitable: harvest ? off : [],
-          unquotable: harvest && offLimits(s.text, altered) === null,
-        },
-      ];
+      const lost = off.length > 0 && offLimits(s.text, altered) === null;
+      return [s.id, { ...s, off, uncitable: harvest ? off : [], lost, unquotable: harvest && lost }];
     }),
   );
   const copied = (ref: string, quote: string) =>
-    `the quote in ${ref} is only in a "Sphica records" section, which copies records already saved; quote words outside it, or leave this out: "${head(quote, 80)}"`;
+    sources.get(Number(ref.slice(1)))?.lost
+      ? `${ref}: ${LOST_END}`
+      : `the quote in ${ref} is only in a "Sphica records" section, which copies records already saved; quote words outside it, or leave this out: "${head(quote, 80)}"`;
   for (const r of refs) {
     if (!sources.has(r)) errors.push(`s${r}: not a source of this project`);
     else if (target.sources && !target.sources.includes(r))
       errors.push(`s${r}: not a source of this run (cite the sources record_context lists)`);
-    else if (sources.get(r)?.unquotable)
-      errors.push(
-        `s${r}: cut or masked when it was kept, it lost one end of a "Sphica records" section, so which of its words are copied cannot be told; quote another source, or leave this out`,
-      );
+    else if (sources.get(r)?.unquotable) errors.push(`s${r}: ${LOST_END}`);
   }
 
   const linked = [

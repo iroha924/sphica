@@ -13,7 +13,7 @@ import { itemId } from "./github.ts";
 import { EVIDENCE_ROLES } from "./knowledge.ts";
 import { locate, type OwnWords, ownWords, refused } from "./own-words.ts";
 import { inline } from "./panel.ts";
-import { copiedRanges } from "./pr-section.ts";
+import { copiedRanges, LOST_END, offLimits } from "./pr-section.ts";
 import type { Hint } from "./reconcile.ts";
 import {
   anchorProblem,
@@ -356,7 +356,8 @@ export async function checkGlean(
       errors.push(`${what}: ${ref} is not a source of this project`);
       return null;
     }
-    const s = { ...found, off: copiedRanges(found.text, Boolean(found.truncated || found.redacted)) };
+    const altered = Boolean(found.truncated || found.redacted);
+    const s = { ...found, off: copiedRanges(found.text, altered) };
     const words = policy === "owner" ? ownWords(s, q, "owner") : ownWords(s, q, "maintainer");
     if (!refused(words)) return words;
     errors.push(
@@ -367,7 +368,9 @@ export async function checkGlean(
           : words.refused === "author"
             ? `${what}: ${who}`
             : words.refused === "copied"
-              ? `${what}: the quote in ${ref} is only in a "Sphica records" section, which copies records already saved, so it is not the writer's own words; quote words outside it`
+              ? offLimits(s.text, altered) === null
+                ? `${what}: ${ref}: ${LOST_END}`
+                : `${what}: the quote in ${ref} is only in a "Sphica records" section, which copies records already saved, so it is not the writer's own words; quote words outside it`
               : `${what}: the quote in ${ref} is quoted or in a code block, so it is someone else's words; quote the writer's own`,
     );
     return null;

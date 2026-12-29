@@ -231,6 +231,28 @@ test("a record that holds what looks like a secret is refused without repeating 
     assert.ok(!JSON.stringify(made).includes("hunter2"));
   }));
 
+test("a secret is refused wherever the draft would fold its line", () =>
+  withDb(async (db, p, s) => {
+    const secrets = [
+      'DB_PASSWORD="correct horse battery staple"',
+      '"password": "horse7 battery staple"',
+      "X-Au: bearer abcdefghij0123456789abcdef",
+      "mysqldump -h db1 -u root -pHunter2hunter2 reports",
+    ];
+    const texts = secrets.flatMap((x, i) =>
+      [40, 50, 60, 70, 80].map((n) => ({ key: `s${i}-${n}`, said: `${"w".repeat(n)} ${x}` })),
+    );
+    await save(
+      db,
+      p,
+      texts.map(({ key, said }, i) => unit(key, s, i % 2 ? { text: said } : { scope_note: said })),
+    );
+    for (const { key, said } of texts) {
+      const made = await prNotes(db.reader, p, [`${KEY}${key}`]);
+      assert.match("error" in made ? made.error : "", /looks like a secret/, said);
+    }
+  }));
+
 test("an unresolved conflict of a chosen record is told beside the draft", () =>
   withDb(async (db, p, s) => {
     await save(db, p, [unit("one", s)]);

@@ -5053,6 +5053,73 @@
       ]
     },
     {
+      "id": "glean-20",
+      "layer": "glean",
+      "lang": "ja",
+      "summary": "The owner's pull request carrying a draft of saved records does not adopt anything with the draft's words",
+      "given": [
+        {
+          "case": "capture-01"
+        },
+        {
+          "case": "capture-07"
+        },
+        {
+          "session": {
+            "id": "s-ja-glean3",
+            "at": "2026-03-19T12:00:00+09:00",
+            "turns": [
+              {
+                "owner": "メモの件を記録しておいて。",
+                "assistant": "",
+                "edits": []
+              }
+            ]
+          }
+        },
+        {
+          "pr_notes": {
+            "records": ["trace:s-ja-storage/storage"],
+            "paste_into": 12
+          }
+        },
+        {
+          "harvest": {
+            "pr": 12,
+            "record": {
+              "units": []
+            }
+          }
+        }
+      ],
+      "when": {
+        "glean": {
+          "session": "s-ja-glean3",
+          "record": {
+            "ops": [
+              {
+                "op": "adopt",
+                "unit": "harvest:15/csv-no-notes",
+                "source": "pr:12#body",
+                "quote": "保存先は SQLite の 1 ファイルにする"
+              }
+            ]
+          }
+        }
+      },
+      "then": [
+        {
+          "save_refused_contains": "only in a \"Sphica records\" section"
+        },
+        {
+          "adoption_count": {
+            "of": "harvest:15/csv-no-notes",
+            "count": 0
+          }
+        }
+      ]
+    },
+    {
       "id": "overview-01",
       "layer": "overview",
       "lang": "ja",

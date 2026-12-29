@@ -370,3 +370,22 @@ test("glean: a copied section is evidence, never the owner's own words", () =>
     const said = await step(adopt("I choose this."));
     assert.equal(said.ok, true, said.text);
   }));
+
+test("glean: a masked body that lost one end of the section is no one's own words, and says why", () => {
+  const key = (end: string) => `-----${end} PRIVATE KEY-----`;
+  const body = `I choose\r\nthis.\r\nThe header is ${key("BEGIN")}.\r\n${section("\r\n").replace("1. ", `1. ${key("END")} `)}`;
+  return withPull(body, "", async (db, p) => {
+    const s = sourceOf(db, "pr_body");
+    message(db, p, { id: "g1", text: "Go on.", session: "g1" });
+    const g = await beginGlean(db.ingest, p, "g1");
+    // As the text is shown, with LF
+    const quote = "I choose\nthis.";
+    const unit = decision(s, {
+      evidence: [{ source: `s${s}`, quote: "I choose", role: "states" }],
+      adoption: [{ source: `s${s}`, quote }],
+    });
+    const checked = await checkText(db.ingest, g, p, null, { units: [unit] });
+    assert.equal(checked.ok, false);
+    assert.match(checked.text, /adoption: s\d+: cut or masked when it was kept/);
+  });
+});

@@ -16,7 +16,7 @@ export type Said = {
   author_kind: string;
   author_association: string | null;
   text: string;
-  /** Byte ranges no quote may be taken from (pr-section.ts); none when left out */
+  /** Byte ranges whose words are not the writer's own (pr-section.ts); none when left out */
   off?: readonly ByteRange[];
 };
 
@@ -42,7 +42,7 @@ export type OwnWords<Route extends string = "owner_statement" | "explicit" | "ag
 /**
  * Why words do not carry authority: `event` the source is an event, `author` its writer may not speak here, `missing` the quote is not
  * in it, `block` the quote touches a block quote or fenced code, `inline` it stands right between two quotation marks, or runs into a
- * quotation with no word of the writer's left outside, `copied` it is only where no quote may be taken from.
+ * quotation with no word of the writer's left outside, `copied` it is only in words copied from saved records.
  */
 export type NotOwn = { refused: "event" | "author" | "missing" | "block" | "inline" | "copied" };
 
@@ -67,14 +67,16 @@ export function locate(body: string, quote: string, off: readonly ByteRange[] = 
 }
 
 /**
- * Whether the words stand only where no quote may be taken from. Line breaks are compared as one kind: a source is shown with LF, so a
+ * Whether the words stand only in the ranges off limits. Line breaks are compared as one kind: a source is shown with LF, so a
  * quote copied from what was shown is not in a CRLF text byte for byte.
  */
 export function onlyCopied(s: Pick<Said, "text" | "off">, quote: string): boolean {
   if (!s.off?.length || !quote.trim() || locate(s.text, quote, s.off)) return false;
   if (locate(s.text, quote)) return true;
   const [body, words] = [s.text, quote].map((t) => t.replaceAll("\r\n", "\n")) as [string, string];
-  return locate(body, words) !== null && !locate(body, words, sections(body).spans);
+  // All of the text can be off limits, with no section left to find in it
+  const all = s.off.some(([a, b]) => a === 0 && b === Buffer.byteLength(s.text, "utf8"));
+  return locate(body, words) !== null && (all || !locate(body, words, sections(body).spans));
 }
 
 /**

@@ -177,17 +177,17 @@ async function draft(
         ...(o.reconsider_when && o.stands ? field("     reconsider when:", o.reconsider_when) : []),
       ]),
     ];
-    // The draft is for others to read, and harvest masks the body it keeps, which can take the section's last line with it
-    const whole = [...lines, SECTION_END].join("\n");
-    if (mask(whole) !== whole)
-      return {
-        error: `Nothing was drafted: u${u.id} holds what looks like a secret, or a name such as KEY= with nothing after it. Leave it out.`,
-      };
     const said = [
       ...[u.text, u.why, u.scope_note, u.revisit_when],
       ...turned.flatMap((o) => [o.text, o.why, o.reconsider_when]),
-    ].flatMap((t) => plain(t ?? "").split("\n"));
-    if ([...said, ...lines].some(isMarker))
+    ].map((t) => plain(t ?? ""));
+    // The draft is for others to read. A fold can split a secret, so the fields are judged as they are kept; the lines are too, since
+    // harvest masks the body it keeps, which can take the section's last line with it
+    if ([...said, [...lines, SECTION_END].join("\n")].some((t) => mask(t) !== t))
+      return {
+        error: `Nothing was drafted: u${u.id} holds what looks like a secret, or a name such as KEY= with nothing after it. Leave it out.`,
+      };
+    if ([...said.flatMap((t) => t.split("\n")), ...lines].some(isMarker))
       return {
         error: `Nothing was drafted: u${u.id} has a line that reads as the start or end of the section. Leave it out.`,
       };

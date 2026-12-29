@@ -102,7 +102,7 @@ async function candidates(db: Reads, projectId: number, paths: string[]): Promis
     .sort((a, b) => a.section - b.section || b.id - a.id);
 }
 
-/** The records each of these is in an open conflict with, by u<id>. One with no words behind it counts for nothing, as in delivery */
+/** The records each of these is in an open conflict with, by u<id>. As in delivery, one with no words behind it counts for nothing, and one replaced or withdrawn counts until the conflict is settled */
 export async function disputes(db: Reads, ids: number[]): Promise<Map<number, string[]>> {
   const rows = await db
     .selectFrom("unit_link as l")
@@ -112,8 +112,8 @@ export async function disputes(db: Reads, ids: number[]): Promise<Map<number, st
     .where("l.resolved_at", "is", null)
     .where((eb) => eb.or([eb("l.from_unit", "in", ids), eb("l.to_unit", "in", ids)]))
     .where(
-      sql<SqlBool>`(f.extraction = 'supported' and f.unsourced = 0 and f.lifecycle in ('active', 'candidate')
-        and o.extraction = 'supported' and o.unsourced = 0 and o.lifecycle in ('active', 'candidate'))`,
+      sql<SqlBool>`(f.extraction = 'supported' and f.unsourced = 0
+        and o.extraction = 'supported' and o.unsourced = 0)`,
     )
     .select(["l.from_unit", "l.to_unit"])
     .orderBy("l.from_unit")
