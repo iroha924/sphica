@@ -106,9 +106,21 @@ Claude Code と Codex の両方から呼べ、使い方と制限が文書で読�
   - 結果: `node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/change.test.ts test/acceptance-cases.test.ts` → 39 件合格
   - 結果: `mise exec -- bun run verify` → 終了コード 0
 
+- [x] T08: 全差分のレビューで見つかった指摘を直す
+  - 種別: 修正
+  - 計画: S1, S2, S3, S4
+  - 依存: T05（Skill と文書を直す）, T06（引用の拒否を直す）, T07（下書きの拒否を直す）
+  - 変更: `server/src/pr-section.ts`, `server/src/own-words.ts`, `server/src/record.ts`, `server/src/glean.ts`, `server/src/change.ts`, `server/src/pr-notes.ts`, `plugin/skills/pr-notes/SKILL.md`, `docs/features.md`, `docs/ja/features.md`, `docs/limitations.md`, `docs/ja/limitations.md`, `.agents/skills/knowledge-schema/SKILL.md`, `server/test/pr-section.test.ts`, `server/test/pr-harvest.test.ts`, `server/test/pr-notes.test.ts`, `server/test/change.test.ts`, `server/test/acceptance-cases.test.ts`
+  - red: `cd server && node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/pr-section.test.ts` → 選んでいない記録の NUL、秘密情報、未解決の食い違い、引用返信、伏せ字で欠けた目印、CRLF のテストが失敗
+  - 完了条件: `mise exec -- bun run verify` → 終了コード 0
+  - コミット: `fix(mcp): keep secrets and other projects out of a draft (T08)`
+  - 結果: red（別の作業ツリーで T07 のコードに新しいテストを当てて）: `node --test test/pr-notes.test.ts test/pr-harvest.test.ts test/pr-section.test.ts` → 11 件が失敗（文言の変更だけで落ちるものを含む）
+  - 結果: `bun run check`, `bun run bundle`, `bun run unit`, `bun run sql:live`, `bun run hooks:live`, `bun run codex-trust:live`, `bun run acceptance` → すべて終了コード 0（verify の各部を分けて実行）
+
 ## 記録
 
 - 2026-12-29 / T02 / 変更欄を `extract.ts` から `glean.ts`, `pr-section.ts` に替えた / harvest が節の外の 2 つ目以降の一致を保存するようになり、glean の撤回が引用の最初の一致だけを探すと対象を見つけられないため。引用を受け付ける条件は変えていない
 - 2026-12-29 / T06 / Codex が P1 のコミット（2c44d785 まで）をレビューし 4 件を指摘、4 件とも再現を確かめて採用: 同じ文の 2 か所の根拠で違う方を撤回、切れた本文の引用が隔離で保存、採用できない人の PR で候補が保存、コメントが節をまたぐと別の issue に関連付く / T06 を足した
 - 2026-12-29 / T04 / 変更欄に `pr-section.ts` と `export.ts` を足した / 目印かどうかの判定と、key から記録を引く処理・フェンスを export と共有するため。export の返答は変えていない
 - 2026-12-29 / T07 / Codex が 2c44d785..a2f80c55 をレビューし 6 件を指摘、6 件とも採用した / T07 を足した。同名のブランチの件は読んだだけの指摘だったので、テストで再現を確かめた
+- 2026-12-29 / T08 / `/sphica:review full`、配布物のレビュー、Codex の全差分レビューの指摘をまとめて直した。T07 で足した NUL の確認が括弧を欠き、別プロジェクトの記録で下書きを止めていた / 個別に継ぎ足さず、伏せ字で変わる記録は断る、伏せ字か切り詰めで目印が欠けた本文は丸ごと断る、の 2 つにまとめた

@@ -12,7 +12,7 @@ disallowed-tools: Edit, Write, NotebookEdit, Bash, PowerShell, Agent, mcp__plugi
 What to include, when the user said: **$ARGUMENTS**
 
 A reviewer sees the diff, not the options turned down on the way to it. This Skill drafts a section that tells them, from the records the
-user picks. **The user pastes it. Nothing leaves the machine through this Skill.**
+user picks. **The user pastes it. This Skill sends nothing to GitHub and writes no file.**
 
 ## Failures this skill prevents
 
@@ -35,15 +35,16 @@ Code it ends when the user replies, so keep to this yourself.
    given, until the line `Complete.` after the quoted records. When a call fails, say why in its own words; when the list stopped before
    its end, say it is partial. Records tied to no file are only counted there: `search` for those about this work, with words from the
    change and from what the user said
-3. **Let the user pick**: show every candidate with its key, what it says, whose decision it is, and why it is a candidate (made for a changed file, a dead
-   end there, only citing one, or found by search). Say which ones you would include and why, and ask. A key the user named already is picked.
+3. **Let the user pick**: show every candidate with its key and `u<id>`, what it says, whose decision it is, and why it is a candidate (made for a changed file, a dead
+   end there, only citing one, or found by search), and any unresolved conflict it is in. Say which ones you would include and why, and ask. A key the user named already is picked.
    With no candidate, or when the user picks none, say so and stop: draft nothing
-4. **Draft**: `pr_notes` with the picked keys, at most 50, in the order that reads best. When it answers that nothing was drafted, give its reasons and let the
+4. **Draft**: `pr_notes` with the `u<id>` of each picked record (a long key is cut in the list), at most 50, in the order that reads best. When it answers that nothing was drafted, give its reasons and let the
    user pick again
 5. **Show the draft whole**, from its opening fence line to its closing one, with not a character changed. Outside it, tell the user to:
    - read every line for anything that should not be public, and say which record to leave out if there is one
    - paste it into the pull request body with its fence lines and its first and last line inside. They keep names and issue numbers plain text on the
      page, and keep `harvest` from saving these records again
+   - settle or leave out a record the reply says is in an unresolved conflict
    - check the issues, if the reply names any, once the pull request is open
 6. **Stop.** Do not open, edit, or comment on a pull request here
 

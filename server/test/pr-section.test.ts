@@ -40,10 +40,16 @@ test("a marker inside a sentence is not one, and a lone one closes off nothing",
   assert.deepEqual(offLimits(`${SECTION_BEGIN}\nmy own words`, false), []);
 });
 
-test("a cut text that kept one marker is off limits as a whole", () => {
+test("a cut or masked text that kept one marker is off limits as a whole", () => {
   const body = `前\n[9 bytes in the middle not saved]\ndecided\n${SECTION_END}\nmine`;
   assert.equal(offLimits(body, true), null);
   assert.deepEqual(offLimits("no marker at all", true), []);
+});
+
+test("a section in a quote reply is one too", () => {
+  const quoted = `> ${SECTION_BEGIN}\n> one\n> ${SECTION_END}`;
+  assert.deepEqual(cut(`${quoted}\n\nI agree`), [quoted]);
+  assert.deepEqual(cut(quoted.replaceAll("> ", ">> ")), [quoted.replaceAll("> ", ">> ")]);
 });
 
 test("words on either side of a section never read as one phrase", () => {

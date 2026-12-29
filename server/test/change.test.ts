@@ -334,3 +334,17 @@ test("the read server answers view change from the caller's work tree, and refus
       await db.done();
     }
   }));
+
+test("a candidate in an unresolved conflict says with which record", async () => {
+  const db = tempDb();
+  try {
+    const p = project(db);
+    const s = message(db, p, { id: "a", text: "Yes." });
+    await save(db, p, [unit("one", s, [on("src/a.ts")])]);
+    assert.doesNotMatch(await page(db, p, change(["src/a.ts"])), /conflict/);
+    await save(db, p, [unit("two", s, [], { conflicts: ["trace:ext-s1/one"] })]);
+    assert.match(await page(db, p, change(["src/a.ts"])), /^Unresolved conflict with u2$/m);
+  } finally {
+    await db.done();
+  }
+});

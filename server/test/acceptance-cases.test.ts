@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // Keeps the acceptance cases for the 0.5.0 rebuild well formed: counts per layer, unique ids, references that resolve, and quotes that
-// really occur in the synthetic world. Only the cases listed in DELIBERATE_MISSING quote text that is not there, on purpose.
+// really occur in the synthetic world. Only the cases listed in DELIBERATE_MISSING quote text the world does
+// not hold, on purpose (notes-02 quotes a draft the case itself pastes).
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -61,7 +62,7 @@ test("case and setup references resolve", () => {
     }
 });
 
-test("quoted evidence occurs in its source, except in the cases that test a missing quote", () => {
+test("quoted evidence occurs in its source, except in the cases listed as missing it", () => {
   const { cases, setups, world } = loadAcceptance();
   const missing = quoteSources(world, cases, setups).filter((q) => !q.found);
   assert.deepEqual([...new Set(missing.map((q) => q.caseId))].sort(), [...DELIBERATE_MISSING].sort());

@@ -618,7 +618,7 @@ export async function checkGlean(
         );
         if (hit && others.length)
           errors.push(
-            `${what}: ${others.length + 1} pieces of ${noun} quote those words at different places of ${op.source}, and which one is meant cannot be told`,
+            `${what}: ${others.length + 1} pieces of ${noun} quote those words at different places of ${op.source}, and which one is meant cannot be told; when the whole record is wrong, withdraw it instead`,
           );
         else if (hit) retracts = [hit.span_start, hit.span_end];
         else if (got) errors.push(`${what}: no live ${noun} of ${op.source} quotes that`);

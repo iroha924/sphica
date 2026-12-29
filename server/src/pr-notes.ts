@@ -6,16 +6,17 @@
 // block between the two lines harvest knows (pr-section.ts), so harvesting the pull request later does not save them again.
 import { type Selectable, sql } from "kysely";
 import { AUTHORITY, authorityOf } from "./authority.ts";
+import { disputes } from "./change.ts";
 import type { DB } from "./db-types.ts";
 import { oneMoment, type Reads } from "./db.ts";
 import { fenced, recordOf } from "./export.ts";
 import { inline, plain, width } from "./panel.ts";
-import { CLOSES, isMarker, SECTION_BEGIN, SECTION_END, sections } from "./pr-section.ts";
-import { fitCount, preview, READ_BUDGET } from "./reply-budget.ts";
+import { CLOSES, isMarker, SECTION_BEGIN, SECTION_END } from "./pr-section.ts";
+import { fitCount, READ_BUDGET } from "./reply-budget.ts";
 import { bytes, mask, plural } from "./text.ts";
 
 /** columns: where a line is folded, as GitHub never folds a code block. An approximation: it counts what a terminal would show */
-export const NOTES_LIMITS = { records: 50, columns: 100, issues: 10 } as const;
+export const NOTES_LIMITS = { records: 50, columns: 100 } as const;
 
 type Unit = Selectable<DB["unit"]>;
 const KINDS = ["decision", "constraint", "dead_end"];
@@ -78,10 +79,10 @@ function field(label: string, text: string): string[] {
 
 /** Whether any of these columns holds a NUL. node:sqlite hands such a text over cut there, so what followed would be missing unsaid. */
 const cutByNul = (columns: string[]) =>
-  sql<boolean>`${sql.join(
+  sql<boolean>`(${sql.join(
     columns.map((c) => sql`instr(cast(coalesce(${sql.ref(c)}, '') as blob), x'00') > 0`),
     sql` or `,
-  )}`;
+  )})`;
 
 /** The draft with what to do with it, or every reason there is none. Nothing partial is returned. */
 export async function prNotes(
@@ -113,7 +114,7 @@ async function draft(
     return { error: error(fitCount(problems, READ_BUDGET, error)) };
   }
   const ids = units.map((u) => u.id);
-  const [options, whose, cut] = await Promise.all([
+  const [options, whose, against, cut] = await Promise.all([
     db
       .selectFrom("unit_option as o")
       .where("o.unit_id", "in", ids)
@@ -133,6 +134,7 @@ async function draft(
       .orderBy("o.position")
       .execute(),
     authorityOf(db, ids),
+    disputes(db, ids),
     db
       .selectFrom("unit as u")
       .leftJoin("unit_option as o", "o.unit_id", "u.id")
@@ -175,15 +177,19 @@ async function draft(
         ...(o.reconsider_when && o.stands ? field("     reconsider when:", o.reconsider_when) : []),
       ]),
     ];
-    // Harvest masks the body it keeps, and a mask can take in the next line: the section has to stand as one after that too
-    const kept = sections(mask([SECTION_BEGIN, ...lines, SECTION_END].join("\n")));
+    // The draft is for others to read, and harvest masks the body it keeps, which can take the section's last line with it
+    const whole = [...lines, SECTION_END].join("\n");
+    if (mask(whole) !== whole)
+      return {
+        error: `Nothing was drafted: u${u.id} holds what looks like a secret, or a name such as KEY= with nothing after it. Leave it out.`,
+      };
     const said = [
       ...[u.text, u.why, u.scope_note, u.revisit_when],
       ...turned.flatMap((o) => [o.text, o.why, o.reconsider_when]),
     ].flatMap((t) => plain(t ?? "").split("\n"));
-    if ([...said, ...lines].some(isMarker) || kept.unpaired || kept.spans.length !== 1)
+    if ([...said, ...lines].some(isMarker))
       return {
-        error: `Nothing was drafted: u${u.id} has text that would hide where the section starts or ends from harvest. Leave it out.`,
+        error: `Nothing was drafted: u${u.id} has a line that reads as the start or end of the section. Leave it out.`,
       };
     body.push(...lines);
   }
@@ -198,10 +204,15 @@ async function draft(
     fenced(body),
     "",
     "Paste it with its fence lines: GitHub shows names and issue numbers inside them as plain text. The first and last line inside keep harvest from saving these records again.",
+    ...(against.size
+      ? [
+          `Tell the user before they paste it: ${[...against].map(([id, others]) => `u${id} is in an unresolved conflict with ${others.join(", ")}`).join("; ")}. The draft does not say so.`,
+        ]
+      : []),
     ...(closes.length
       ? [
           // No closing word before a number here: harvest reads this line too when the whole reply is pasted
-          `The draft has a closing word before these issues: ${closes.slice(0, NOTES_LIMITS.issues).join(", ")}${closes.length > NOTES_LIMITS.issues ? ` and ${closes.length - NOTES_LIMITS.issues} more` : ""}. Tell the user to check, once the pull request is open, that GitHub did not link it to an issue it does not close.`,
+          `The draft has a closing word before these issues: ${closes.join(", ")}. Tell the user to check, once the pull request is open, that GitHub did not link it to an issue it does not close.`,
         ]
       : []),
   ].join("\n");
@@ -209,7 +220,7 @@ async function draft(
     return {
       error:
         units.length === 1
-          ? `Nothing was drafted: this one record is over ${READ_BUDGET / 1024} KiB as a draft, so choosing fewer does not help. Read ${preview(`u${ids[0]}`, 20)} with read.`
+          ? `Nothing was drafted: this one record is over ${READ_BUDGET / 1024} KiB as a draft, so choosing fewer does not help. Read u${ids[0]} with read.`
           : `Nothing was drafted: the draft would be over ${READ_BUDGET / 1024} KiB. Choose fewer records.`,
     };
   return { text };

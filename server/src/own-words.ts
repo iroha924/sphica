@@ -5,7 +5,7 @@
 // It checks where the words sit (in the message, by a writer who may speak there, not only inside a quotation), never what they mean.
 // The quotation rule reads the message's own markup and is an approximation: unmarked pastes, indented code, nesting, and escapes pass.
 
-import type { ByteRange } from "./pr-section.ts";
+import { type ByteRange, sections } from "./pr-section.ts";
 
 const MAINTAINERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
@@ -67,6 +67,16 @@ export function locate(body: string, quote: string, off: readonly ByteRange[] = 
 }
 
 /**
+ * Whether the words stand only where no quote may be taken from. Line breaks are compared as one kind: a source is shown with LF, so a
+ * quote copied from what was shown is not in a CRLF text byte for byte.
+ */
+export function onlyCopied(s: Pick<Said, "text" | "off">, quote: string): boolean {
+  if (!s.off?.length || !quote.trim() || locate(s.text, quote, s.off)) return false;
+  const [body, words] = [s.text, quote].map((t) => t.replaceAll("\r\n", "\n")) as [string, string];
+  return locate(body, words) !== null && !locate(body, words, sections(body).spans);
+}
+
+/**
  * The quote as the source's writer's own words under the policy, or why it is not. `agent` lets an assistant's session message through
  * the `maintainer` policy: the AI's own decision, which the caller allows only in a trace an interactive session began.
  */
@@ -81,7 +91,7 @@ export function ownWords(s: Said, quote: string, policy: "trusted"): OwnWords | 
 export function ownWords(s: Said, quote: string, policy: Policy, agent = false): OwnWords | NotOwn {
   const at = quote.trim() ? locate(s.text, quote, s.off) : null;
   // Told before who wrote it: words copied from a record are no one's here
-  if (!at && s.off?.length && quote.trim() && locate(s.text, quote)) return { refused: "copied" };
+  if (onlyCopied(s, quote)) return { refused: "copied" };
   if (policy === "maintainer" && s.kind === "pr_event") return { refused: "event" };
   const route =
     s.author_kind === "owner"

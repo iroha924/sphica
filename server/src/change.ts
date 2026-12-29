@@ -102,6 +102,33 @@ async function candidates(db: Reads, projectId: number, paths: string[]): Promis
     .sort((a, b) => a.section - b.section || b.id - a.id);
 }
 
+/** The records each of these is in an open conflict with, by u<id>. One with no words behind it counts for nothing, as in delivery */
+export async function disputes(db: Reads, ids: number[]): Promise<Map<number, string[]>> {
+  const rows = await db
+    .selectFrom("unit_link as l")
+    .innerJoin("unit as f", "f.id", "l.from_unit")
+    .innerJoin("unit as o", "o.id", "l.to_unit")
+    .where("l.kind", "=", "conflicts")
+    .where("l.resolved_at", "is", null)
+    .where((eb) => eb.or([eb("l.from_unit", "in", ids), eb("l.to_unit", "in", ids)]))
+    .where(
+      sql<SqlBool>`(f.extraction = 'supported' and f.unsourced = 0 and f.lifecycle in ('active', 'candidate')
+        and o.extraction = 'supported' and o.unsourced = 0 and o.lifecycle in ('active', 'candidate'))`,
+    )
+    .select(["l.from_unit", "l.to_unit"])
+    .orderBy("l.from_unit")
+    .orderBy("l.to_unit")
+    .execute();
+  const found = new Map<number, Set<string>>();
+  for (const r of rows)
+    for (const [a, b] of [
+      [r.from_unit, r.to_unit],
+      [r.to_unit, r.from_unit],
+    ] as const)
+      if (ids.includes(a)) found.set(a, (found.get(a) ?? new Set()).add(`u${b}`));
+  return new Map([...found].map(([id, others]) => [id, [...others]]));
+}
+
 /** Records tied to no file, which no change can lead to */
 async function placeless(db: Reads, projectId: number): Promise<string | null> {
   const rows = await db
@@ -188,13 +215,14 @@ async function pageOf(
   for (let i = 0; i < rest.length; i += BATCH) {
     const batch = rest.slice(i, i + BATCH);
     const ids = batch.map((c) => c.id);
-    const [units, whose] = await Promise.all([
+    const [units, whose, against] = await Promise.all([
       db
         .selectFrom("unit")
         .select(["id", "key", "kind", "stance", "text", "created_at"])
         .where("id", "in", ids)
         .execute(),
       authorityOf(db, ids),
+      disputes(db, ids),
     ]);
     const byId = new Map(units.map((u) => [u.id, u]));
     for (const c of batch) {
@@ -202,6 +230,7 @@ async function pageOf(
       if (!u) continue;
       const by = u.kind === "dead_end" ? null : (whose.get(u.id) ?? "none");
       const more = c.paths.length - CHANGE_LIMITS.paths;
+      const foes = against.get(u.id) ?? [];
       const add = [
         ...(last?.section === c.section
           ? []
@@ -212,6 +241,11 @@ async function pageOf(
           .slice(0, CHANGE_LIMITS.paths)
           .map((p) => JSON.stringify(preview(p, CHANGE_LIMITS.path)))
           .join(", ")}${more > 0 ? `, and ${more} more` : ""}`,
+        ...(foes.length
+          ? [
+              `Unresolved conflict with ${foes.slice(0, CHANGE_LIMITS.paths).join(", ")}${foes.length > CHANGE_LIMITS.paths ? `, and ${foes.length - CHANGE_LIMITS.paths} more` : ""}`,
+            ]
+          : []),
         "",
       ];
       const marked: boolean = ai || by === "agent";

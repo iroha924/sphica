@@ -8,15 +8,18 @@
 export const SECTION_BEGIN = "[sphica records: begin]";
 export const SECTION_END = "[sphica records: end]";
 
-/** Whether a line is read as one end of a section, whatever white space stands beside it */
-export const isMarker = (line: string): boolean => [SECTION_BEGIN, SECTION_END].includes(line.trim());
+/** A line without white space beside it or the marks GitHub's quote reply puts before each line */
+const bare = (line: string): string => line.replace(/^[\s>]+/, "").trimEnd();
+
+/** Whether a line is read as one end of a section */
+export const isMarker = (line: string): boolean => [SECTION_BEGIN, SECTION_END].includes(bare(line));
 
 /** A byte range, end excluded */
 export type ByteRange = readonly [start: number, end: number];
 
 /**
  * The byte ranges of the sections, marker lines included, and whether a marker without its partner is left. A line is a marker when
- * nothing but white space stands beside it; no Markdown is read, since a copy from a terminal can lose the fence or gain an indent.
+ * nothing but white space or quote marks stand beside it; no other Markdown is read, since a copy from a terminal can lose the fence.
  */
 export function sections(body: string): { spans: ByteRange[]; unpaired: boolean } {
   const spans: ByteRange[] = [];
@@ -25,7 +28,7 @@ export function sections(body: string): { spans: ByteRange[]; unpaired: boolean 
   let at = 0;
   for (const line of body.split("\n")) {
     const end = at + Buffer.byteLength(line, "utf8");
-    const mark = line.trim();
+    const mark = bare(line);
     if (mark === SECTION_BEGIN) open ??= at;
     else if (mark === SECTION_END) {
       if (open === null) unpaired = true;
@@ -38,12 +41,12 @@ export function sections(body: string): { spans: ByteRange[]; unpaired: boolean 
 }
 
 /**
- * The byte ranges harvest may not quote from, or null when it may quote nothing of the text: one too long to keep whole lost its middle,
- * and a marker with it, so where the section stood is unknown. In a whole text a lone marker is only a line someone wrote.
+ * The byte ranges harvest may not quote from, or null when it may quote nothing of the text: one that was cut or masked before it was
+ * kept can have lost a marker, so where the section stood is unknown. In a text kept as it was, a lone marker is a line someone wrote.
  */
-export function offLimits(body: string, truncated: boolean): ByteRange[] | null {
+export function offLimits(body: string, altered: boolean): ByteRange[] | null {
   const { spans, unpaired } = sections(body);
-  return truncated && unpaired ? null : spans;
+  return altered && unpaired ? null : spans;
 }
 
 /** What stands where a section was taken out: not white space, so no phrase runs across it, and no character a body holds */

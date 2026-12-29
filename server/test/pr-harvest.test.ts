@@ -105,6 +105,7 @@ const COPIED = /only in a "Sphica records" section/;
 for (const [name, body] of [
   ["fenced", `What changed.\n\`\`\`text\n${section()}\n\`\`\`\n`],
   ["with CRLF", `What changed.\r\n${section("\r\n")}\r\nDone.`],
+  ["in a quote reply", `> What changed.\n${section().replaceAll(/^/gm, "> ")}\n\nAgreed.`],
   ["indented", `What changed.\n${section().replaceAll(/^/gm, "    ")}`],
 ] as const)
   test(`harvest: a quote only in a copied section backs no record (${name})`, () =>
@@ -183,7 +184,7 @@ test("harvest: a cut body that kept one marker backs nothing", () => {
     assert.ok(!kept.text.includes(SECTION_BEGIN) && kept.text.includes(SECTION_END));
     // Words after the section, words of it that were kept, and words that were cut: none can be told apart
     for (const quote of ["After it.", WORDS, "words no longer there"])
-      await refusedBoth(db, p, id, deadEnd(s, quote), /s\d+: too long to be kept whole/);
+      await refusedBoth(db, p, id, deadEnd(s, quote), /s\d+: cut or masked when it was kept/);
   });
 });
 
@@ -314,5 +315,23 @@ test("pr_notes refuses a record whose text would take the end of the section wit
       units: [decision(s, { text: "Run with an empty value like KEY=" })],
     });
     const made = await prNotes(db.reader, p, ["harvest:3/queue"]);
-    assert.match("error" in made ? made.error : "", /would hide where the section starts or ends/);
+    assert.match("error" in made ? made.error : "", /looks like a secret, or a name such as KEY=/);
+  }));
+
+// Masking runs over the whole body, so words outside the draft can take one of its lines with them
+test("harvest: a masked body that lost one end of the section backs no record at all", () => {
+  const key = (end: string) => `-----${end} PRIVATE KEY-----`;
+  return withPull(
+    `The header is ${key("BEGIN")}.\n${section().replace("1. ", `1. ${key("END")} `)}`,
+    "",
+    (db, p, id) => refusedBoth(db, p, id, deadEnd(sourceOf(db, "pr_body")), /cut or masked when it was kept/),
+  );
+});
+
+test("harvest: lines copied from a CRLF section as they were shown are refused, and those outside it are not", () =>
+  withPull(`Mine\r\nhere.\r\n${section("\r\n")}`, "", async (db, p, id) => {
+    const s = sourceOf(db, "pr_body");
+    await refusedBoth(db, p, id, deadEnd(s, `1. decision do\n   text: ${WORDS}`), COPIED);
+    const checked = await checkText(db.ingest, id, p, null, { units: [deadEnd(s, "Mine\nhere.")] });
+    assert.doesNotMatch(checked.text, COPIED);
   }));

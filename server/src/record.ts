@@ -9,7 +9,7 @@ import type { DB } from "./db-types.ts";
 import { iso, type Reads } from "./db.ts";
 import { replaceable } from "./judge.ts";
 import { EVIDENCE_ROLES, OPTION_OUTCOMES, STANCES, UNIT_KINDS, WORK_STATUSES } from "./knowledge.ts";
-import { locate, type OwnWords, ownWords, refused } from "./own-words.ts";
+import { locate, type OwnWords, onlyCopied, ownWords, refused } from "./own-words.ts";
 import { inline } from "./panel.ts";
 import { type ByteRange, offLimits } from "./pr-section.ts";
 import { firstState, type Hint, type Reconciled, reconcile } from "./reconcile.ts";
@@ -330,6 +330,7 @@ export async function checkRecord(
             "author_association",
             "text",
             "truncated",
+            "redacted",
             "external_id",
             "session_id",
             "turn_id",
@@ -341,7 +342,7 @@ export async function checkRecord(
       : []
     ).map((s) => {
       // A pull request can carry a section pr_notes drafted: quoted by harvest, its records would come back as new ones
-      const off = target.origin === "harvest" ? offLimits(s.text, Boolean(s.truncated)) : [];
+      const off = target.origin === "harvest" ? offLimits(s.text, Boolean(s.truncated || s.redacted)) : [];
       return [s.id, { ...s, off: off ?? [], unquotable: off === null }];
     }),
   );
@@ -353,7 +354,7 @@ export async function checkRecord(
       errors.push(`s${r}: not a source of this run (cite the sources record_context lists)`);
     else if (sources.get(r)?.unquotable)
       errors.push(
-        `s${r}: too long to be kept whole, it lost one end of a "Sphica records" section, so which of its words are copied cannot be told; quote another source, or leave this out`,
+        `s${r}: cut or masked when it was kept, it lost one end of a "Sphica records" section, so which of its words are copied cannot be told; quote another source, or leave this out`,
       );
   }
 
@@ -399,7 +400,7 @@ export async function checkRecord(
         }
         const span = cited(s.text, e.quote, s.off);
         if (!span) {
-          if (s.off.length && cited(s.text, e.quote)) {
+          if (onlyCopied(s, e.quote)) {
             errors.push(`${key}: ${copied(e.source, e.quote)}`);
             return [];
           }

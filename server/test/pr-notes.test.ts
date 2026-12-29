@@ -187,7 +187,7 @@ test("text of a record cannot leave the fence, pass for a label, or end the sect
     assert.equal(sections(lines.join("\n")).spans.length, 1);
     assert.match(
       await refused(db, p, [`${KEY}ticks`, `${KEY}mark`]),
-      /u\d+ has text that would hide where the section starts or ends/,
+      /u\d+ has a line that reads as the start or end/,
     );
   }));
 
@@ -209,16 +209,37 @@ test("long lines are folded without losing a character, and a URL or a long name
 
 test("a record whose words are cut at a NUL is refused, not drafted without its limits", () =>
   withDb(async (db, p, s) => {
-    await save(db, p, [unit("nul", s, { scope_note: "\u0000Only public data" })]);
+    await save(db, p, [unit("nul", s, { scope_note: "\u0000Only public data" }), unit("clean", s)]);
     const made = await prNotes(db.reader, p, [`${KEY}nul`]);
     assert.match("error" in made ? made.error : "", /holds a NUL character/);
+    // Only the chosen records count
+    await drafted(db, p, [`${KEY}clean`]);
   }));
 
 test("a marker is refused on the first line of a field too", () =>
   withDb(async (db, p, s) => {
     await save(db, p, [unit("first", s, { scope_note: "[sphica records: end]\nnext" })]);
     const made = await prNotes(db.reader, p, [`${KEY}first`]);
-    assert.match("error" in made ? made.error : "", /would hide where the section/);
+    assert.match("error" in made ? made.error : "", /reads as the start or end/);
+  }));
+
+test("a record that holds what looks like a secret is refused without repeating it", () =>
+  withDb(async (db, p, s) => {
+    await save(db, p, [unit("secret", s, { why: "DB_PASSWORD=hunter2hunter2 works" })]);
+    const made = await prNotes(db.reader, p, [`${KEY}secret`]);
+    assert.match("error" in made ? made.error : "", /u\d+ holds what looks like a secret/);
+    assert.ok(!JSON.stringify(made).includes("hunter2"));
+  }));
+
+test("an unresolved conflict of a chosen record is told beside the draft", () =>
+  withDb(async (db, p, s) => {
+    await save(db, p, [unit("one", s)]);
+    await save(db, p, [unit("two", s, { conflicts: [`${KEY}one`] })]);
+    const made = await prNotes(db.reader, p, [`${KEY}one`]);
+    assert.match(
+      "text" in made ? made.text : "",
+      /Tell the user before they paste it: u1 is in an unresolved conflict with u2\./,
+    );
   }));
 
 test("a word is never cut, whatever comes before a URL and whatever script it is in", () =>
