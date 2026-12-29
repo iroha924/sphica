@@ -4,7 +4,7 @@ English | [日本語](ja/data.md)
 
 ## Where
 
-The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, `~/.sphica/spool`, until they are written to it. Each machine has its own database; nothing is shared between machines. `~/.sphica` also holds the backups `/sphica:init` makes before a migration (the newest 3), and `hook-log`, which says when each of Sphica's hooks ran, how long it took, and which step it was on. The log holds no words, paths, or session ids, and `/sphica:doctor` reads it to show hooks that were cut off or slow. It is one file a day, of about 5 MB at most, deleted after about 8 days while the hooks run. `told` holds an empty file, named by a hash, for each unregistered repository you were told about.
+The database is `~/.sphica/sphica.db`. Captured sessions wait in a local queue, `~/.sphica/spool`, until they are written to it. Each machine has its own database; nothing is shared between machines. `~/.sphica` also holds the backups `/sphica:init` makes before a migration (the newest 3), and `hook-log`, which says when each of Sphica's hooks ran, how long it took, and which step it was on. The log holds no words, paths, or session ids, and `/sphica:doctor` reads it to show hooks that were cut off or slow. It is one file a day, of about 5 MB at most, deleted after about 8 days while the hooks run. `told` holds an empty file, named by a hash, for each unregistered repository you were told about. `capture.json` holds how the last write from the queue to the database went: when it ran, its error if it failed, how many recordings of unregistered repositories still wait if it did not, and when and how many of those were last dropped.
 
 Outside `~/.sphica`, Sphica keeps empty marker files in the system's temporary directory, named by a hash, and passes the session's id on in the environment file Claude Code gives it. `/sphica:review` can also leave the diff, its prompts, and its results in ignored files in your repository or in the temporary directory.
 
@@ -56,6 +56,7 @@ A recording the database refuses goes to `~/.sphica/spool/rejected` with no time
 In your prompts, pull request text, and the file lines `/sphica:glean` cites, only secrets with a recognizable shape are masked:
 
 - keys with known prefixes
+- PEM private key blocks (`-----BEGIN … PRIVATE KEY-----` to its `END` line), but not PGP ones
 - `KEY=…` and `"password": …` assignments
 - credentials in URLs
 - authorization headers
