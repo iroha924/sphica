@@ -329,6 +329,11 @@ test("the Codex run under test reads through a read fence and keeps its files wh
 test("a Codex run that fails still comes back into its run directory and releases the lock", () => {
   const b = codexBuild("none");
   b.fail();
+  // More than a pipe holds, so writing it fails with EPIPE whenever codex exits without reading: the exit code is still the reason
+  const file = path.join(b.build, "tasks.json");
+  const all = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const task of all.tasks) task.prompt = "p".repeat(2_000_000);
+  fs.writeFileSync(file, JSON.stringify(all));
   const out = path.join(b.cache, "codex-runs");
   const r = b.start(out);
   assert.equal(r.status, 0, r.stderr);

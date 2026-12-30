@@ -486,7 +486,13 @@ async function fencedRun(
     }
     Object.assign(result, {
       status: r.status,
-      reason: r.status === 0 ? null : (r.error?.message ?? `codex exited ${r.status}`),
+      // An exit code first: codex exiting before it read the whole prompt also leaves an EPIPE error, which says less
+      reason:
+        r.status === 0
+          ? null
+          : r.status === null
+            ? (r.error?.message ?? `codex was stopped by ${r.signal}`)
+            : `codex exited ${r.status}`,
       mcp_calls: calls,
       deliveries,
     });
