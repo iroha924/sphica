@@ -254,6 +254,17 @@ export function outsideTree(prefix: string, denied: string[]): string {
   return tree;
 }
 
+/**
+ * Why the run failed, or null. A codex that exits before it read the whole prompt leaves an EPIPE beside its exit code, and the code
+ * says more; any other error (the time or output limit) is the reason whatever the code.
+ */
+export function failureOf(r: { status: number | null; signal: string | null; error?: Error }): string | null {
+  const early = (r.error as NodeJS.ErrnoException | undefined)?.code === "EPIPE" && r.status !== null;
+  if (r.error && !early) return r.error.message;
+  if (r.status === 0) return null;
+  return r.status === null ? `codex was stopped by ${r.signal}` : `codex exited ${r.status}`;
+}
+
 export async function runCodex(o: {
   build: string;
   buildId: string | undefined;
@@ -486,13 +497,7 @@ async function fencedRun(
     }
     Object.assign(result, {
       status: r.status,
-      // An exit code first: codex exiting before it read the whole prompt also leaves an EPIPE error, which says less
-      reason:
-        r.status === 0
-          ? null
-          : r.status === null
-            ? (r.error?.message ?? `codex was stopped by ${r.signal}`)
-            : `codex exited ${r.status}`,
+      reason: failureOf(r),
       mcp_calls: calls,
       deliveries,
     });

@@ -22,6 +22,7 @@ import {
   volumeDenies,
 } from "../evals/cloud/codex-home.ts";
 import {
+  failureOf,
   codexDenies,
   codexFence,
   codexHarness,
@@ -344,6 +345,16 @@ test("a Codex run that fails still comes back into its run directory and release
   assert.match(result.reason, /codex exited 3/);
   assert.ok(fs.existsSync(path.join(dir, "work", "README.md")));
   assert.ok(!fs.existsSync(path.join(b.cache, "codex.lock")));
+});
+
+test("a Codex run the time or output limit stopped keeps that reason, whatever it exited with", () => {
+  const error = (code: string) => Object.assign(new Error(`spawnSync codex ${code}`), { code });
+  for (const status of [null, 0, 1])
+    for (const code of ["ETIMEDOUT", "ENOBUFS"])
+      assert.equal(failureOf({ status, signal: null, error: error(code) }), `spawnSync codex ${code}`);
+  assert.equal(failureOf({ status: 3, signal: null, error: error("EPIPE") }), "codex exited 3");
+  assert.equal(failureOf({ status: null, signal: "SIGKILL" }), "codex was stopped by SIGKILL");
+  assert.equal(failureOf({ status: 0, signal: null }), null);
 });
 
 test("a released lock stays released: calling release again never removes the next holder's lock", () => {
