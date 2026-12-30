@@ -13,6 +13,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import type { Kysely } from "kysely";
 import { z } from "zod";
 import { callerOf } from "./caller.ts";
+import { flush, TOOL_FLUSH_BUDGET_MS } from "./capture.ts";
 import type { DB } from "./db-types.ts";
 import { openWriter } from "./db-write.ts";
 import { dbFile } from "./db.ts";
@@ -30,6 +31,7 @@ import {
 import { applyForget, forgetQuestion, forgetWords, previewForget } from "./forget.ts";
 import { framed } from "./frame.ts";
 import { gh, repoOf } from "./github.ts";
+import { sessionId } from "./knowledge.ts";
 import { inline } from "./panel.ts";
 import { ROOT, versionAt } from "./plugin.ts";
 import { hostWorkspace, type Place, projectId, writePlace } from "./project.ts";
@@ -93,7 +95,7 @@ const server = new McpServer(
     // Asks Codex to name the session's directory in each call's _meta (hostWorkspace)
     capabilities: { experimental: { "codex/sandbox-state-meta": {} } },
     instructions: [
-      "Writes Sphica records for the trace, harvest, glean, and forget Skills. Use these tools only while running one of those Skills.",
+      "Writes Sphica records for the trace, harvest, glean, and forget Skills; init only lists sessions with trace_pending. Use these tools only while running one of those Skills.",
       "Flow: begin (trace_begin, harvest_begin, or glean_begin) returns a run id; context shows what the run may cite; check the record; save it.",
       "Always pass the repository root as cwd.",
     ].join("\n"),
@@ -130,9 +132,15 @@ server.registerTool(
       // The session-start notice reads the session's log and this reads the call: when they disagree, nothing is traced unasked
       if (a.auto && by.host === "codex" && by.mode !== "interactive")
         return "Sphica did not see a person start this Codex turn in the session's own thread (a child thread, codex exec, or a client it does not know), so the automatic trace does nothing this time.";
-      // The caller's own session is still being written, so an automatic trace leaves it out
-      const skip = a.auto ? await callSession(conn(), call) : undefined;
-      return pendingText(conn(), p.projectId, undefined, { auto: a.auto, skip });
+      // The caller's own session is still being written: an automatic trace leaves it out, and the explicit list marks it
+      // Sent before the caller is looked up: what the hook saw of this call may still be waiting too
+      await flush(undefined, TOOL_FLUSH_BUDGET_MS).catch(() => {});
+      const caller = await callSession(conn(), call);
+      return pendingText(conn(), p.projectId, undefined, {
+        auto: a.auto,
+        skip: a.auto ? caller : undefined,
+        current: caller && sessionId(p.projectId, caller.host, caller.session),
+      });
     }),
 );
 

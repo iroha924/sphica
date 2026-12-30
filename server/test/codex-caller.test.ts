@@ -6,9 +6,13 @@
 
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
+import { sessionId } from "../src/knowledge.ts";
 import { recordWorld } from "./record-world.ts";
 import { at, hash, insert, message, session } from "./temp-db.ts";
+import { tempDir } from "./temp-dir.ts";
 
 type World = Awaited<ReturnType<typeof recordWorld>>;
 
@@ -280,6 +284,92 @@ test("Claude Code: the automatic trace list does not depend on the mode the serv
     const listed = await w.reply("trace_pending", { auto: true });
     assert.match(listed.text, /Sphica cannot tell which session called/);
     assert.equal(calls(w)[0]?.mode, "unknown");
+  } finally {
+    await w.done();
+  }
+});
+
+test("the explicit list marks the caller's own session, and no other", async () => {
+  const w = await recordWorld("codex-own-session");
+  try {
+    // Real session ids, as capture writes them: the list marks the id the caller's host and session give
+    const [mine, other] = ["mine", "other"].map((s) => sessionId(w.p, "codex", `ext-${s}`)) as [
+      string,
+      string,
+    ];
+    for (const [id, s] of [
+      [mine, "mine"],
+      [other, "other"],
+    ] as const) {
+      session(w.db, w.p, id, "codex");
+      w.db.owner.prepare("update session set external_id = ? where id = ?").run(`ext-${s}`, id);
+      message(w.db, w.p, {
+        id: `${s}-o1`,
+        text: `Owner in ${s}.`,
+        session: id,
+        sent: new Date().toISOString(),
+      });
+    }
+    const { text } = await w.reply("trace_pending", {}, own("mine", "t1"));
+    assert.match(
+      text,
+      new RegExp(`^- ${mine} [^\\n]*\\(this session, still being written\\): 1 message`, "m"),
+    );
+    assert.match(text, new RegExp(`^- ${other} codex [^( ]+: 1 message`, "m"));
+  } finally {
+    await w.done();
+  }
+});
+
+test("Claude Code: the explicit list marks the session its hook saw call, and says when it saw none", async () => {
+  const data = tempDir("sphica-claude-own-session-data-");
+  const w = await recordWorld("claude-own-session", { SPHICA_HOME: data });
+  try {
+    const ids = ["mine", "other"].map((s) => {
+      const id = sessionId(w.p, "claude-code", `ext-${s}`);
+      session(w.db, w.p, id);
+      w.db.owner.prepare("update session set external_id = ? where id = ?").run(`ext-${s}`, id);
+      message(w.db, w.p, { id: `${s}-o1`, text: `In ${s}.`, session: id, sent: new Date().toISOString() });
+      return id;
+    });
+    insert(w.db, "tool_call_observation", {
+      host: "claude-code",
+      session_external: "ext-mine",
+      tool_use_id: "toolu_seen",
+      tool_name: "mcp__plugin_sphica_record__trace_pending",
+      owner_turn: 1,
+      observed_at: new Date().toISOString(),
+    });
+    const listed = async (id: string) =>
+      (await w.reply("trace_pending", {}, { "claudecode/toolUseId": id })).text;
+    const seen = await listed("toolu_seen");
+    assert.match(
+      seen,
+      new RegExp(`^- ${ids[0]} [^\\n]*\\(this session, still being written\\): 1 message`, "m"),
+    );
+    assert.match(seen, new RegExp(`^- ${ids[1]} claude-code [^( ]+: 1 message`, "m"));
+    assert.doesNotMatch(seen, /cannot tell/);
+    // Kept by the hook because the database was busy: the call itself sends it before it looks for its caller
+    const calls = path.join(data, "spool", "calls");
+    fs.mkdirSync(calls, { recursive: true });
+    const kept = {
+      v: 1,
+      host: "claude-code",
+      session: "ext-mine",
+      turn: "t1",
+      toolUse: "toolu_kept",
+      tool: "mcp__plugin_sphica_record__trace_pending",
+      owner: 1,
+      at: new Date().toISOString(),
+    };
+    fs.writeFileSync(path.join(calls, "1-1-a.json"), JSON.stringify(kept));
+    assert.match(await listed("toolu_kept"), new RegExp(`^- ${ids[0]} [^\\n]*\\(this session`, "m"));
+    const unseen = await listed("toolu_unseen");
+    assert.match(
+      unseen,
+      /^Sphica cannot tell which session called, so this one may be in the list, unmarked\.$/m,
+    );
+    assert.doesNotMatch(unseen, /\(this session/);
   } finally {
     await w.done();
   }

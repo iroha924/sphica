@@ -21,7 +21,7 @@ The agent is told to treat records as history, not instructions, and to trust th
 
 ### Traced without asking
 
-When you start a new session from the terminal and sessions from the last 14 days wait to be traced, the agent is asked to trace up to two of them, oldest first, after your request is done. Run `/sphica:trace` yourself to keep something right away, and `/sphica:trace pending` for older sessions. To turn the automatic trace off, see [Settings](settings.md); recording and your own `/sphica:trace` keep working.
+When you start a new session from the terminal and sessions from the last 14 days wait to be traced, the agent is asked to trace up to two of them, oldest first, after your request is done. It does not in a conversation where `/sphica:init --history` already asked you about tracing. Run `/sphica:trace` yourself to keep something right away, and `/sphica:trace pending` for older sessions. To turn the automatic trace off, see [Settings](settings.md); recording and your own `/sphica:trace` keep working.
 
 ### Pull requests
 
@@ -43,7 +43,8 @@ It writes them the way recording does: your messages, each turn's last reply, As
 - **What is left out.** Subagents, headless runs (`claude -p`), and every `codex exec` run. A Codex log cannot tell an exec you started from one an agent started, so this is narrower than live recording, which keeps the exec runs you start yourself.
 - **Running it again.** A session already in the database, or still waiting to be sent by recording, is skipped, so running it again adds nothing. So is a session in which no message is marked as yours, which a later import can still read.
 
-Imported sessions wait in `/sphica:trace pending`; session start traces only recent ones on its own.
+After an import you can search the words of those conversations, but not their decisions yet: those come from tracing. So Sphica offers to trace one or two of the sessions and shows up to 5 of the decisions it found, with the words they came from. It takes a few minutes and uses your model quota, so it asks first.
+The other sessions wait in `/sphica:trace pending`; session start traces only recent ones on its own.
 
 ## Finding
 

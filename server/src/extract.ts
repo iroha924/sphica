@@ -91,15 +91,16 @@ const SHOWN_RUNS = 100;
 
 /**
  * Sessions of the project with owner messages not traced yet, as text: recent ones first, then the older ones apart. With `auto`,
- * the recent sessions with any message not traced yet, the one that started first first, at most `limit` of them.
+ * the recent sessions with any message not traced yet, the one that started first first, at most `limit` of them. `current` is the
+ * caller's own session, marked in the explicit list: it is still being written, so it is no past session to suggest. Null means it was
+ * looked for and not found, and the list says so.
  */
 export async function pendingText(
   db: Reads,
   projectId: number,
   now: Date = new Date(),
-  o: PendingOptions & { limit?: number } = {},
+  o: PendingOptions & { limit?: number; current?: string | null } = {},
 ): Promise<string> {
-  await flush(undefined, TOOL_FLUSH_BUDGET_MS).catch(() => {});
   // The caller's session was looked for and not found: an automatic trace could take the one still being written, so it does nothing
   if (o.auto && o.skip === null)
     return "Sphica cannot tell which session called, so the automatic trace does nothing this time (run /sphica:trace pending yourself).";
@@ -117,21 +118,28 @@ export async function pendingText(
   ]);
   if (!recent.total && !older.total) return "Every captured session has been traced.";
   return [
+    ...(o.current === null
+      ? ["Sphica cannot tell which session called, so this one may be in the list, unmarked."]
+      : []),
     recent.total
       ? `${plural(recent.total, "session")} to trace (pass the id to trace_begin):`
       : "No recent session waits to be traced.",
-    ...(await pendingLines(db, recent)),
+    ...(await pendingLines(db, recent, o.current)),
     ...(older.total
       ? [
           `Older than ${PENDING_DAYS} days (not counted at session start), ${plural(older.total, "session")}; trace_begin takes these ids too:`,
-          ...(await pendingLines(db, older)),
+          ...(await pendingLines(db, older, o.current)),
         ]
       : []),
   ].join("\n");
 }
 
 /** One line per listed session, with the start of its first waiting message, and how many more the limit left out. */
-async function pendingLines(db: Reads, g: Awaited<ReturnType<typeof pendingSessions>>): Promise<string[]> {
+async function pendingLines(
+  db: Reads,
+  g: Awaited<ReturnType<typeof pendingSessions>>,
+  current?: string | null,
+): Promise<string[]> {
   const ids = g.rows.map((r) => Number(r.first));
   const firsts = new Map(
     ids.length
@@ -144,7 +152,7 @@ async function pendingLines(db: Reads, g: Awaited<ReturnType<typeof pendingSessi
   return [
     ...g.rows.map(
       (r) =>
-        `- ${r.id} ${r.host} ${r.started_at}: ${plural(Number(r.waiting), "message")} waiting, starting "${inline(firsts.get(Number(r.first)) ?? "").slice(0, 100)}"`,
+        `- ${r.id} ${r.host} ${r.started_at}${r.id === current ? " (this session, still being written)" : ""}: ${plural(Number(r.waiting), "message")} waiting, starting "${inline(firsts.get(Number(r.first)) ?? "").slice(0, 100)}"`,
     ),
     ...(g.total > g.rows.length ? [`- and ${g.total - g.rows.length} more`] : []),
   ];

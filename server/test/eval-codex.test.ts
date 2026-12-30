@@ -25,6 +25,7 @@ import {
   codexDenies,
   codexFence,
   codexHarness,
+  failureOf,
   REPO,
   reachableTools,
   repoPlaces,
@@ -329,6 +330,11 @@ test("the Codex run under test reads through a read fence and keeps its files wh
 test("a Codex run that fails still comes back into its run directory and releases the lock", () => {
   const b = codexBuild("none");
   b.fail();
+  // More than a pipe holds, so writing it fails with EPIPE whenever codex exits without reading: the exit code is still the reason
+  const file = path.join(b.build, "tasks.json");
+  const all = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const task of all.tasks) task.prompt = "p".repeat(2_000_000);
+  fs.writeFileSync(file, JSON.stringify(all));
   const out = path.join(b.cache, "codex-runs");
   const r = b.start(out);
   assert.equal(r.status, 0, r.stderr);
@@ -339,6 +345,20 @@ test("a Codex run that fails still comes back into its run directory and release
   assert.match(result.reason, /codex exited 3/);
   assert.ok(fs.existsSync(path.join(dir, "work", "README.md")));
   assert.ok(!fs.existsSync(path.join(b.cache, "codex.lock")));
+});
+
+test("a Codex run the time or output limit stopped keeps that reason, whatever it exited with", () => {
+  const error = (code: string) => Object.assign(new Error(`spawnSync codex ${code}`), { code });
+  for (const status of [null, 0, 1])
+    for (const code of ["ETIMEDOUT", "ENOBUFS"])
+      assert.equal(failureOf({ status, signal: null, error: error(code) }), `spawnSync codex ${code}`);
+  assert.equal(failureOf({ status: 3, signal: null, error: error("EPIPE") }), "codex exited 3");
+  assert.equal(
+    failureOf({ status: null, signal: "SIGKILL", error: error("EPIPE") }),
+    "codex was stopped by SIGKILL",
+  );
+  assert.equal(failureOf({ status: null, signal: "SIGKILL" }), "codex was stopped by SIGKILL");
+  assert.equal(failureOf({ status: 0, signal: null }), null);
 });
 
 test("a released lock stays released: calling release again never removes the next holder's lock", () => {

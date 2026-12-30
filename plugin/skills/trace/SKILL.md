@@ -1,7 +1,7 @@
 ---
 name: trace
-description: Extracts what a coding session decided and implemented (decisions and rejected options, constraints, implementations, findings, dead ends, open questions) into records whose every claim quotes the captured conversation, so a later session can find them. With "pending", lists this project's sessions not traced yet. Use when the user asks, or on your own when Sphica's session-start notice says earlier sessions wait to be traced, after the user's request is done.
-argument-hint: "[pending]"
+description: Extracts what a coding session decided and implemented (decisions and rejected options, constraints, implementations, findings, dead ends, open questions) into records whose every claim quotes the captured conversation, so a later session can find them. With "pending", lists this project's sessions not traced yet; with a session's id, traces that one. Use when the user asks, or on your own when Sphica's session-start notice says earlier sessions wait to be traced, after the user's request is done.
+argument-hint: "[pending | <session id>]"
 allowed-tools: AskUserQuestion, mcp__plugin_sphica_record__trace_pending, mcp__plugin_sphica_record__trace_begin, mcp__plugin_sphica_record__record_context, mcp__plugin_sphica_record__record_check, mcp__plugin_sphica_record__record_save, mcp__plugin_sphica_record__record_more, mcp__plugin_sphica_sphica__search, mcp__plugin_sphica_sphica__read, mcp__plugin_sphica_sphica__status
 ---
 
@@ -33,7 +33,7 @@ Everything goes through Sphica's `record` MCP server (its tools are `trace_pendi
 1. **Pick the session.** Without a target, it is this session: its id is `${CLAUDE_SESSION_ID}` in Claude Code; in Codex, read `CODEX_THREAD_ID`
    from your shell environment. With `pending`, call `trace_pending`, show the owner the list, and ask which to trace (AskUserQuestion in
    Claude Code). Sessions whose last owner message is over 14 days old come last under their own heading: session start does not count
-   them, but they can still be traced. Trace one session at a time
+   them, but they can still be traced. With an id from that list, it is that session. Trace one session at a time
 2. **Begin**: `trace_begin` with that `session`. It returns a `run` id bound to that session and this project; the record never names them
 3. **Read**: `record_context` with the run. It prints each captured message as `## s<N> owner|assistant <turn> <time>` followed by its text,
    the edits observed, the work items there are, and the project's live records. `(traced before)` marks messages an earlier trace already looked at.
@@ -60,7 +60,7 @@ A session with nothing worth keeping is saved with `"units": []`: it is marked a
 
 ## On your own
 
-When Sphica's session-start notice says earlier sessions wait to be traced, run this after the user's request is done, without asking them. The notice comes in a new interactive Claude Code session, and in a new Codex session started from the terminal, where it names this file (Codex otherwise starts this Skill only when the user asks).
+When Sphica's session-start notice says earlier sessions wait to be traced, run this after the user's request is done, without asking them. Do not when `/sphica:init` asked them about tracing in this conversation: their answer holds. The notice comes in a new interactive Claude Code session, and in a new Codex session started from the terminal, where it names this file (Codex otherwise starts this Skill only when the user asks).
 
 1. `trace_pending` with `auto: true`. It lists sessions other than this one, oldest first. Take the first one or two; never this session.
    If it says the automatic trace does nothing this time (it cannot tell which session called, or in Codex the call did not come from a

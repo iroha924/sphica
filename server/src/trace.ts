@@ -6,7 +6,7 @@ import { type ExpressionBuilder, type Kysely, sql } from "kysely";
 import type { Caller } from "./caller.ts";
 import type { DB, Session } from "./db-types.ts";
 import { inTransaction, iso, type Reads } from "./db.ts";
-import type { BeginOrigin } from "./knowledge.ts";
+import { type BeginOrigin, type Host, HOSTS } from "./knowledge.ts";
 
 /** Days after its last owner message that an untraced session stops counting as waiting. Its messages stay and are still found. */
 export const PENDING_DAYS = 14;
@@ -69,7 +69,11 @@ export const untracedSessions = (db: Reads, projectId: number, o: PendingOptions
         .select((m) => m.fn.countAll<number>().as("waiting"))
         .as("waiting"),
       untraced(eb, auto)
-        .select((m) => m.fn.min("m.id").as("first"))
+        .select("m.id")
+        // By time, as a reader sees them: messages queued in one millisecond are saved in any order
+        .orderBy("m.created_at")
+        .orderBy("m.id")
+        .limit(1)
         .as("first"),
     ]);
 };
@@ -180,7 +184,7 @@ export async function logCall(db: Kysely<DB>, projectId: number, tool: string, c
 export async function callSession(
   db: Reads,
   callId: number,
-): Promise<{ host: string; session: string; owner: boolean } | null> {
+): Promise<{ host: Host; session: string; owner: boolean } | null> {
   const c = await db
     .selectFrom("record_call as c")
     .leftJoin("tool_call_observation as o", (j) =>
@@ -189,11 +193,12 @@ export async function callSession(
     .select(["c.host", "c.caller_session", "o.session_external", "o.owner_turn"])
     .where("c.id", "=", callId)
     .executeTakeFirst();
-  if (!c?.host) return null;
-  const session = c.host === "codex" ? c.caller_session : c.session_external;
+  const host = HOSTS.find((h) => h === c?.host);
+  if (!c || !host) return null;
+  const session = host === "codex" ? c.caller_session : c.session_external;
   // Codex's owner is not proof of who called: a child thread's call carries the parent's session, and the call's mode tells them apart.
   // Claude Code's hook says whether a subagent made the call
-  return session ? { host: c.host, session, owner: c.host === "codex" || c.owner_turn === 1 } : null;
+  return session ? { host, session, owner: host === "codex" || c.owner_turn === 1 } : null;
 }
 
 /** A session's messages in order, with whether an earlier run already looked at each. */

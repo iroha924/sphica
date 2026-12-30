@@ -1008,6 +1008,7 @@ test("the record MCP server starts without a database and lists the trace, harve
       [...instructions].length <= 512,
       `record server instructions are ${[...instructions].length} characters`,
     );
+    assert.match(instructions, /init only lists sessions with trace_pending/);
     assert.match(instructions, /Use these tools only while running one of those Skills\./);
     assert.match(instructions, /Flow: begin/);
     assert.match(instructions, /Always pass the repository root as cwd\./);
