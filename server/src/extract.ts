@@ -92,7 +92,8 @@ const SHOWN_RUNS = 100;
 /**
  * Sessions of the project with owner messages not traced yet, as text: recent ones first, then the older ones apart. With `auto`,
  * the recent sessions with any message not traced yet, the one that started first first, at most `limit` of them. `current` is the
- * caller's own session, marked in the explicit list: it is still being written, so it is no past session to suggest.
+ * caller's own session, marked in the explicit list: it is still being written, so it is no past session to suggest. Null means it was
+ * looked for and not found, and the list says so.
  */
 export async function pendingText(
   db: Reads,
@@ -100,7 +101,6 @@ export async function pendingText(
   now: Date = new Date(),
   o: PendingOptions & { limit?: number; current?: string | null } = {},
 ): Promise<string> {
-  await flush(undefined, TOOL_FLUSH_BUDGET_MS).catch(() => {});
   // The caller's session was looked for and not found: an automatic trace could take the one still being written, so it does nothing
   if (o.auto && o.skip === null)
     return "Sphica cannot tell which session called, so the automatic trace does nothing this time (run /sphica:trace pending yourself).";
@@ -118,6 +118,9 @@ export async function pendingText(
   ]);
   if (!recent.total && !older.total) return "Every captured session has been traced.";
   return [
+    ...(o.current === null
+      ? ["Sphica cannot tell which session called, so this one may be in the list, unmarked."]
+      : []),
     recent.total
       ? `${plural(recent.total, "session")} to trace (pass the id to trace_begin):`
       : "No recent session waits to be traced.",

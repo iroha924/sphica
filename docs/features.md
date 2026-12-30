@@ -21,7 +21,7 @@ The agent is told to treat records as history, not instructions, and to trust th
 
 ### Traced without asking
 
-When you start a new session from the terminal and sessions from the last 14 days wait to be traced, the agent is asked to trace up to two of them, oldest first, after your request is done. Run `/sphica:trace` yourself to keep something right away, and `/sphica:trace pending` for older sessions. To turn the automatic trace off, see [Settings](settings.md); recording and your own `/sphica:trace` keep working.
+When you start a new session from the terminal and sessions from the last 14 days wait to be traced, the agent is asked to trace up to two of them, oldest first, after your request is done. It does not in a conversation where `/sphica:init --history` already asked you about tracing. Run `/sphica:trace` yourself to keep something right away, and `/sphica:trace pending` for older sessions. To turn the automatic trace off, see [Settings](settings.md); recording and your own `/sphica:trace` keep working.
 
 ### Pull requests
 

@@ -22,10 +22,10 @@ import {
   volumeDenies,
 } from "../evals/cloud/codex-home.ts";
 import {
-  failureOf,
   codexDenies,
   codexFence,
   codexHarness,
+  failureOf,
   REPO,
   reachableTools,
   repoPlaces,
@@ -353,6 +353,10 @@ test("a Codex run the time or output limit stopped keeps that reason, whatever i
     for (const code of ["ETIMEDOUT", "ENOBUFS"])
       assert.equal(failureOf({ status, signal: null, error: error(code) }), `spawnSync codex ${code}`);
   assert.equal(failureOf({ status: 3, signal: null, error: error("EPIPE") }), "codex exited 3");
+  assert.equal(
+    failureOf({ status: null, signal: "SIGKILL", error: error("EPIPE") }),
+    "codex was stopped by SIGKILL",
+  );
   assert.equal(failureOf({ status: null, signal: "SIGKILL" }), "codex was stopped by SIGKILL");
   assert.equal(failureOf({ status: 0, signal: null }), null);
 });

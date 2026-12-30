@@ -60,7 +60,7 @@ A session with nothing worth keeping is saved with `"units": []`: it is marked a
 
 ## On your own
 
-When Sphica's session-start notice says earlier sessions wait to be traced, run this after the user's request is done, without asking them. The notice comes in a new interactive Claude Code session, and in a new Codex session started from the terminal, where it names this file (Codex otherwise starts this Skill only when the user asks).
+When Sphica's session-start notice says earlier sessions wait to be traced, run this after the user's request is done, without asking them. Do not when `/sphica:init` asked them about tracing in this conversation: their answer holds. The notice comes in a new interactive Claude Code session, and in a new Codex session started from the terminal, where it names this file (Codex otherwise starts this Skill only when the user asks).
 
 1. `trace_pending` with `auto: true`. It lists sessions other than this one, oldest first. Take the first one or two; never this session.
    If it says the automatic trace does nothing this time (it cannot tell which session called, or in Codex the call did not come from a

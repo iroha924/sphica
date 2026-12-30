@@ -255,11 +255,13 @@ export function outsideTree(prefix: string, denied: string[]): string {
 }
 
 /**
- * Why the run failed, or null. A codex that exits before it read the whole prompt leaves an EPIPE beside its exit code, and the code
+ * Why the run failed, or null. A codex that ends before it read the whole prompt leaves an EPIPE beside its exit code or signal, which
  * says more; any other error (the time or output limit) is the reason whatever the code.
  */
 export function failureOf(r: { status: number | null; signal: string | null; error?: Error }): string | null {
-  const early = (r.error as NodeJS.ErrnoException | undefined)?.code === "EPIPE" && r.status !== null;
+  const early =
+    (r.error as NodeJS.ErrnoException | undefined)?.code === "EPIPE" &&
+    (r.status !== null || r.signal !== null);
   if (r.error && !early) return r.error.message;
   if (r.status === 0) return null;
   return r.status === null ? `codex was stopped by ${r.signal}` : `codex exited ${r.status}`;

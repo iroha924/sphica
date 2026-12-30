@@ -13,6 +13,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import type { Kysely } from "kysely";
 import { z } from "zod";
 import { callerOf } from "./caller.ts";
+import { flush, TOOL_FLUSH_BUDGET_MS } from "./capture.ts";
 import type { DB } from "./db-types.ts";
 import { openWriter } from "./db-write.ts";
 import { dbFile } from "./db.ts";
@@ -132,6 +133,8 @@ server.registerTool(
       if (a.auto && by.host === "codex" && by.mode !== "interactive")
         return "Sphica did not see a person start this Codex turn in the session's own thread (a child thread, codex exec, or a client it does not know), so the automatic trace does nothing this time.";
       // The caller's own session is still being written: an automatic trace leaves it out, and the explicit list marks it
+      // Sent before the caller is looked up: what the hook saw of this call may still be waiting too
+      await flush(undefined, TOOL_FLUSH_BUDGET_MS).catch(() => {});
       const caller = await callSession(conn(), call);
       return pendingText(conn(), p.projectId, undefined, {
         auto: a.auto,
