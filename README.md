@@ -77,7 +77,7 @@ In Codex, type `$sphica:init`. Codex may ask you to approve the command, because
 This creates `~/.sphica/sphica.db` and registers the repository; run it in each repository you want recorded. Running it again keeps both. If the repository has no `origin` remote, it asks for a name.
 If `gh` is signed in, init also binds that [GitHub account](https://github.com/iroha924/sphica/blob/main/docs/settings.md#your-github-account) as yours, so that your words in pull requests count as your decisions. Only the first account is bound, and no command changes it.
 
-To also [import past sessions](https://github.com/iroha924/sphica/blob/main/docs/features.md#import-past-sessions) from Claude Code's and Codex's own logs, type `/sphica:init --history`. Do it soon: Claude Code deletes transcripts older than 30 days by default.
+To also [import past sessions](https://github.com/iroha924/sphica/blob/main/docs/features.md#import-past-sessions) from Claude Code's and Codex's own logs, type `/sphica:init --history`. It then offers to show you a few decisions from one of them. Do it soon: Claude Code deletes transcripts older than 30 days by default.
 
 **3. Check the setup**
 

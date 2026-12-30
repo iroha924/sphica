@@ -79,7 +79,7 @@ Codex では `$sphica:init` です。ホームディレクトリに書き込む�
 
 `gh` にログインしていれば、そのアカウントを[あなたの GitHub アカウント](https://github.com/iroha924/sphica/blob/main/docs/ja/settings.md#あなたの-github-アカウント)として登録し、PR での発言もあなたの決定として扱います。登録されるのは最初の 1 つだけで、あとから変えるコマンドはありません。
 
-Claude Code と Codex に残っている[過去のセッションも取り込む](https://github.com/iroha924/sphica/blob/main/docs/ja/features.md#過去のセッションを取り込む)なら、`/sphica:init --history` を使います。Claude Code は、標準の設定だと 30 日より古い会話のログを消してしまうので、早めに実行してください。
+Claude Code と Codex に残っている[過去のセッションも取り込む](https://github.com/iroha924/sphica/blob/main/docs/ja/features.md#過去のセッションを取り込む)なら、`/sphica:init --history` を使います。取り込んだ後、その中からいくつかの決定を取り出して見せるかを聞きます。Claude Code は、標準の設定だと 30 日より古い会話のログを消してしまうので、早めに実行してください。
 
 **3. 動いているか確かめる**
 

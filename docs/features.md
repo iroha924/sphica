@@ -43,7 +43,8 @@ It writes them the way recording does: your messages, each turn's last reply, As
 - **What is left out.** Subagents, headless runs (`claude -p`), and every `codex exec` run. A Codex log cannot tell an exec you started from one an agent started, so this is narrower than live recording, which keeps the exec runs you start yourself.
 - **Running it again.** A session already in the database, or still waiting to be sent by recording, is skipped, so running it again adds nothing. So is a session in which no message is marked as yours, which a later import can still read.
 
-Imported sessions wait in `/sphica:trace pending`; session start traces only recent ones on its own.
+An import alone gives you nothing to find yet: decisions come from tracing. So after an import Sphica offers to trace one or two of the sessions and shows up to 5 of the decisions it found, with the words they came from. It takes a few minutes and uses your model quota, so it asks first.
+The other sessions wait in `/sphica:trace pending`; session start traces only recent ones on its own.
 
 ## Finding
 
