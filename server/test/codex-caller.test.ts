@@ -7,6 +7,7 @@
 import "./isolate-home.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { sessionId } from "../src/knowledge.ts";
 import { recordWorld } from "./record-world.ts";
 import { at, hash, insert, message, session } from "./temp-db.ts";
 
@@ -280,6 +281,38 @@ test("Claude Code: the automatic trace list does not depend on the mode the serv
     const listed = await w.reply("trace_pending", { auto: true });
     assert.match(listed.text, /Sphica cannot tell which session called/);
     assert.equal(calls(w)[0]?.mode, "unknown");
+  } finally {
+    await w.done();
+  }
+});
+
+test("the explicit list marks the caller's own session, and no other", async () => {
+  const w = await recordWorld("codex-own-session");
+  try {
+    // Real session ids, as capture writes them: the list marks the id the caller's host and session give
+    const [mine, other] = ["mine", "other"].map((s) => sessionId(w.p, "codex", `ext-${s}`)) as [
+      string,
+      string,
+    ];
+    for (const [id, s] of [
+      [mine, "mine"],
+      [other, "other"],
+    ] as const) {
+      session(w.db, w.p, id, "codex");
+      w.db.owner.prepare("update session set external_id = ? where id = ?").run(`ext-${s}`, id);
+      message(w.db, w.p, {
+        id: `${s}-o1`,
+        text: `Owner in ${s}.`,
+        session: id,
+        sent: new Date().toISOString(),
+      });
+    }
+    const { text } = await w.reply("trace_pending", {}, own("mine", "t1"));
+    assert.match(
+      text,
+      new RegExp(`^- ${mine} [^\\n]*\\(this session, still being written\\): 1 message`, "m"),
+    );
+    assert.match(text, new RegExp(`^- ${other} codex [^( ]+: 1 message`, "m"));
   } finally {
     await w.done();
   }

@@ -357,3 +357,19 @@ test("auto pending: an automatic run updates work only beside a record of its ta
     await db.done();
   }
 });
+
+test("pending: a session starts with its earliest waiting message, even when a later one was saved first", async () => {
+  const db: TempDb = tempDb();
+  try {
+    const p = project(db);
+    message(db, p, { id: "later", text: "Go on.", session: "s1", sent: "2026-09-10T00:01:00Z" });
+    message(db, p, { id: "first", text: "Let's use SQLite.", session: "s1", sent: "2026-09-10T00:00:00Z" });
+    for (const auto of [false, true])
+      assert.match(
+        await pendingText(db.ingest, p, clock, { auto }),
+        /^- s1 [^\n]*: 2 messages waiting, starting "Let's use SQLite\."$/m,
+      );
+  } finally {
+    await db.done();
+  }
+});
