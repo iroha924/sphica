@@ -63,7 +63,7 @@ codex plugin marketplace add iroha924/sphica --ref main
 codex plugin add sphica@sphica
 ```
 
-Codex の場合は、`/hooks` を開いて Sphica のフックを信頼済みにしてください。**信頼するまで会話は記録されません。** 更新でフックが変わったときも、もう一度信頼が必要です。
+Codex の場合は、`/hooks` を開いて Sphica のフックを信頼済みにしてください。**信頼するまで会話は記録されません。** Sphica を更新したときは、毎回もう一度信頼してください。
 
 **2. リポジトリを登録する**
 
@@ -158,7 +158,7 @@ codex plugin marketplace upgrade sphica
 codex plugin add sphica@sphica
 ```
 
-更新したら、開いているセッションを開き直してください。DB の構造が変わる更新では、`/sphica:init` を 1 回実行するよう案内が出ます。実行するまで Sphica は使えませんが、今までの記録はそのまま引き継がれます。Claude Code と Codex の両方で使っているなら、`/sphica:init` の前に両方を更新してください。古いほうは、新しくなった DB を読めません。
+更新したら、開いているセッションを開き直してください。Codex では、`/hooks` を開いて Sphica のフックをもう一度信頼してください。信頼するまで、Codex での会話は記録されません。DB の構造が変わる更新では、`/sphica:init` を 1 回実行するよう案内が出ます。実行するまで Sphica は使えませんが、今までの記録はそのまま引き継がれます。Claude Code と Codex の両方で使っているなら、`/sphica:init` の前に両方を更新してください。古いほうは、新しくなった DB を読めません。
 
 ## アンインストール
 

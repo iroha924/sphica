@@ -62,7 +62,7 @@ codex plugin marketplace add iroha924/sphica --ref main
 codex plugin add sphica@sphica
 ```
 
-In Codex, open `/hooks` and mark Sphica's hooks as trusted. **Automatic recording does not start until you do.** If a plugin update changes the hooks, trust them again.
+In Codex, open `/hooks` and mark Sphica's hooks as trusted. **Automatic recording does not start until you do.** Trust them again after every update of Sphica.
 
 **2. Set up in your repository**
 
@@ -156,7 +156,7 @@ codex plugin marketplace upgrade sphica
 codex plugin add sphica@sphica
 ```
 
-Restart open sessions afterwards. When an update changes the database, Sphica tells you to run `/sphica:init` once: it migrates the database in place and keeps your records. Until then Sphica is unavailable. If you use both Claude Code and Codex, update both first: the older one cannot read the migrated database.
+Restart open sessions afterwards. In Codex, also open `/hooks` and trust Sphica's hooks again: nothing is recorded there until you do. When an update changes the database, Sphica tells you to run `/sphica:init` once: it migrates the database in place and keeps your records. Until then Sphica is unavailable. If you use both Claude Code and Codex, update both first: the older one cannot read the migrated database.
 
 ## Uninstalling
 
