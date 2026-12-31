@@ -175,6 +175,7 @@ in open sessions. `doctor` compares the plugin of both hosts with the repository
    version: read that process's directory with `lsof -a -p <pid> -d cwd`. A list you cannot read, or a process whose version you cannot
    tell, is not "none": do not migrate. Only then run `init` in each registered repository. Between the reload and `init` the read
    and record servers stop with "expects revision N"; capture keeps recording
+   (in Codex, only after its hooks are trusted again, step 2)
 2. Claude Code: `claude plugin marketplace update sphica && claude plugin update sphica@sphica`. Codex:
    `codex plugin marketplace upgrade sphica && codex plugin add sphica@sphica`. Then ask the owner to run `/reload-plugins` in open sessions.
    In sessions without an interactive terminal, MCP stays at the old version until the next session.
