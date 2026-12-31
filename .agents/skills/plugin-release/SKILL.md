@@ -65,7 +65,7 @@ MIT requires the copyright notice and license text; Apache-2.0 section 4 require
 
 First, classify the change with `bun run release:plan -- --base <previous release commit>`. For a `plugin` release it also reads, with the owner's gh, the settings only an admin can see (immutable releases, SHA pinning required for actions, and the ruleset that keeps `plugin-v*` tags from being replaced) and fails unless all are on.
 
-**The owner does only one thing per release: approve the `plugin-release` environment on the run page, plus `/reload-plugins` in open sessions after arrival.**
+**The owner does only one thing per release: approve the `plugin-release` environment on the run page, plus, after arrival, `/reload-plugins` in open sessions and trusting the hooks in Codex's `/hooks`.**
 That approval is the only gate before users. Claude does not do it in the owner's place, neither on the page nor through the API (`gh api .../pending_deployments`), even though this machine's `gh` could.
 Claude runs every other command exactly as written in the steps below.
 
@@ -162,7 +162,7 @@ So that the marketplace never points to a tag that does not exist, the run pushe
 
 **Claude runs every step here on the owner's machine**, including the backup and moving an old-generation DB aside. Do not hand the owner a list of
 commands (measured 2026-09-26: handed over, the owner answered that only `/reload-plugins` is theirs). The owner runs only `/reload-plugins`
-in open sessions. `doctor` compares the plugin of both hosts with the repository under "Plugin versions".
+in open sessions and trusts the hooks in Codex's `/hooks`. `doctor` compares the plugin of both hosts with the repository under "Plugin versions".
 
 1. If the release changed the DB generation, copy `~/.sphica/sphica.db` (with `-wal` and `-shm`) to a dated backup, move it aside, and run
    `init` (`node <the new cache>/dist/cli.js init`) in each registered repository (the old records are not carried over; say so in the report). A revision change within a
