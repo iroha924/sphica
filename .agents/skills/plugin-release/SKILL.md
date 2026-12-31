@@ -178,8 +178,8 @@ in open sessions. `doctor` compares the plugin of both hosts with the repository
 2. Claude Code: `claude plugin marketplace update sphica && claude plugin update sphica@sphica`. Codex:
    `codex plugin marketplace upgrade sphica && codex plugin add sphica@sphica`. Then ask the owner to run `/reload-plugins` in open sessions.
    In sessions without an interactive terminal, MCP stays at the old version until the next session.
-   In Codex, ask the owner to open `/hooks` and trust Sphica's hooks: Codex records trust per hook, so a hook added or changed by the update
-   stays skipped until trusted (capture keeps running, which hides it)
+   In Codex, ask the owner to open `/hooks` and trust Sphica's hooks: since 0.164.0 Codex ties trust to all the files of the plugin, so
+   every update stops all of them, capture included, until they are trusted again
 3. In `doctor` (`node ~/.claude/plugins/cache/sphica/sphica/<version>/dist/cli.js doctor`), check that the plugin matches between the repository
    and both hosts' caches, and that no reconnect instruction remains for the running MCP
 4. From a session after the update, call `status` and `search`, and check the contents of the changed MCP tools, Skills, and Agents. If capture
